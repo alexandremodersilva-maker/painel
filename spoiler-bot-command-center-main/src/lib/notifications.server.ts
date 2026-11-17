@@ -2,6 +2,7 @@ import { JWT } from "google-auth-library";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 type PixNotification = "pix_generated" | "pix_confirmed";
+const DEFAULT_TIGERBOT_LOGO_URL = "https://tigerbot.info/tigerbot-logo.png";
 export type InternationalPaymentNotification =
   "international_checkout_created" | "international_payment_confirmed";
 
@@ -88,7 +89,7 @@ export function buildAdminPushPayload(input: AdminPushInput) {
   const logoUrl =
     input.logoUrl && /^https?:\/\//i.test(input.logoUrl)
       ? input.logoUrl
-      : "https://tigerbot.info/tigerbot-logo.png";
+      : DEFAULT_TIGERBOT_LOGO_URL;
 
   return {
     title,
@@ -127,7 +128,7 @@ export function buildAdminPushPayload(input: AdminPushInput) {
 async function sendToTokens(
   firebase: NonNullable<ReturnType<typeof getFirebaseClient>>,
   tokens: string[],
-  notification: { title: string; body: string },
+  notification: { title: string; body: string; image?: string },
   data: Record<string, string>,
   extra: Record<string, unknown> = {},
 ) {
@@ -135,6 +136,8 @@ async function sendToTokens(
   const accessToken =
     typeof accessTokenResult === "string" ? accessTokenResult : accessTokenResult.token;
   if (!accessToken) throw new Error("Firebase did not provide an OAuth access token.");
+  const notificationImage = notification.image ?? DEFAULT_TIGERBOT_LOGO_URL;
+  const brandedNotification = { ...notification, image: notificationImage };
 
   const fetchWithRetry = async (url: string, init: RequestInit) => {
     for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -163,7 +166,7 @@ async function sendToTokens(
           body: JSON.stringify({
             message: {
               token,
-              notification,
+              notification: brandedNotification,
               data,
               android: {
                 priority: "HIGH",
@@ -171,6 +174,7 @@ async function sendToTokens(
                   channelId: "pix-alerts",
                   icon: "ic_stat_tigerbot",
                   color: "#f59e0b",
+                  image: notificationImage,
                   sound: "default",
                 },
               },
@@ -311,6 +315,7 @@ export async function sendAdminPushNotification(input: {
       {
         title: payload.notification.title,
         body: payload.notification.body,
+        image: payload.notification.image,
       },
       payload.data,
       {

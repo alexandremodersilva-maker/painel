@@ -98,6 +98,7 @@ export async function registerNativePushNotifications(userId: string) {
               schedule: { at: new Date(Date.now() + 250) },
               channelId: "pix-alerts",
               smallIcon: "ic_stat_tigerbot",
+              largeIcon: "ic_large_tigerbot",
               iconColor: "#f59e0b",
               extra: notification.data,
             },

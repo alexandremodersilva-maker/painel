@@ -85,6 +85,10 @@ describe("push delivery", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const request = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body));
     expect(request.message.token).toBe(state.devices[0]?.token);
+    expect(request.message.notification.image).toBe("https://tigerbot.info/tigerbot-logo.png");
+    expect(request.message.android.notification.image).toBe(
+      "https://tigerbot.info/tigerbot-logo.png",
+    );
     expect(request.message.data).toEqual({
       event: "pix_generated",
       transactionId: "transaction-1",
