@@ -45,6 +45,16 @@ afterEach(() => {
 });
 
 describe("buildAdminPushPayload", () => {
+  it("uses the TigerBot site logo when no custom logo is provided", () => {
+    const payload = buildAdminPushPayload({
+      title: "TigerBot",
+      body: "Atualização",
+    });
+
+    expect(payload.android?.notification?.icon).toBe("ic_stat_tigerbot");
+    expect(payload.android?.notification?.image).toBe("https://tigerbot.info/tigerbot-logo.png");
+  });
+
   it("keeps a premium branded payload with a logo image", () => {
     const payload = buildAdminPushPayload({
       title: "Promo imperdível",

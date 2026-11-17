@@ -23,8 +23,6 @@ public class MainActivity extends BridgeActivity {
         getWindow().setStatusBarColor(Color.rgb(16, 19, 35));
         getWindow().setNavigationBarColor(Color.rgb(16, 19, 35));
         hideSystemBars();
-        getBridge().getWebView().clearCache(true);
-        getBridge().getWebView().reload();
     }
 
     @Override

@@ -55,7 +55,13 @@ export async function initializeNativeApp() {
 }
 
 export async function registerNativePushNotifications(userId: string) {
-  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") return;
+  if (
+    !Capacitor.isPluginAvailable("PushNotifications") ||
+    !Capacitor.isNativePlatform() ||
+    Capacitor.getPlatform() !== "android"
+  ) {
+    return;
+  }
   activePushUserId = userId;
 
   const [{ App }, { LocalNotifications }, { PushNotifications }] = await Promise.all([

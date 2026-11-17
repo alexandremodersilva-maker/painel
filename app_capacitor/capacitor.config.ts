@@ -5,7 +5,7 @@ const config: CapacitorConfig = {
   appId: "info.tigerbot.app",
   appName: "TigerBot",
   webDir: "www",
-  loggingBehavior: "debug",
+  loggingBehavior: "production",
   backgroundColor: "#101323",
   server: {
     url: FRONTEND_URL,

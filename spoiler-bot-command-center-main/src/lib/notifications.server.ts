@@ -88,7 +88,7 @@ export function buildAdminPushPayload(input: AdminPushInput) {
   const logoUrl =
     input.logoUrl && /^https?:\/\//i.test(input.logoUrl)
       ? input.logoUrl
-      : "https://www.tigerbot.app/tigerbot-logo.png";
+      : "https://tigerbot.info/tigerbot-logo.png";
 
   return {
     title,
