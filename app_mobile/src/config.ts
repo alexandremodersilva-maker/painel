@@ -1,1 +1,1 @@
-export const BACKEND_URL = "https://fluxo-bot.up.railway.app";
+export const BACKEND_URL = "https://tigerbot.info";
