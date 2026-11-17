@@ -3,8 +3,19 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Bot as BotIcon, Copy, Plus, Power, PowerOff, RefreshCw, Send, Trash2 } from "lucide-react";
+import {
+  Bot as BotIcon,
+  Copy,
+  Link2,
+  Plus,
+  Power,
+  PowerOff,
+  RefreshCw,
+  Send,
+  Trash2,
+} from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { LinkBioManager } from "@/components/link-bio-manager";
 import { OFFER_TEMPLATES, PLAN_BUTTON_STYLES } from "@/lib/bot-offer";
 import {
   activateBot,
@@ -300,7 +311,7 @@ function BotPage() {
 
       {bot && (
         <>
-          <BotEditor key={bot.id} bot={bot} />
+          <BotWorkspace key={bot.id} bot={bot} />
           <section className="flex flex-col gap-3 rounded-2xl border bg-card p-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="font-semibold">Usar esta configuração em outro bot</h2>
@@ -349,6 +360,68 @@ function BotPage() {
           </Dialog>
         </>
       )}
+    </div>
+  );
+}
+
+function BotWorkspace({ bot }: { bot: any }) {
+  const [tab, setTab] = useState<"settings" | "link-bio">("settings");
+  return (
+    <div className="space-y-4">
+      <div
+        role="tablist"
+        aria-label={`Configuração de @${bot.username}`}
+        className="inline-flex rounded-xl border bg-card p-1"
+      >
+        <button
+          id="bot-settings-tab"
+          type="button"
+          role="tab"
+          aria-selected={tab === "settings"}
+          aria-controls="bot-settings-panel"
+          tabIndex={tab === "settings" ? 0 : -1}
+          onClick={() => setTab("settings")}
+          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition ${
+            tab === "settings"
+              ? "bg-primary text-primary-foreground shadow-sm"
+              : "text-muted-foreground"
+          }`}
+        >
+          <BotIcon className="size-4" />
+          Configuração do bot
+        </button>
+        <button
+          id="bot-link-bio-tab"
+          type="button"
+          role="tab"
+          aria-selected={tab === "link-bio"}
+          aria-controls="bot-link-bio-panel"
+          tabIndex={tab === "link-bio" ? 0 : -1}
+          onClick={() => setTab("link-bio")}
+          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition ${
+            tab === "link-bio" ? "bg-pink-500 text-white shadow-sm" : "text-muted-foreground"
+          }`}
+        >
+          <Link2 className="size-4" />
+          Link Bio
+        </button>
+      </div>
+      <div
+        id="bot-settings-panel"
+        role="tabpanel"
+        aria-labelledby="bot-settings-tab"
+        hidden={tab !== "settings"}
+      >
+        <BotEditor bot={bot} />
+      </div>
+      <div
+        id="bot-link-bio-panel"
+        role="tabpanel"
+        aria-labelledby="bot-link-bio-tab"
+        hidden={tab !== "link-bio"}
+      >
+        <LinkBioManager bot={bot} />
+      </div>
     </div>
   );
 }

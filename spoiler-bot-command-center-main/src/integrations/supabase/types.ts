@@ -361,6 +361,60 @@ export type Database = {
         };
         Relationships: [];
       };
+      link_bios: {
+        Row: {
+          accent_color: string;
+          bio: string;
+          bot_id: string;
+          button_style: string;
+          created_at: string;
+          id: string;
+          is_online: boolean;
+          owner_id: string;
+          photo_path: string | null;
+          slug: string;
+          social_links: Json;
+          subtitle: string;
+          theme: string;
+          title: string;
+          updated_at: string;
+        };
+        Insert: {
+          accent_color?: string;
+          bio?: string;
+          bot_id: string;
+          button_style?: string;
+          created_at?: string;
+          id?: string;
+          is_online?: boolean;
+          owner_id: string;
+          photo_path?: string | null;
+          slug: string;
+          social_links?: Json;
+          subtitle?: string;
+          theme?: string;
+          title: string;
+          updated_at?: string;
+        };
+        Update: {
+          accent_color?: string;
+          bio?: string;
+          bot_id?: string;
+          button_style?: string;
+          created_at?: string;
+          id?: string;
+          is_online?: boolean;
+          owner_id?: string;
+          photo_path?: string | null;
+          slug?: string;
+          social_links?: Json;
+          subtitle?: string;
+          theme?: string;
+          title?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       bot_start_events: {
         Row: {
           bot_id: string;

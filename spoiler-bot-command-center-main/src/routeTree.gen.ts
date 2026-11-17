@@ -31,6 +31,7 @@ import { Route as AuthenticatedRankingRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedSincronizacaoRouteImport } from './routes/_authenticated/sincronizacao'
 import { Route as AuthenticatedTaxBotRouteImport } from './routes/_authenticated/tax-bot'
 import { Route as AuthenticatedTestesRouteImport } from './routes/_authenticated/testes'
+import { Route as LinkbioSlugRouteImport } from './routes/linkbio/$slug'
 import { Route as LojaSlugRouteImport } from './routes/loja/$slug'
 import { Route as ApiMediaSpoilersRouteImport } from './routes/api/media/spoilers'
 import { Route as ApiMobileActionRouteImport } from './routes/api/mobile/$action'
@@ -155,6 +156,11 @@ const AuthenticatedTestesRoute = AuthenticatedTestesRouteImport.update({
   path: '/testes',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const LinkbioSlugRoute = LinkbioSlugRouteImport.update({
+  id: '/linkbio/$slug',
+  path: '/linkbio/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LojaSlugRoute = LojaSlugRouteImport.update({
   id: '/loja/$slug',
   path: '/loja/$slug',
@@ -234,6 +240,7 @@ export interface FileRoutesByFullPath {
   '/sincronizacao': typeof AuthenticatedSincronizacaoRoute
   '/tax-bot': typeof AuthenticatedTaxBotRoute
   '/testes': typeof AuthenticatedTestesRoute
+  '/linkbio/$slug': typeof LinkbioSlugRoute
   '/loja/$slug': typeof LojaSlugRoute
   '/api/media/spoilers': typeof ApiMediaSpoilersRoute
   '/api/mobile/$action': typeof ApiMobileActionRoute
@@ -268,6 +275,7 @@ export interface FileRoutesByTo {
   '/sincronizacao': typeof AuthenticatedSincronizacaoRoute
   '/tax-bot': typeof AuthenticatedTaxBotRoute
   '/testes': typeof AuthenticatedTestesRoute
+  '/linkbio/$slug': typeof LinkbioSlugRoute
   '/loja/$slug': typeof LojaSlugRoute
   '/api/media/spoilers': typeof ApiMediaSpoilersRoute
   '/api/mobile/$action': typeof ApiMobileActionRoute
@@ -304,6 +312,7 @@ export interface FileRoutesById {
   '/_authenticated/sincronizacao': typeof AuthenticatedSincronizacaoRoute
   '/_authenticated/tax-bot': typeof AuthenticatedTaxBotRoute
   '/_authenticated/testes': typeof AuthenticatedTestesRoute
+  '/linkbio/$slug': typeof LinkbioSlugRoute
   '/loja/$slug': typeof LojaSlugRoute
   '/api/media/spoilers': typeof ApiMediaSpoilersRoute
   '/api/mobile/$action': typeof ApiMobileActionRoute
@@ -340,6 +349,7 @@ export interface FileRouteTypes {
     | '/sincronizacao'
     | '/tax-bot'
     | '/testes'
+    | '/linkbio/$slug'
     | '/loja/$slug'
     | '/api/media/spoilers'
     | '/api/mobile/$action'
@@ -374,6 +384,7 @@ export interface FileRouteTypes {
     | '/sincronizacao'
     | '/tax-bot'
     | '/testes'
+    | '/linkbio/$slug'
     | '/loja/$slug'
     | '/api/media/spoilers'
     | '/api/mobile/$action'
@@ -409,6 +420,7 @@ export interface FileRouteTypes {
     | '/_authenticated/sincronizacao'
     | '/_authenticated/tax-bot'
     | '/_authenticated/testes'
+    | '/linkbio/$slug'
     | '/loja/$slug'
     | '/api/media/spoilers'
     | '/api/mobile/$action'
@@ -427,6 +439,7 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  LinkbioSlugRoute: typeof LinkbioSlugRoute
   LojaSlugRoute: typeof LojaSlugRoute
   ApiMediaSpoilersRoute: typeof ApiMediaSpoilersRoute
   ApiMobileActionRoute: typeof ApiMobileActionRoute
@@ -596,6 +609,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTestesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/linkbio/$slug': {
+      id: '/linkbio/$slug'
+      path: '/linkbio/$slug'
+      fullPath: '/linkbio/$slug'
+      preLoaderRoute: typeof LinkbioSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/loja/$slug': {
       id: '/loja/$slug'
       path: '/loja/$slug'
@@ -726,6 +746,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  LinkbioSlugRoute: LinkbioSlugRoute,
   LojaSlugRoute: LojaSlugRoute,
   ApiMediaSpoilersRoute: ApiMediaSpoilersRoute,
   ApiMobileActionRoute: ApiMobileActionRoute,
