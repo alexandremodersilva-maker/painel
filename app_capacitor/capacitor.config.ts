@@ -1,5 +1,5 @@
 import type { CapacitorConfig } from "@capacitor/cli";
-import { FRONTEND_HOST, FRONTEND_URL } from "./src/config.ts";
+import { FRONTEND_HOST, FRONTEND_URL, RAILWAY_HOST } from "./src/config.ts";
 
 const config: CapacitorConfig = {
   appId: "info.tigerbot.app",
@@ -10,7 +10,7 @@ const config: CapacitorConfig = {
   server: {
     url: FRONTEND_URL,
     cleartext: false,
-    allowNavigation: [FRONTEND_HOST],
+    allowNavigation: [FRONTEND_HOST, RAILWAY_HOST],
     androidScheme: "https",
   },
   android: {

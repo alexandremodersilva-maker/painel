@@ -5,7 +5,7 @@ import { storefrontOrigin } from "@/lib/storefront-url";
 
 describe("public storefront URL", () => {
   it("uses the custom domain instead of the Railway URL when sharing a store", () => {
-    expect(storefrontOrigin("https://fluxo-bot.up.railway.app")).toBe("https://tigerbot.info");
+    expect(storefrontOrigin("https://tigerbot-production-65fb60d4.up.railway.app")).toBe("https://tigerbot.info");
   });
 
   it("keeps local storefront links on the local dev server", () => {
