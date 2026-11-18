@@ -869,7 +869,7 @@ function Planos() {
                       </div>
                     </div>
                     {fanvueAccess.data?.allowed && (
-                      <div className="rounded-xl border border-[#00c98d]/20 bg-[#00c98d]/5 p-3">
+                      <div className="rounded-xl border border-primary/15 bg-primary/5 p-3">
                         <Label>Preço base Fanvue (USD, opcional)</Label>
                         <Input
                           className="mt-1"

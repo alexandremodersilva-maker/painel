@@ -118,32 +118,33 @@ function AuthPage() {
     <div className="auth-page relative min-h-dvh overflow-x-hidden text-foreground">
       <div aria-hidden className="auth-page__texture pointer-events-none absolute inset-0" />
       <main className="relative z-10 mx-auto grid min-h-dvh w-full max-w-[1480px] lg:grid-cols-[minmax(0,1.1fr)_minmax(420px,0.8fr)]">
-        <section className="hidden min-w-0 flex-col justify-between border-r border-white/10 px-10 py-9 lg:flex xl:px-16 xl:py-12">
+        <section className="hidden min-w-0 flex-col justify-between border-r border-border/70 px-10 py-9 lg:flex xl:px-16 xl:py-12">
           <div className="flex items-center justify-between gap-5">
             <TigerBanner />
-            <span className="rounded-md border border-primary/30 bg-primary/10 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-primary">
-              Command center
+            <span className="rounded-full border border-primary/20 bg-primary/8 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-primary">
+              Workspace
             </span>
           </div>
           <div className="max-w-2xl py-10">
-            <p className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-primary">
-              <span className="size-1.5 rounded-full bg-success" /> Operação em tempo real
+            <p className="mb-4 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.15em] text-primary">
+              <span className="size-2 rounded-full bg-primary ring-4 ring-primary/10" />
+              Operação em tempo real
             </p>
-            <h1 className="max-w-xl text-5xl font-semibold leading-[1.08] text-white xl:text-6xl">
+            <h1 className="max-w-xl text-5xl font-semibold leading-[1.08] tracking-[-0.045em] text-foreground xl:text-6xl">
               Sua operação. <span className="text-primary">Sob controle.</span>
             </h1>
-            <p className="mt-5 max-w-lg text-base leading-7 text-slate-300">
+            <p className="mt-5 max-w-lg text-base leading-7 text-muted-foreground">
               Bots, pagamentos, clientes e resultados reunidos em um espaço de trabalho seguro.
             </p>
           </div>
-          <div className="grid grid-cols-3 divide-x divide-white/10 border-y border-white/10 py-4">
+          <div className="grid grid-cols-3 divide-x divide-border border-y border-border py-4">
             {[
               { label: "Automação", value: "Bots" },
               { label: "Cobranças", value: "Pix · USD · EUR" },
               { label: "Acompanhamento", value: "Ao vivo" },
             ].map((item) => (
               <div key={item.label} className="px-4 first:pl-0">
-                <p className="text-sm font-semibold text-white">{item.value}</p>
+                <p className="text-sm font-semibold text-foreground">{item.value}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{item.label}</p>
               </div>
             ))}
@@ -151,11 +152,11 @@ function AuthPage() {
         </section>
 
         <section className="flex min-w-0 items-center justify-center px-4 py-8 sm:px-8 lg:px-10">
-          <div className="auth-card mx-auto w-full max-w-[460px] rounded-2xl border border-white/10 bg-card/90 p-5 shadow-float backdrop-blur-xl sm:p-8">
+          <div className="auth-card mx-auto w-full max-w-[460px] rounded-3xl border border-border bg-card/90 p-5 shadow-float backdrop-blur-xl sm:p-8">
             <div className="mb-6 flex items-center gap-3 lg:hidden">
               <TigerBanner />
               <span className="text-xs font-semibold uppercase tracking-[0.12em] text-primary">
-                Command center
+                Workspace
               </span>
             </div>
             <div className="mb-6">
@@ -166,7 +167,7 @@ function AuthPage() {
                     ? "Privacidade e dados"
                     : "Acesso à plataforma"}
               </p>
-              <h2 className="mt-2 text-2xl font-semibold text-white">
+              <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
                 {mode === "privacy"
                   ? "Aceite a política para continuar"
                   : mode === "signup"
@@ -186,7 +187,7 @@ function AuthPage() {
               </p>
             </div>
             {mode !== "forgot" && mode !== "privacy" && (
-              <div className="relative mb-6 grid grid-cols-2 rounded-lg border border-white/10 bg-white/[0.03] p-1 text-sm font-medium">
+              <div className="relative mb-6 grid grid-cols-2 rounded-xl border border-border bg-muted/70 p-1 text-sm font-medium">
                 <span
                   className={cn(
                     "absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-md bg-primary/15 ring-1 ring-primary/25 transition-transform duration-300 ease-out",
@@ -488,7 +489,7 @@ function SignUp({
     return (
       <div
         role={status === "error" || status === "paused" ? "alert" : undefined}
-        className="rounded-xl border border-white/10 bg-white/[0.03] p-4 text-center"
+        className="rounded-2xl border border-border bg-card p-4 text-center"
       >
         <p className="text-sm font-medium text-foreground">
           {status === "paused"

@@ -456,7 +456,7 @@ function Dashboard() {
 
       {!Capacitor.isNativePlatform() && <AppDownloadCard />}
 
-      <div className="flex gap-1 overflow-x-auto rounded-xl border border-white/[0.06] bg-white/[0.025] p-1">
+      <div className="flex gap-1 overflow-x-auto rounded-2xl border border-border/80 bg-card/80 p-1.5 shadow-sm">
         {periods.map((item) => (
           <button
             key={item.k}
@@ -465,7 +465,7 @@ function Dashboard() {
               "shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-all sm:px-4 sm:text-sm",
               period === item.k
                 ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted-foreground hover:bg-white/5 hover:text-foreground",
+                : "text-muted-foreground hover:bg-primary/5 hover:text-foreground",
             )}
           >
             {item.l}
@@ -551,6 +551,7 @@ function Dashboard() {
                           innerRadius={66}
                           outerRadius={100}
                           paddingAngle={4}
+                          animationDuration={850}
                         >
                           {chartStatusData.map((item, index) => (
                             <Cell
@@ -631,6 +632,8 @@ function Dashboard() {
                           stroke="var(--primary)"
                           strokeWidth={3}
                           fill="url(#revenue-fill)"
+                          activeDot={{ r: 5, strokeWidth: 3, stroke: "var(--card)" }}
+                          animationDuration={1000}
                         />
                       </AreaChart>
                     </ResponsiveContainer>
@@ -652,7 +655,7 @@ function Dashboard() {
                   <div className="min-w-0">
                     <h2 className="text-sm font-semibold">Atividade recente</h2>
                     <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" />
+                      <span className="size-1.5 animate-pulse rounded-full bg-success" />
                       AO VIVO · Atualizada em tempo real
                     </p>
                   </div>
@@ -794,12 +797,14 @@ function Dashboard() {
                       name="Starts"
                       fill="var(--chart-2)"
                       radius={[4, 4, 0, 0]}
+                      animationDuration={850}
                     />
                     <Bar
                       dataKey="sales"
                       name="Vendas pagas"
                       fill="var(--primary)"
                       radius={[4, 4, 0, 0]}
+                      animationDuration={850}
                     />
                   </BarChart>
                 </ResponsiveContainer>

@@ -9,8 +9,7 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default:
-          "bg-primary text-primary-foreground shadow-[0_12px_24px_-16px_rgba(99,102,241,0.9)] hover:bg-primary/90",
+        default: "bg-primary text-primary-foreground shadow-glow hover:bg-primary/90",
         destructive:
           "bg-destructive text-destructive-foreground shadow-[0_12px_24px_-16px_rgba(239,68,68,0.9)] hover:bg-destructive/90",
         outline:
@@ -19,8 +18,9 @@ const buttonVariants = cva(
         ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-primary underline-offset-4 hover:underline",
         aurora:
-          "relative overflow-hidden bg-gradient-aurora text-primary-foreground font-semibold shadow-[0_18px_32px_-18px_rgba(99,102,241,0.75)] before:absolute before:inset-0 before:-translate-x-full before:bg-gradient-to-r before:from-transparent before:via-white/20 before:to-transparent before:transition-transform before:duration-700 hover:before:translate-x-full",
-        glass: "glass text-foreground hover:bg-accent/60 shadow-[0_12px_18px_-14px_rgba(15,23,42,0.7)]",
+          "relative overflow-hidden bg-gradient-aurora text-primary-foreground font-semibold shadow-glow before:absolute before:inset-0 before:-translate-x-full before:bg-gradient-to-r before:from-transparent before:via-white/20 before:to-transparent before:transition-transform before:duration-700 hover:before:translate-x-full",
+        glass:
+          "glass text-foreground hover:bg-accent/60 shadow-[0_12px_18px_-14px_rgba(15,23,42,0.7)]",
       },
       size: {
         default: "h-9 px-4 py-2",

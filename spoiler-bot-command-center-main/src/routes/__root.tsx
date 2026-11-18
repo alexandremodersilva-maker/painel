@@ -243,36 +243,36 @@ function SiteBranding() {
 
 function MaintenanceScreen({ message }: { message: string }) {
   return (
-    <main className="fixed inset-0 z-[100] flex min-h-screen items-center justify-center overflow-y-auto bg-[#101323] px-5 py-10 text-white">
+    <main className="fixed inset-0 z-[100] flex min-h-screen items-center justify-center overflow-y-auto bg-gradient-cover px-5 py-10 text-foreground">
       <div className="w-full max-w-xl text-center">
-        <div className="mx-auto mb-8 flex size-20 items-center justify-center rounded-3xl border border-white/10 bg-white/5 shadow-2xl shadow-[#e89bb6]/10">
+        <div className="mx-auto mb-8 flex size-20 items-center justify-center rounded-3xl border border-border bg-card shadow-float">
           <img
             src="/tigerbot-logo.png"
             alt="TigerBot"
             className="size-14 rounded-2xl object-contain"
           />
         </div>
-        <span className="inline-flex items-center gap-2 rounded-full border border-[#e89bb6]/30 bg-[#e89bb6]/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#f2b8cc]">
+        <span className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
           <Wrench className="size-3.5" />
           Manutenção programada
         </span>
         <h1 className="mt-6 text-3xl font-bold tracking-tight sm:text-5xl">
           Estamos preparando algo melhor
         </h1>
-        <p className="mx-auto mt-5 max-w-lg text-sm leading-7 text-slate-300 sm:text-base">
+        <p className="mx-auto mt-5 max-w-lg text-sm leading-7 text-muted-foreground sm:text-base">
           {message}
         </p>
-        <div className="mx-auto mt-8 flex max-w-md items-center justify-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-left text-sm text-slate-300">
-          <ShieldAlert className="size-5 shrink-0 text-[#e89bb6]" />
+        <div className="mx-auto mt-8 flex max-w-md items-center justify-center gap-3 rounded-2xl border border-border bg-card p-4 text-left text-sm text-muted-foreground shadow-sm">
+          <ShieldAlert className="size-5 shrink-0 text-primary" />
           Seus dados e pagamentos continuam protegidos durante a manutenção.
         </div>
         <a
           href="/auth?maintenance-admin=1"
-          className="mt-8 inline-flex items-center justify-center rounded-xl border border-white/15 px-5 py-3 text-sm font-medium text-slate-300 transition hover:border-[#e89bb6]/50 hover:text-white"
+          className="mt-8 inline-flex items-center justify-center rounded-xl border border-border bg-card px-5 py-3 text-sm font-medium text-muted-foreground transition hover:border-primary/40 hover:text-primary"
         >
           Acesso administrativo
         </a>
-        <p className="mt-8 text-xs text-slate-500">TigerBot · Voltaremos em breve</p>
+        <p className="mt-8 text-xs text-muted-foreground">TigerBot · Voltaremos em breve</p>
       </div>
     </main>
   );

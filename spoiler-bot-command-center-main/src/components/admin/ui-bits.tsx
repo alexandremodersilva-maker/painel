@@ -16,12 +16,17 @@ export function PageHeader({
     <div
       className={cn(
         "flex animate-rise flex-wrap items-end justify-between",
-        compact ? "mb-0 gap-3" : "mb-6 gap-4",
+        compact ? "mb-0 gap-3" : "mb-7 gap-4",
       )}
     >
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {desc && <p className="mt-1 text-sm text-muted-foreground">{desc}</p>}
+        <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
+          Espaço de trabalho
+        </p>
+        <h1 className="text-3xl font-semibold tracking-[-0.035em] text-foreground sm:text-4xl">
+          {title}
+        </h1>
+        {desc && <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground">{desc}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>

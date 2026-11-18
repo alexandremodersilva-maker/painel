@@ -164,67 +164,73 @@ function BotPage() {
 
   return (
     <div className="space-y-6 py-4">
-      <div className="rounded-[26px] border border-white/10 bg-[#0b111b] p-6 shadow-[0_20px_80px_rgba(15,23,42,0.45)]">
+      <div className="rounded-[28px] border border-border bg-card p-5 shadow-xl shadow-primary/5 sm:p-7">
         <div className="mb-8 flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
           <div className="flex items-center gap-3">
-            <div className="flex size-16 items-center justify-center rounded-2xl border border-white/10 bg-[#101a2b] text-2xl text-blue-400 shadow-inner">
+            <div className="flex size-16 items-center justify-center rounded-2xl border border-primary/15 bg-primary/10 text-2xl text-primary">
               $
             </div>
             <div>
-              <div className="mb-1 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-400">
-                <span className="inline-flex size-2 rounded-full bg-emerald-400" />
+              <div className="mb-1 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
+                <span className="inline-flex size-2 rounded-full bg-success" />
                 faturamento
               </div>
-              <div className="text-4xl font-black tracking-[-0.06em] text-white">R$ 0,00</div>
+              <div className="text-4xl font-black tracking-[-0.06em] text-foreground">R$ 0,00</div>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-3">
-            <button className="inline-flex items-center justify-center rounded-xl border border-blue-500/40 bg-blue-500/10 px-5 py-3 text-sm font-semibold text-blue-200 transition hover:border-blue-400 hover:bg-blue-500/15">
+            <button className="inline-flex items-center justify-center rounded-xl border border-primary/25 bg-primary/10 px-5 py-3 text-sm font-semibold text-primary transition hover:border-primary/45 hover:bg-primary/15">
               <Plus className="mr-2 size-4" /> Criar automaticamente
             </button>
-            <button className="inline-flex items-center justify-center rounded-xl border border-white/10 bg-[#111b2c] px-5 py-3 text-sm font-semibold text-white transition hover:border-white/20 hover:bg-[#162335]">
+            <button className="inline-flex items-center justify-center rounded-xl border border-border bg-background px-5 py-3 text-sm font-semibold text-foreground transition hover:border-primary/30 hover:bg-primary/5">
               Conectar Bot (2/50)
             </button>
           </div>
         </div>
 
         <div className="mb-8">
-          <h1 className="text-5xl font-black tracking-[-0.06em] text-white">Meus Robôs</h1>
-          <p className="mt-2 text-base text-slate-400">Gerencie seus bots do Telegram</p>
+          <h1 className="text-4xl font-black tracking-[-0.06em] text-foreground sm:text-5xl">
+            Meus bots
+          </h1>
+          <p className="mt-2 text-base text-muted-foreground">
+            Gerencie seus bots do Telegram em um só lugar.
+          </p>
         </div>
 
         <div className="grid gap-4 md:grid-cols-3">
-          <div className="rounded-2xl border border-white/10 bg-[#0d1522] p-5">
-            <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">
-              <span className="flex size-8 items-center justify-center rounded-lg bg-blue-500/10 text-blue-300">
+          <div className="rounded-2xl border border-border bg-background p-5">
+            <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+              <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
                 <BotIcon className="size-4" />
               </span>
               Total bots
             </div>
-            <div className="text-5xl font-black tracking-[-0.08em] text-white">{bots.length}</div>
+            <div className="text-5xl font-black tracking-[-0.08em] text-foreground">
+              {bots.length}
+            </div>
           </div>
 
-          <div className="rounded-2xl border border-white/10 bg-[#0d1522] p-5">
-            <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">
-              <span className="flex size-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-300">
+          <div className="rounded-2xl border border-border bg-background p-5">
+            <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+              <span className="flex size-8 items-center justify-center rounded-lg bg-success/10 text-success">
                 <Power className="size-4" />
               </span>
               Bots ativos
             </div>
-            <div className="text-5xl font-black tracking-[-0.08em] text-white">
+            <div className="text-5xl font-black tracking-[-0.08em] text-foreground">
               {bots.filter((b: any) => b.active && b.webhook_url).length}
             </div>
           </div>
 
-          <div className="rounded-2xl border border-white/10 bg-[#0d1522] p-5">
-            <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">
-              <span className="flex size-8 items-center justify-center rounded-lg bg-amber-500/10 text-amber-300">
+          <div className="rounded-2xl border border-border bg-background p-5">
+            <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+              <span className="flex size-8 items-center justify-center rounded-lg bg-warning/15 text-warning">
                 <PowerOff className="size-4" />
               </span>
               Bots inativos
             </div>
-            <div className="text-5xl font-black tracking-[-0.08em] text-white">
+            <div className="text-5xl font-black tracking-[-0.08em] text-foreground">
               {Math.max(0, bots.length - bots.filter((b: any) => b.active && b.webhook_url).length)}
             </div>
           </div>
@@ -236,53 +242,55 @@ function BotPage() {
           <button
             key={b.id}
             onClick={() => setSelected(b.id)}
-            className={`group rounded-[20px] border bg-[#0c121b] p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-500/50 ${
+            className={`group rounded-[22px] border bg-card p-4 text-left transition-all duration-200 hover:-translate-y-1 hover:border-primary/35 hover:shadow-lg hover:shadow-primary/5 ${
               b.id === selected
-                ? "border-blue-500/50 shadow-[0_0_0_1px_rgba(96,165,250,0.2)]"
-                : "border-white/10"
+                ? "border-primary/45 shadow-[0_0_0_1px_var(--primary)]"
+                : "border-border"
             }`}
           >
             <div className="mb-4 flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
-                <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-[#0f1a2a]">
+                <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-muted">
                   <Avatar bot={b} size={46} />
                 </div>
                 <div className="min-w-0">
-                  <p className="truncate text-base font-semibold text-white">{b.name || "Bot"}</p>
-                  <p className="truncate text-sm text-slate-400">@{b.username || "bot"}</p>
+                  <p className="truncate text-base font-semibold text-foreground">
+                    {b.name || "Bot"}
+                  </p>
+                  <p className="truncate text-sm text-muted-foreground">@{b.username || "bot"}</p>
                 </div>
               </div>
-              <span className="inline-flex shrink-0 items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-emerald-300">
-                <span className="size-1.5 rounded-full bg-emerald-400" />
+              <span className="inline-flex shrink-0 items-center gap-2 rounded-full border border-success/20 bg-success/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-success">
+                <span className="size-1.5 rounded-full bg-success" />
                 Online
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 border-t border-white/10 pt-4 text-sm">
+            <div className="grid grid-cols-2 gap-3 border-t border-border pt-4 text-sm">
               <div>
-                <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
                   Leads
                 </div>
-                <div className="mt-1 text-2xl font-bold text-white">{7 + index}</div>
+                <div className="mt-1 text-2xl font-bold text-foreground">{7 + index}</div>
               </div>
               <div>
-                <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
                   Vendas
                 </div>
-                <div className="mt-1 text-2xl font-bold text-white">{index === 0 ? 0 : 0}</div>
+                <div className="mt-1 text-2xl font-bold text-foreground">{index === 0 ? 0 : 0}</div>
               </div>
             </div>
           </button>
         ))}
 
         {canAddBot(bots.length) ? (
-          <div className="flex min-h-[300px] items-center justify-center rounded-[20px] border border-dashed border-white/15 bg-[#0c121b]/60 p-4">
+          <div className="flex min-h-[300px] items-center justify-center rounded-[22px] border border-dashed border-border bg-card/60 p-4">
             <div className="flex flex-col items-center gap-4 text-center">
-              <div className="flex size-16 items-center justify-center rounded-full border border-white/10 bg-[#101a2b] text-4xl text-slate-300">
+              <div className="flex size-16 items-center justify-center rounded-2xl border border-primary/15 bg-primary/8 text-4xl text-primary">
                 +
               </div>
               <div>
-                <p className="text-xl font-semibold text-white">Conectar Novo Bot</p>
+                <p className="text-xl font-semibold text-foreground">Conectar novo bot</p>
               </div>
               <div className="w-full max-w-xs">
                 <Input
@@ -290,10 +298,10 @@ function BotPage() {
                   placeholder="Token do bot"
                   value={token}
                   onChange={(e) => setToken(e.target.value)}
-                  className="rounded-xl border border-white/10 bg-[#0d1522] text-white"
+                  className="rounded-xl border-input bg-background text-foreground"
                 />
                 <Button
-                  className="mt-3 w-full rounded-xl bg-blue-500/90 hover:bg-blue-500"
+                  className="mt-3 w-full rounded-xl"
                   disabled={busy || !token.trim()}
                   onClick={add}
                 >
@@ -303,7 +311,7 @@ function BotPage() {
             </div>
           </div>
         ) : (
-          <div className="flex min-h-[300px] items-center justify-center rounded-[20px] border border-dashed border-white/15 bg-[#0c121b]/60 p-4 text-center text-slate-400">
+          <div className="flex min-h-[300px] items-center justify-center rounded-[22px] border border-dashed border-border bg-card/60 p-4 text-center text-muted-foreground">
             Limite de bots atingido.
           </div>
         )}
@@ -399,7 +407,9 @@ function BotWorkspace({ bot }: { bot: any }) {
           tabIndex={tab === "link-bio" ? 0 : -1}
           onClick={() => setTab("link-bio")}
           className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition ${
-            tab === "link-bio" ? "bg-pink-500 text-white shadow-sm" : "text-muted-foreground"
+            tab === "link-bio"
+              ? "bg-primary text-primary-foreground shadow-sm"
+              : "text-muted-foreground"
           }`}
         >
           <Link2 className="size-4" />

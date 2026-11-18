@@ -164,25 +164,30 @@ function Layout() {
 
   return (
     <div className="app-shell flex min-h-screen bg-background text-foreground">
-      <aside className="sticky top-0 z-40 hidden h-dvh w-[4.25rem] shrink-0 lg:block">
-        <div className="group/sidebar absolute inset-y-0 left-0 z-40 flex h-dvh w-[4.25rem] flex-col overflow-hidden border-r border-sidebar-border bg-sidebar px-2 py-4 transition-[width] duration-200 hover:w-60 focus-within:w-60">
-          <div className="mb-6 flex h-10 shrink-0 items-center gap-3 px-2">
-            <BrandLogo markOnly className="size-9 shrink-0" />
-            <div className="min-w-0 opacity-0 transition-opacity group-hover/sidebar:opacity-100 group-focus-within/sidebar:opacity-100">
-              <p className="truncate text-sm font-semibold text-white">TigerBot</p>
-              <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-                Painel
+      <aside className="sticky top-0 z-40 hidden h-dvh w-64 shrink-0 lg:block">
+        <div className="flex h-dvh w-64 flex-col border-r border-sidebar-border bg-sidebar px-4 py-5">
+          <Link to="/dashboard" className="mb-7 flex shrink-0 items-center gap-3 rounded-xl px-2">
+            <BrandLogo markOnly className="size-10 shrink-0" />
+            <div className="min-w-0">
+              <p className="truncate text-base font-bold tracking-tight text-foreground">
+                TigerBot
+              </p>
+              <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                Command center
               </p>
             </div>
-          </div>
+          </Link>
 
-          <nav className="sidebar-nav min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
+          <nav
+            aria-label="Navegação principal"
+            className="sidebar-nav min-h-0 flex-1 space-y-4 overflow-y-auto pr-1"
+          >
             {navGroups.map((group, index) => (
               <section
                 key={group.label}
-                className={index ? "border-t border-sidebar-border pt-2" : undefined}
+                className={index ? "border-t border-sidebar-border pt-3" : undefined}
               >
-                <p className="mb-1 max-h-0 overflow-hidden px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground opacity-0 transition-all group-hover/sidebar:max-h-6 group-hover/sidebar:opacity-100 group-focus-within/sidebar:max-h-6 group-focus-within/sidebar:opacity-100">
+                <p className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
                   {group.label}
                 </p>
                 {group.items.map((n) => (
@@ -190,15 +195,13 @@ function Layout() {
                     key={n.to}
                     to={n.to}
                     title={n.label}
-                    className="flex items-center justify-center gap-3 rounded-lg border border-transparent px-3 py-2 text-sm text-sidebar-foreground transition-all duration-200 hover:bg-sidebar-accent hover:text-white group-hover/sidebar:justify-start group-focus-within/sidebar:justify-start"
+                    className="flex items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 text-[13px] font-medium text-sidebar-foreground transition-all duration-200 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                     activeProps={{
-                      className: "border-primary/20 bg-primary/10 text-primary",
+                      className: "border-primary/15 bg-primary/10 text-primary shadow-sm",
                     }}
                   >
-                    <n.icon className="size-4 shrink-0" />
-                    <span className="max-w-0 truncate whitespace-nowrap opacity-0 transition-all group-hover/sidebar:max-w-44 group-hover/sidebar:opacity-100 group-focus-within/sidebar:max-w-44 group-focus-within/sidebar:opacity-100">
-                      {n.label}
-                    </span>
+                    <n.icon className="size-[17px] shrink-0" />
+                    <span className="truncate">{n.label}</span>
                   </Link>
                 ))}
               </section>
@@ -207,15 +210,13 @@ function Layout() {
               <Link
                 to="/admin"
                 title="Administração"
-                className="flex items-center justify-center gap-3 rounded-lg border border-transparent px-3 py-2 text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-white group-hover/sidebar:justify-start group-focus-within/sidebar:justify-start"
+                className="mt-3 flex items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 text-[13px] font-medium text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                 activeProps={{
-                  className: "border-primary/20 bg-primary/10 text-primary",
+                  className: "border-primary/15 bg-primary/10 text-primary shadow-sm",
                 }}
               >
-                <ShieldCheck className="size-4 shrink-0" />
-                <span className="max-w-0 truncate whitespace-nowrap opacity-0 transition-all group-hover/sidebar:max-w-44 group-hover/sidebar:opacity-100 group-focus-within/sidebar:max-w-44 group-focus-within/sidebar:opacity-100">
-                  Administração
-                </span>
+                <ShieldCheck className="size-[17px] shrink-0" />
+                <span>Administração</span>
               </Link>
             )}
           </nav>
@@ -224,46 +225,48 @@ function Layout() {
             <Link
               to="/perfil"
               title="Meu perfil"
-              className="flex items-center justify-center gap-3 rounded-lg p-2 hover:bg-sidebar-accent group-hover/sidebar:justify-start group-focus-within/sidebar:justify-start"
+              className="flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-sidebar-accent"
             >
               <UserAvatar profile={profile} ring className="size-9 shrink-0" />
-              <span className="max-w-0 truncate whitespace-nowrap text-sm text-slate-200 opacity-0 transition-all group-hover/sidebar:max-w-44 group-hover/sidebar:opacity-100 group-focus-within/sidebar:max-w-44 group-focus-within/sidebar:opacity-100">
-                Meu perfil
+              <span className="min-w-0 flex-1 truncate text-sm font-medium text-sidebar-foreground">
+                {profile.username ? `@${profile.username}` : "Minha conta"}
               </span>
+              <UserRound className="size-4 text-muted-foreground" />
             </Link>
             <button
               onClick={signOut}
-              className="mt-1 flex w-full items-center justify-center gap-3 rounded-lg p-2 text-sm text-slate-300 hover:bg-sidebar-accent hover:text-white group-hover/sidebar:justify-start group-focus-within/sidebar:justify-start"
-              aria-label="Sair"
-              title="Sair"
+              className="mt-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-destructive/8 hover:text-destructive"
             >
               <LogOut className="size-4 shrink-0" />
-              <span className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all group-hover/sidebar:max-w-44 group-hover/sidebar:opacity-100 group-focus-within/sidebar:max-w-44 group-focus-within/sidebar:opacity-100">
-                Sair
-              </span>
+              <span>Sair da conta</span>
             </button>
           </div>
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#080808]/90 backdrop-blur-xl">
-          <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
+        <header className="sticky top-0 z-30 border-b border-border/70 bg-background/85 backdrop-blur-xl">
+          <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
-              <BrandLogo markOnly className="size-7 shrink-0 lg:hidden" />
-              <div className="truncate text-sm font-semibold text-slate-100">
-                {currentPage?.label ??
-                  (pathname.startsWith("/admin") ? "Administração" : "TigerBot")}
+              <BrandLogo markOnly className="size-8 shrink-0 lg:hidden" />
+              <div className="min-w-0">
+                <p className="truncate text-[10px] font-bold uppercase tracking-[0.15em] text-muted-foreground">
+                  Painel de controle
+                </p>
+                <div className="truncate text-sm font-semibold text-foreground sm:text-base">
+                  {currentPage?.label ??
+                    (pathname.startsWith("/admin") ? "Administração" : "TigerBot")}
+                </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 text-slate-300">
+            <div className="flex items-center gap-2 text-muted-foreground">
               <Link
                 to="/perfil"
-                className="inline-flex items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] p-2"
+                className="inline-flex items-center justify-center rounded-xl border border-border bg-card p-2.5 shadow-sm transition-colors hover:border-primary/30 hover:text-primary"
                 aria-label="Meu perfil"
               >
-                <UserRound className="size-4" />
+                <UserRound className="size-[17px]" />
               </Link>
             </div>
           </div>
@@ -337,7 +340,10 @@ function Layout() {
           </div>
         </div>
       )}
-      <nav className="glass fixed inset-x-2 bottom-[max(env(safe-area-inset-bottom),0.5rem)] z-50 grid grid-cols-5 rounded-xl bg-[#102129]/95 p-1 shadow-float lg:hidden">
+      <nav
+        aria-label="Navegação principal"
+        className="glass fixed inset-x-3 bottom-[max(env(safe-area-inset-bottom),0.65rem)] z-50 grid grid-cols-5 rounded-2xl border border-border/80 bg-background/90 p-1.5 shadow-xl lg:hidden"
+      >
         {nav.slice(0, 4).map((n) => (
           <Link
             key={n.to}
