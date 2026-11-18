@@ -54,6 +54,7 @@ export type Database = {
         Row: {
           brand_accent: string;
           brand_primary: string;
+          community_goal: number;
           download_android_url: string | null;
           download_image_url: string | null;
           download_ios_url: string | null;
@@ -69,6 +70,7 @@ export type Database = {
         Insert: {
           brand_accent?: string;
           brand_primary?: string;
+          community_goal?: number;
           download_android_url?: string | null;
           download_image_url?: string | null;
           download_ios_url?: string | null;
@@ -84,6 +86,7 @@ export type Database = {
         Update: {
           brand_accent?: string;
           brand_primary?: string;
+          community_goal?: number;
           download_android_url?: string | null;
           download_image_url?: string | null;
           download_ios_url?: string | null;

@@ -26,6 +26,12 @@ import { publicSiteSettings } from "@/lib/admin.functions";
 import { acceptedPrivacyMetadata } from "@/lib/privacy";
 
 export const Route = createFileRoute("/auth")({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { mode?: "signin" | "signup" | undefined } => ({
+    mode:
+      search["mode"] === "signin" ? "signin" : search["mode"] === "signup" ? "signup" : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Acesso — TigerBot" },
@@ -51,7 +57,10 @@ const pendingGoogleConsentKey = "tigerbot.privacy-consent-pending";
 
 function AuthPage() {
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"signup" | "signin" | "forgot" | "privacy">("signup");
+  const { mode: requestedMode } = Route.useSearch();
+  const [mode, setMode] = useState<"signup" | "signin" | "forgot" | "privacy">(
+    requestedMode ?? "signup",
+  );
   const siteSettingsFn = useServerFn(publicSiteSettings);
   const siteSettings = useQuery({
     queryKey: ["public-site-settings"],
@@ -133,7 +142,9 @@ function AuthPage() {
       <main className="auth-layout relative z-10 mx-auto w-full max-w-[1480px]">
         <aside className="auth-aside">
           <div className="auth-aside__top">
-            <BrandLogo />
+            <Link to="/" aria-label="Voltar para o início">
+              <BrandLogo />
+            </Link>
             <span className="auth-aside__edition">PAINEL DE OPERAÇÕES</span>
           </div>
           <div className="auth-aside__body">
@@ -186,8 +197,16 @@ function AuthPage() {
         </aside>
 
         <section className="auth-main">
-          <div className="auth-mobile-brand">
-            <BrandLogo />
+          <div className="auth-mobile-brand items-center justify-between">
+            <Link to="/" aria-label="Voltar para o início">
+              <BrandLogo />
+            </Link>
+            <Link
+              to="/"
+              className="text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
+              Voltar ao site
+            </Link>
           </div>
           <div className="auth-card">
             <div className="auth-card__header">

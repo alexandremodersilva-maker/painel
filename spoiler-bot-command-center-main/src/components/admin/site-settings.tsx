@@ -18,7 +18,7 @@ import {
 
 type RegistrationSettingsDraft = Pick<
   AdminSiteSettings,
-  "registration_enabled" | "registration_message" | "max_users"
+  "registration_enabled" | "registration_message" | "max_users" | "community_goal"
 >;
 
 type AppDownloadSettingsDraft = Pick<
@@ -32,6 +32,7 @@ const emptyRegistrationSettings: RegistrationSettingsDraft = {
   registration_enabled: true,
   registration_message: "",
   max_users: 1_000_000,
+  community_goal: 1_000,
 };
 
 const emptyAppDownloadSettings: AppDownloadSettingsDraft = {
@@ -75,6 +76,7 @@ export function AdminSiteSettings() {
       registration_enabled: settings.data.registration_enabled,
       registration_message: settings.data.registration_message,
       max_users: settings.data.max_users,
+      community_goal: settings.data.community_goal,
     });
     setDownloadsDraft({
       download_android_url: settings.data.download_android_url,
@@ -214,8 +216,8 @@ export function AdminSiteSettings() {
           <div>
             <h2 className="text-lg font-semibold">Cadastros e limite global</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              A pausa e o limite também são aplicados no banco, inclusive para cadastros feitos pelo
-              Google.
+              A pausa e o limite também são aplicados no banco. A meta pública é um objetivo da
+              comunidade, separado da contagem real de contas.
             </p>
           </div>
         </div>
@@ -244,7 +246,7 @@ export function AdminSiteSettings() {
             </span>
           </span>
         </label>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <div>
             <Label htmlFor="registration-message">Mensagem mostrada para novos usuários</Label>
             <Textarea
@@ -284,6 +286,28 @@ export function AdminSiteSettings() {
               De 1 a 1.000.000. Ao atingir o limite, novos cadastros são bloqueados.
             </p>
           </div>
+          <div>
+            <Label htmlFor="community-goal">Meta pública da comunidade</Label>
+            <Input
+              id="community-goal"
+              className="mt-1"
+              type="number"
+              min={1}
+              max={1_000_000}
+              step={1}
+              required
+              value={registrationDraft.community_goal}
+              onChange={(event) =>
+                setRegistrationDraft({
+                  ...registrationDraft,
+                  community_goal: Number(event.target.value),
+                })
+              }
+            />
+            <p className="mt-1 text-xs text-muted-foreground">
+              Meta de crescimento (não altera a contagem real exibida).
+            </p>
+          </div>
         </div>
         <div className="flex justify-end">
           <Button
@@ -291,7 +315,7 @@ export function AdminSiteSettings() {
             disabled={!settings.data || settings.isLoading || savingRegistration}
           >
             <ShieldAlert className="size-4" />
-            {savingRegistration ? "Salvando…" : "Salvar cadastro e limite"}
+            {savingRegistration ? "Salvando…" : "Salvar cadastro e meta"}
           </Button>
         </div>
       </form>

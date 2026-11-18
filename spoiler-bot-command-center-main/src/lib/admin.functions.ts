@@ -102,13 +102,14 @@ export const adminSetMaintenance = createServerFn({ method: "POST" })
   });
 
 const siteSettingsFields =
-  "registration_enabled,registration_message,max_users,download_android_url,download_ios_url,download_image_url,brand_primary,brand_accent,updated_at,updated_by" as const;
+  "registration_enabled,registration_message,max_users,community_goal,download_android_url,download_ios_url,download_image_url,brand_primary,brand_accent,updated_at,updated_by" as const;
 
 export type AdminSiteSettings = Pick<
   Database["public"]["Tables"]["site_settings"]["Row"],
   | "registration_enabled"
   | "registration_message"
   | "max_users"
+  | "community_goal"
   | "download_android_url"
   | "download_ios_url"
   | "download_image_url"
@@ -123,13 +124,21 @@ export const publicSiteSettings = createServerFn({ method: "POST" }).handler(asy
   const { data, error } = await db
     .from("site_settings")
     .select(
-      "registration_enabled,registration_message,download_android_url,download_ios_url,download_image_url,brand_primary,brand_accent",
+      "registration_enabled,registration_message,community_goal,download_android_url,download_ios_url,download_image_url,brand_primary,brand_accent",
     )
     .eq("id", 1)
     .single();
   if (error)
     throw new Error(`Não foi possível carregar as configurações do site: ${error.message}`);
   return data;
+});
+
+export const publicCommunityStats = createServerFn({ method: "POST" }).handler(async () => {
+  const db = await adminDb();
+  const { count, error } = await db.from("profiles").select("id", { count: "exact", head: true });
+  if (error) throw new Error(`Não foi possível contar as contas cadastradas: ${error.message}`);
+  if (count === null) throw new Error("A contagem real de contas não foi retornada.");
+  return { userCount: count };
 });
 
 export const adminSiteSettings = createServerFn({ method: "POST" })
@@ -160,6 +169,7 @@ const registrationSettingsSchema = z.object({
   registration_enabled: z.boolean(),
   registration_message: z.string().trim().min(8).max(300),
   max_users: z.number().int().min(1).max(1_000_000),
+  community_goal: z.number().int().min(1).max(1_000_000),
 });
 
 export const adminSetRegistrationSettings = createServerFn({ method: "POST" })
