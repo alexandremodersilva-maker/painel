@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -35,6 +35,7 @@ import {
   refreshStorePurchase,
 } from "@/lib/storefront.functions";
 import { unregisterNativePushNotifications } from "@/lib/native-app";
+import { acceptedPrivacyMetadata } from "@/lib/privacy";
 import {
   isStoreLocale,
   storeIntlLocale,
@@ -145,6 +146,7 @@ function PublicStore() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [account, setAccount] = useState<CustomerAccount | null>(null);
   const [charge, setCharge] = useState<Charge | null>(null);
@@ -280,10 +282,16 @@ function PublicStore() {
       if (mode === "signup") {
         if (!store?.store.enabled) throw new Error(t("closedSignup"));
         if (password.length < 8) throw new Error(t("passwordMin"));
+        if (!privacyAccepted) throw new Error("Aceite a política de privacidade para continuar.");
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { data: { display_name: displayName.trim() } },
+          options: {
+            data: {
+              display_name: displayName.trim(),
+              ...acceptedPrivacyMetadata(),
+            },
+          },
         });
         if (error) throw error;
         if (!data.session) {
@@ -1097,10 +1105,32 @@ function PublicStore() {
                     autoComplete={mode === "login" ? "current-password" : "new-password"}
                   />
                 </div>
+                {mode === "signup" && (
+                  <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-5 text-slate-600">
+                    <input
+                      type="checkbox"
+                      required
+                      checked={privacyAccepted}
+                      onChange={(event) => setPrivacyAccepted(event.target.checked)}
+                      className="mt-1 size-4 shrink-0 accent-indigo-600"
+                    />
+                    <span>
+                      Li e aceito a{" "}
+                      <Link
+                        to="/privacidade"
+                        target="_blank"
+                        className="font-medium text-indigo-700 underline-offset-4 hover:underline"
+                      >
+                        Política de Privacidade
+                      </Link>
+                      .
+                    </span>
+                  </label>
+                )}
                 <Button
                   type="submit"
                   className={`w-full ${theme.accent} text-white`}
-                  disabled={busy}
+                  disabled={busy || (mode === "signup" && !privacyAccepted)}
                 >
                   {busy ? t("wait") : mode === "login" ? t("enter") : t("createAccount")}
                 </Button>
@@ -1108,7 +1138,10 @@ function PublicStore() {
               <div className="mt-4 flex flex-wrap justify-between gap-3 text-sm">
                 <button
                   className="underline underline-offset-4"
-                  onClick={() => setMode(mode === "login" ? "signup" : "login")}
+                  onClick={() => {
+                    setMode(mode === "login" ? "signup" : "login");
+                    setPrivacyAccepted(false);
+                  }}
                 >
                   {mode === "login" ? t("createAccount") : t("alreadyHaveAccount")}
                 </button>

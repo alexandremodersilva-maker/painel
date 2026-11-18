@@ -10,12 +10,15 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 
 import appCss from "../styles.css?url";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { initializeNativeApp, registerNativePushNotifications } from "@/lib/native-app";
 import { ShieldAlert, Wrench } from "lucide-react";
+import { publicSiteSettings } from "@/lib/admin.functions";
 
 function NotFoundComponent() {
   return (
@@ -193,10 +196,49 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <SiteBranding />
       {showMaintenance ? <MaintenanceScreen message={maintenance?.message ?? ""} /> : <Outlet />}
       <Toaster richColors position="top-right" />
     </QueryClientProvider>
   );
+}
+
+function SiteBranding() {
+  const settingsFn = useServerFn(publicSiteSettings);
+  const settings = useQuery({
+    queryKey: ["public-site-settings"],
+    queryFn: async () => {
+      try {
+        return await settingsFn();
+      } catch (error) {
+        console.error("Could not load the site branding settings", error);
+        throw error;
+      }
+    },
+    staleTime: 60_000,
+  });
+
+  useEffect(() => {
+    if (!settings.data) return;
+    document.documentElement.style.setProperty("--site-primary", settings.data.brand_primary);
+    document.documentElement.style.setProperty("--site-accent", settings.data.brand_accent);
+    const primary = settings.data.brand_primary;
+    if (!/^#[0-9A-Fa-f]{6}$/.test(primary)) throw new Error("The site primary color is invalid.");
+    const linearChannel = (hex: string) => {
+      const value = Number.parseInt(hex, 16) / 255;
+      return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    };
+    const luminance =
+      linearChannel(primary.slice(1, 3)) * 0.2126 +
+      linearChannel(primary.slice(3, 5)) * 0.7152 +
+      linearChannel(primary.slice(5, 7)) * 0.0722;
+    document.documentElement.style.setProperty(
+      "--site-primary-foreground",
+      luminance > 0.45 ? "oklch(0.16 0.035 220)" : "oklch(0.98 0 0)",
+    );
+  }, [settings.data]);
+
+  return null;
 }
 
 function MaintenanceScreen({ message }: { message: string }) {

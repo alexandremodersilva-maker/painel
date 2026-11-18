@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useMemo, useState } from "react";
@@ -12,6 +12,7 @@ import {
   Lock,
   Mail,
   MailCheck,
+  ShieldCheck,
   User,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -23,6 +24,7 @@ import { MAX_BOTS_PER_ACCOUNT } from "@/lib/limits";
 import { cn } from "@/lib/utils";
 import { TigerBanner } from "@/components/tiger-banner";
 import { publicSiteSettings } from "@/lib/admin.functions";
+import { acceptedPrivacyMetadata } from "@/lib/privacy";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -48,9 +50,11 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
+const pendingGoogleConsentKey = "tigerbot.privacy-consent-pending";
+
 function AuthPage() {
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"signup" | "signin" | "forgot">("signup");
+  const [mode, setMode] = useState<"signup" | "signin" | "forgot" | "privacy">("signup");
   const siteSettingsFn = useServerFn(publicSiteSettings);
   const siteSettings = useQuery({
     queryKey: ["public-site-settings"],
@@ -66,9 +70,48 @@ function AuthPage() {
         : "paused";
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) navigate({ to: "/dashboard" });
-    });
+    let active = true;
+    void supabase.auth
+      .getSession()
+      .then(async ({ data }) => {
+        const session = data.session;
+        if (!session) return;
+        if (session.user.user_metadata["privacy_policy_accepted"] === true) {
+          await navigate({ to: "/dashboard" });
+          return;
+        }
+        let acceptedBeforeGoogleSignIn = false;
+        try {
+          acceptedBeforeGoogleSignIn =
+            window.sessionStorage.getItem(pendingGoogleConsentKey) === "accepted";
+        } catch {
+          acceptedBeforeGoogleSignIn = false;
+        }
+        if (acceptedBeforeGoogleSignIn) {
+          const { error } = await supabase.auth.updateUser({ data: acceptedPrivacyMetadata() });
+          if (error) {
+            toast.error(`Não foi possível registrar o aceite da política: ${error.message}`);
+            if (active) setMode("privacy");
+            return;
+          }
+          try {
+            window.sessionStorage.removeItem(pendingGoogleConsentKey);
+          } catch {
+            console.info("The temporary Google privacy consent marker could not be removed.");
+          }
+          await navigate({ to: "/dashboard" });
+          return;
+        }
+        if (active) setMode("privacy");
+      })
+      .catch((error: unknown) => {
+        console.error("Could not check the privacy consent for the active session", error);
+        if (active)
+          toast.error("Não foi possível confirmar o aceite da política. Tente novamente.");
+      });
+    return () => {
+      active = false;
+    };
   }, [navigate]);
 
   return (
@@ -117,24 +160,32 @@ function AuthPage() {
             </div>
             <div className="mb-6">
               <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                {mode === "forgot" ? "Recuperação segura" : "Acesso à plataforma"}
+                {mode === "forgot"
+                  ? "Recuperação segura"
+                  : mode === "privacy"
+                    ? "Privacidade e dados"
+                    : "Acesso à plataforma"}
               </p>
               <h2 className="mt-2 text-2xl font-semibold text-white">
-                {mode === "signup"
-                  ? "Comece sua operação"
-                  : mode === "signin"
-                    ? "Entre no FluxoBot"
-                    : "Recupere seu acesso"}
+                {mode === "privacy"
+                  ? "Aceite a política para continuar"
+                  : mode === "signup"
+                    ? "Comece sua operação"
+                    : mode === "signin"
+                      ? "Entre no FluxoBot"
+                      : "Recupere seu acesso"}
               </h2>
               <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                {mode === "signin"
-                  ? "Acesse seu painel e continue de onde parou."
-                  : mode === "signup"
-                    ? "Crie sua conta para configurar bots e acompanhar vendas."
-                    : "Enviaremos um link para o e-mail da sua conta."}
+                {mode === "privacy"
+                  ? "Sua conta foi autenticada. Antes de acessar o painel, confirme que leu a política de privacidade."
+                  : mode === "signin"
+                    ? "Acesse seu painel e continue de onde parou."
+                    : mode === "signup"
+                      ? "Crie sua conta para configurar bots e acompanhar vendas."
+                      : "Enviaremos um link para o e-mail da sua conta."}
               </p>
             </div>
-            {mode !== "forgot" && (
+            {mode !== "forgot" && mode !== "privacy" && (
               <div className="relative mb-6 grid grid-cols-2 rounded-lg border border-white/10 bg-white/[0.03] p-1 text-sm font-medium">
                 <span
                   className={cn(
@@ -179,6 +230,9 @@ function AuthPage() {
             )}
             {mode === "signin" && <SignIn key="in" onForgot={() => setMode("forgot")} />}
             {mode === "forgot" && <Forgot key="fg" onBack={() => setMode("signin")} />}
+            {mode === "privacy" && (
+              <PrivacyConfirmation onAccepted={() => navigate({ to: "/dashboard" })} />
+            )}
           </div>
         </section>
       </main>
@@ -186,21 +240,42 @@ function AuthPage() {
   );
 }
 
-function GoogleButton() {
+function GoogleButton({ accepted }: { accepted: boolean }) {
   const [busy, setBusy] = useState(false);
   async function go() {
+    if (!accepted) {
+      toast.error("Leia e aceite a política de privacidade para continuar.");
+      return;
+    }
     setBusy(true);
+    try {
+      window.sessionStorage.setItem(pendingGoogleConsentKey, "accepted");
+    } catch (error) {
+      console.error("Could not save privacy consent before Google sign-in", error);
+    }
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: { redirectTo: window.location.origin },
     });
     if (error) {
       toast.error(error.message || "Não foi possível entrar com o Google");
+      try {
+        window.sessionStorage.removeItem(pendingGoogleConsentKey);
+      } catch {
+        console.info("The temporary Google privacy consent marker could not be removed.");
+      }
       setBusy(false);
     }
   }
   return (
-    <Button type="button" variant="glass" size="xl" className="w-full" disabled={busy} onClick={go}>
+    <Button
+      type="button"
+      variant="glass"
+      size="xl"
+      className="w-full"
+      disabled={busy || !accepted}
+      onClick={go}
+    >
       <svg viewBox="0 0 24 24" className="size-5" aria-hidden>
         <path
           fill="currentColor"
@@ -209,6 +284,88 @@ function GoogleButton() {
       </svg>
       {busy ? "Abrindo o Google…" : "Continuar com Google"}
     </Button>
+  );
+}
+
+function PrivacyCheckbox({
+  checked,
+  onChange,
+  required = false,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  required?: boolean;
+}) {
+  return (
+    <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-5 text-muted-foreground">
+      <input
+        type="checkbox"
+        required={required}
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        className="mt-1 size-4 shrink-0 accent-primary"
+      />
+      <span>
+        Li e aceito a{" "}
+        <Link
+          to="/privacidade"
+          target="_blank"
+          className="font-medium text-primary underline-offset-4 hover:underline"
+        >
+          Política de Privacidade
+        </Link>
+        .
+      </span>
+    </label>
+  );
+}
+
+function PrivacyConfirmation({ onAccepted }: { onAccepted: () => void }) {
+  const [accepted, setAccepted] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!accepted) return;
+    setBusy(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ data: acceptedPrivacyMetadata() });
+      if (error) {
+        toast.error(`Não foi possível registrar o aceite da política: ${error.message}`);
+        return;
+      }
+      onAccepted();
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? `Não foi possível registrar o aceite da política: ${error.message}`
+          : "Não foi possível registrar o aceite da política.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-5">
+      <div className="flex items-start gap-3 rounded-xl border border-primary/20 bg-primary/[0.06] p-4">
+        <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" />
+        <p className="text-sm leading-6 text-muted-foreground">
+          O aceite fica registrado na sua conta com a versão e a data. Você pode ler a política
+          completa antes de continuar.
+        </p>
+      </div>
+      <PrivacyCheckbox checked={accepted} onChange={setAccepted} />
+      <Button
+        type="submit"
+        variant="aurora"
+        size="xl"
+        className="w-full"
+        disabled={!accepted || busy}
+      >
+        {busy ? "Registrando aceite…" : "Aceitar e continuar"} <ArrowRight className="size-4" />
+      </Button>
+    </form>
   );
 }
 
@@ -288,6 +445,7 @@ function SignUp({
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const pw = useMemo(() => strength(password), [password]);
   const firstName = name.trim().split(/\s+/)[0];
 
@@ -305,7 +463,13 @@ function SignUp({
     const { data, error } = await supabase.auth.signUp({
       email: email.trim(),
       password,
-      options: { emailRedirectTo: window.location.origin, data: { display_name: name.trim() } },
+      options: {
+        emailRedirectTo: window.location.origin,
+        data: {
+          display_name: name.trim(),
+          ...acceptedPrivacyMetadata(),
+        },
+      },
     });
     setBusy(false);
     if (error) {
@@ -413,12 +577,13 @@ function SignUp({
             variant="aurora"
             size="xl"
             className="w-full"
-            disabled={name.trim().length < 2}
+            disabled={name.trim().length < 2 || !privacyAccepted}
           >
             Continuar <ArrowRight className="size-4" />
           </Button>
+          <PrivacyCheckbox checked={privacyAccepted} onChange={setPrivacyAccepted} required />
           <Divider />
-          <GoogleButton />
+          <GoogleButton accepted={privacyAccepted} />
         </div>
       ) : (
         <div key="s1" className="animate-rise space-y-4">
@@ -486,7 +651,7 @@ function SignUp({
             variant="aurora"
             size="xl"
             className="w-full"
-            disabled={busy || !email || password.length < 8}
+            disabled={busy || !email || password.length < 8 || !privacyAccepted}
           >
             {busy ? "Criando sua conta…" : "Criar minha conta"} <ArrowRight className="size-4" />
           </Button>
@@ -501,6 +666,7 @@ function SignIn({ onForgot }: { onForgot: () => void }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [privacyAccepted, setPrivacyAccepted] = useState(false);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -522,7 +688,8 @@ function SignIn({ onForgot }: { onForgot: () => void }) {
         <p className="text-lg font-semibold">Bem-vindo de volta</p>
         <p className="text-sm text-muted-foreground">Seus bots estão te esperando.</p>
       </div>
-      <GoogleButton />
+      <PrivacyCheckbox checked={privacyAccepted} onChange={setPrivacyAccepted} />
+      <GoogleButton accepted={privacyAccepted} />
       <Divider />
       <div className="space-y-1.5">
         <Label htmlFor="in-email">E-mail</Label>

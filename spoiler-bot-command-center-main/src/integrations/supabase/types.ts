@@ -52,6 +52,8 @@ export type Database = {
       };
       site_settings: {
         Row: {
+          brand_accent: string;
+          brand_primary: string;
           download_android_url: string | null;
           download_image_url: string | null;
           download_ios_url: string | null;
@@ -65,6 +67,8 @@ export type Database = {
           updated_by: string | null;
         };
         Insert: {
+          brand_accent?: string;
+          brand_primary?: string;
           download_android_url?: string | null;
           download_image_url?: string | null;
           download_ios_url?: string | null;
@@ -78,6 +82,8 @@ export type Database = {
           updated_by?: string | null;
         };
         Update: {
+          brand_accent?: string;
+          brand_primary?: string;
           download_android_url?: string | null;
           download_image_url?: string | null;
           download_ios_url?: string | null;

@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import {
+  adminSetBrandSettings,
   adminSetAppDownloadSettings,
   adminSetRegistrationSettings,
   adminSiteSettings,
@@ -25,6 +26,8 @@ type AppDownloadSettingsDraft = Pick<
   "download_android_url" | "download_ios_url" | "download_image_url"
 >;
 
+type SiteBrandSettingsDraft = Pick<AdminSiteSettings, "brand_primary" | "brand_accent">;
+
 const emptyRegistrationSettings: RegistrationSettingsDraft = {
   registration_enabled: true,
   registration_message: "",
@@ -37,6 +40,11 @@ const emptyAppDownloadSettings: AppDownloadSettingsDraft = {
   download_image_url: null,
 };
 
+const defaultBrandSettings: SiteBrandSettingsDraft = {
+  brand_primary: "#68d5b3",
+  brand_accent: "#e89bb6",
+};
+
 const maximumImageSize = 2 * 1024 * 1024;
 const allowedImageTypes = ["image/jpeg", "image/png", "image/webp"];
 
@@ -45,6 +53,7 @@ export function AdminSiteSettings() {
   const settingsFn = useServerFn(adminSiteSettings);
   const saveRegistrationFn = useServerFn(adminSetRegistrationSettings);
   const saveDownloadsFn = useServerFn(adminSetAppDownloadSettings);
+  const saveBrandFn = useServerFn(adminSetBrandSettings);
   const settings = useQuery({
     queryKey: ["admin-site-settings"],
     queryFn: () => settingsFn(),
@@ -53,10 +62,12 @@ export function AdminSiteSettings() {
     useState<RegistrationSettingsDraft>(emptyRegistrationSettings);
   const [downloadsDraft, setDownloadsDraft] =
     useState<AppDownloadSettingsDraft>(emptyAppDownloadSettings);
+  const [brandDraft, setBrandDraft] = useState<SiteBrandSettingsDraft>(defaultBrandSettings);
   const [bannerFile, setBannerFile] = useState<File | null>(null);
   const [bannerPreview, setBannerPreview] = useState<string | null>(null);
   const [savingRegistration, setSavingRegistration] = useState(false);
   const [savingDownloads, setSavingDownloads] = useState(false);
+  const [savingBrand, setSavingBrand] = useState(false);
 
   useEffect(() => {
     if (!settings.data) return;
@@ -69,6 +80,10 @@ export function AdminSiteSettings() {
       download_android_url: settings.data.download_android_url,
       download_ios_url: settings.data.download_ios_url,
       download_image_url: settings.data.download_image_url,
+    });
+    setBrandDraft({
+      brand_primary: settings.data.brand_primary,
+      brand_accent: settings.data.brand_accent,
     });
   }, [settings.data]);
 
@@ -124,7 +139,6 @@ export function AdminSiteSettings() {
           .data.publicUrl;
         imageUrl = `${publicUrl}?v=${Date.now()}`;
       }
-
       const saved = await saveDownloadsFn({
         data: {
           download_android_url: downloadsDraft.download_android_url?.trim() || null,
@@ -146,6 +160,21 @@ export function AdminSiteSettings() {
       );
     } finally {
       setSavingDownloads(false);
+    }
+  }
+
+  async function saveBrand(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSavingBrand(true);
+    try {
+      const saved = await saveBrandFn({ data: brandDraft });
+      setBrandDraft(saved);
+      await queryClient.invalidateQueries({ queryKey: ["public-site-settings"] });
+      toast.success("Identidade visual salva.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível salvar as cores.");
+    } finally {
+      setSavingBrand(false);
     }
   }
 
@@ -268,6 +297,46 @@ export function AdminSiteSettings() {
       </form>
 
       <form
+        onSubmit={saveBrand}
+        className="space-y-4 rounded-2xl border border-white/10 bg-card p-4 sm:p-5"
+      >
+        <div>
+          <h2 className="text-lg font-semibold">Identidade visual do site</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            As cores são aplicadas à navegação, botões, destaques e gráficos em toda a versão web e
+            no APK.
+          </p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {(
+            [
+              ["brand_primary", "Cor principal"],
+              ["brand_accent", "Cor de destaque"],
+            ] as const
+          ).map(([key, label]) => (
+            <div key={key} className="space-y-2">
+              <Label htmlFor={key}>{label}</Label>
+              <div className="flex items-center gap-3">
+                <Input
+                  id={key}
+                  type="color"
+                  className="h-10 w-16 cursor-pointer p-1"
+                  value={brandDraft[key]}
+                  onChange={(event) => setBrandDraft({ ...brandDraft, [key]: event.target.value })}
+                />
+                <span className="font-mono text-sm text-muted-foreground">{brandDraft[key]}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="flex justify-end">
+          <Button type="submit" disabled={!settings.data || settings.isLoading || savingBrand}>
+            {savingBrand ? "Salvando…" : "Salvar identidade visual"}
+          </Button>
+        </div>
+      </form>
+
+      <form
         onSubmit={saveDownloads}
         className="space-y-4 rounded-2xl border border-white/10 bg-card p-4 sm:p-5"
       >
@@ -278,8 +347,7 @@ export function AdminSiteSettings() {
           <div>
             <h2 className="text-lg font-semibold">Download do aplicativo</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Os links aparecem em um cartão discreto no início do painel, somente para as
-              plataformas configuradas.
+              Os links aparecem no painel web; o cartão é ocultado automaticamente no APK.
             </p>
           </div>
         </div>

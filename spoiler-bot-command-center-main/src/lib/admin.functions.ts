@@ -102,7 +102,7 @@ export const adminSetMaintenance = createServerFn({ method: "POST" })
   });
 
 const siteSettingsFields =
-  "registration_enabled,registration_message,max_users,download_android_url,download_ios_url,download_image_url,updated_at,updated_by" as const;
+  "registration_enabled,registration_message,max_users,download_android_url,download_ios_url,download_image_url,brand_primary,brand_accent,updated_at,updated_by" as const;
 
 export type AdminSiteSettings = Pick<
   Database["public"]["Tables"]["site_settings"]["Row"],
@@ -112,6 +112,8 @@ export type AdminSiteSettings = Pick<
   | "download_android_url"
   | "download_ios_url"
   | "download_image_url"
+  | "brand_primary"
+  | "brand_accent"
   | "updated_at"
   | "updated_by"
 >;
@@ -121,7 +123,7 @@ export const publicSiteSettings = createServerFn({ method: "POST" }).handler(asy
   const { data, error } = await db
     .from("site_settings")
     .select(
-      "registration_enabled,registration_message,download_android_url,download_ios_url,download_image_url",
+      "registration_enabled,registration_message,download_android_url,download_ios_url,download_image_url,brand_primary,brand_accent",
     )
     .eq("id", 1)
     .single();
@@ -182,6 +184,33 @@ const appDownloadSettingsSchema = z.object({
   download_ios_url: httpsUrlSchema,
   download_image_url: httpsUrlSchema,
 });
+
+const siteBrandSettingsSchema = z.object({
+  brand_primary: z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Informe uma cor hexadecimal válida."),
+  brand_accent: z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Informe uma cor hexadecimal válida."),
+});
+
+export const adminSetBrandSettings = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: z.infer<typeof siteBrandSettingsSchema>) =>
+    siteBrandSettingsSchema.parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = await requireAdmin(context);
+    const { data: settings, error } = await db
+      .from("site_settings")
+      .update({
+        ...data,
+        updated_at: new Date().toISOString(),
+        updated_by: context.userId,
+      })
+      .eq("id", 1)
+      .select("brand_primary,brand_accent")
+      .single();
+    if (error) throw new Error(`Não foi possível salvar as cores do site: ${error.message}`);
+    await audit(db, context.userId, "site_settings.brand.update", "site", "global", data);
+    return settings;
+  });
 
 export const adminSetAppDownloadSettings = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

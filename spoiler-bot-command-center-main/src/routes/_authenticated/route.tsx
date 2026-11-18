@@ -31,6 +31,7 @@ import {
   Store,
   Headset,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/brand-logo";
@@ -53,25 +54,67 @@ export const Route = createFileRoute("/_authenticated")({
   component: Layout,
 });
 
-const nav = [
-  { to: "/dashboard", label: "Início", icon: Home },
-  { to: "/bot", label: "Bots", icon: Send },
-  { to: "/planos", label: "Planos", icon: Workflow },
-  { to: "/loja", label: "Loja pública", icon: Store },
-  { to: "/atendimento", label: "Atendimento", icon: Headset },
-  { to: "/funis", label: "Funis", icon: GitBranch },
-  { to: "/sincronizacao", label: "Sincronização", icon: RefreshCw },
-  { to: "/comunidade", label: "Comunidade", icon: UsersRound },
-  { to: "/tax-bot", label: "Bot-Taxa", icon: Bot },
-  { to: "/testes", label: "Contas de teste", icon: Beaker },
-  { to: "/gateways", label: "Gateways", icon: Landmark },
-  { to: "/perfil", label: "Meu perfil", icon: UserRound },
-  { to: "/comprovantes", label: "Comprovantes", icon: Receipt },
-  { to: "/financeiro", label: "Saldo & Saques", icon: Wallet },
-  { to: "/conteudo", label: "Spoilers & Mídias", icon: Layers },
-  { to: "/logs", label: "Logs", icon: ListTree },
-  { to: "/ranking", label: "Ranking", icon: Crown },
-] as const;
+type NavigationPath =
+  | "/dashboard"
+  | "/bot"
+  | "/planos"
+  | "/loja"
+  | "/atendimento"
+  | "/funis"
+  | "/sincronizacao"
+  | "/comunidade"
+  | "/ranking"
+  | "/tax-bot"
+  | "/testes"
+  | "/conteudo"
+  | "/logs"
+  | "/gateways"
+  | "/comprovantes"
+  | "/financeiro"
+  | "/perfil";
+type NavigationItem = { to: NavigationPath; label: string; icon: LucideIcon };
+type NavigationGroup = { label: string; items: readonly NavigationItem[] };
+
+const navGroups: readonly NavigationGroup[] = [
+  {
+    label: "Principal",
+    items: [
+      { to: "/dashboard", label: "Início", icon: Home },
+      { to: "/bot", label: "Bots", icon: Send },
+      { to: "/planos", label: "Planos", icon: Workflow },
+      { to: "/loja", label: "Loja pública", icon: Store },
+      { to: "/atendimento", label: "Atendimento", icon: Headset },
+    ],
+  },
+  {
+    label: "Crescimento",
+    items: [
+      { to: "/funis", label: "Funis", icon: GitBranch },
+      { to: "/sincronizacao", label: "Sincronização", icon: RefreshCw },
+      { to: "/comunidade", label: "Comunidade", icon: UsersRound },
+      { to: "/ranking", label: "Ranking", icon: Crown },
+    ],
+  },
+  {
+    label: "Operação",
+    items: [
+      { to: "/tax-bot", label: "Bot-Taxa", icon: Bot },
+      { to: "/testes", label: "Contas de teste", icon: Beaker },
+      { to: "/conteudo", label: "Spoilers & Mídias", icon: Layers },
+      { to: "/logs", label: "Logs", icon: ListTree },
+    ],
+  },
+  {
+    label: "Financeiro e conta",
+    items: [
+      { to: "/gateways", label: "Gateways", icon: Landmark },
+      { to: "/comprovantes", label: "Comprovantes", icon: Receipt },
+      { to: "/financeiro", label: "Saldo & Saques", icon: Wallet },
+      { to: "/perfil", label: "Meu perfil", icon: UserRound },
+    ],
+  },
+];
+const nav: NavigationItem[] = navGroups.flatMap((group) => group.items);
 
 function Layout() {
   const { user } = Route.useRouteContext();
@@ -134,21 +177,31 @@ function Layout() {
           </div>
 
           <nav className="sidebar-nav min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
-            {nav.map((n) => (
-              <Link
-                key={n.to}
-                to={n.to}
-                title={n.label}
-                className="flex items-center justify-center gap-3 rounded-lg border border-transparent px-3 py-2 text-sm text-sidebar-foreground transition-all duration-200 hover:bg-sidebar-accent hover:text-white group-hover/sidebar:justify-start group-focus-within/sidebar:justify-start"
-                activeProps={{
-                  className: "border-primary/20 bg-primary/10 text-primary",
-                }}
+            {navGroups.map((group, index) => (
+              <section
+                key={group.label}
+                className={index ? "border-t border-sidebar-border pt-2" : undefined}
               >
-                <n.icon className="size-4 shrink-0" />
-                <span className="max-w-0 truncate whitespace-nowrap opacity-0 transition-all group-hover/sidebar:max-w-44 group-hover/sidebar:opacity-100 group-focus-within/sidebar:max-w-44 group-focus-within/sidebar:opacity-100">
-                  {n.label}
-                </span>
-              </Link>
+                <p className="mb-1 max-h-0 overflow-hidden px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground opacity-0 transition-all group-hover/sidebar:max-h-6 group-hover/sidebar:opacity-100 group-focus-within/sidebar:max-h-6 group-focus-within/sidebar:opacity-100">
+                  {group.label}
+                </p>
+                {group.items.map((n) => (
+                  <Link
+                    key={n.to}
+                    to={n.to}
+                    title={n.label}
+                    className="flex items-center justify-center gap-3 rounded-lg border border-transparent px-3 py-2 text-sm text-sidebar-foreground transition-all duration-200 hover:bg-sidebar-accent hover:text-white group-hover/sidebar:justify-start group-focus-within/sidebar:justify-start"
+                    activeProps={{
+                      className: "border-primary/20 bg-primary/10 text-primary",
+                    }}
+                  >
+                    <n.icon className="size-4 shrink-0" />
+                    <span className="max-w-0 truncate whitespace-nowrap opacity-0 transition-all group-hover/sidebar:max-w-44 group-hover/sidebar:opacity-100 group-focus-within/sidebar:max-w-44 group-focus-within/sidebar:opacity-100">
+                      {n.label}
+                    </span>
+                  </Link>
+                ))}
+              </section>
             ))}
             {isAdmin && (
               <Link
@@ -238,19 +291,33 @@ function Layout() {
             className="glass absolute inset-x-3 bottom-24 max-h-[min(70dvh,36rem)] overflow-y-auto overscroll-contain rounded-2xl bg-card/90 p-2 shadow-float"
             onClick={(e) => e.stopPropagation()}
           >
-            {nav.slice(4).map((n) => (
-              <Link
-                key={n.to}
-                to={n.to}
-                onClick={() => setMore(false)}
-                className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                activeProps={{
-                  className: "bg-accent font-medium text-primary",
-                }}
-              >
-                <n.icon className="size-4" /> {n.label}
-              </Link>
-            ))}
+            {navGroups.map((group, groupIndex) => {
+              const items = group.items.filter((item) => nav.indexOf(item) >= 4);
+              if (!items.length) return null;
+              return (
+                <section
+                  key={group.label}
+                  className={groupIndex ? "mt-2 border-t border-white/10 pt-2" : undefined}
+                >
+                  <p className="px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                    {group.label}
+                  </p>
+                  {items.map((n) => (
+                    <Link
+                      key={n.to}
+                      to={n.to}
+                      onClick={() => setMore(false)}
+                      className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                      activeProps={{
+                        className: "bg-accent font-medium text-primary",
+                      }}
+                    >
+                      <n.icon className="size-4" /> {n.label}
+                    </Link>
+                  ))}
+                </section>
+              );
+            })}
             {isAdmin && (
               <Link
                 to="/admin"

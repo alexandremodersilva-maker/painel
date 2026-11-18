@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { Capacitor } from "@capacitor/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import {
@@ -453,7 +454,7 @@ function Dashboard() {
         }
       />
 
-      <AppDownloadCard />
+      {!Capacitor.isNativePlatform() && <AppDownloadCard />}
 
       <div className="flex gap-1 overflow-x-auto rounded-xl border border-white/[0.06] bg-white/[0.025] p-1">
         {periods.map((item) => (
