@@ -2101,8 +2101,14 @@ export type Database = {
           username: string | null;
           display_name: string | null;
           approved_sales: number | null;
+          revenue_brl_cents: number;
+          revenue_usd_minor: number;
+          revenue_eur_minor: number;
           total_sellers: number;
           all_approved_sales: number;
+          all_revenue_brl_cents: number;
+          all_revenue_usd_minor: number;
+          all_revenue_eur_minor: number;
         }[];
       };
     };

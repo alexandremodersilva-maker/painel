@@ -1,9 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Crown, RefreshCw, Sparkles, Trophy, Users } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { useServerFn } from "@tanstack/react-start";
+import { CircleDollarSign, Crown, RefreshCw, Sparkles, Trophy, Users } from "lucide-react";
+import { UserAvatar } from "@/components/user-avatar";
 import { PageHeader } from "@/components/admin/ui-bits";
 import { Button } from "@/components/ui/button";
+import { getGlobalSellerRanking } from "@/lib/ranking.functions";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/ranking")({
@@ -19,23 +21,41 @@ export const Route = createFileRoute("/_authenticated/ranking")({
   component: Ranking,
 });
 
-type SellerEntry = {
-  ranking_position: number | null;
-  username: string | null;
-  display_name: string | null;
-  approved_sales: number | null;
-  total_sellers: number;
-  all_approved_sales: number;
+const moneyFormatters = {
+  BRL: new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }),
+  USD: new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "USD",
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }),
+  EUR: new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "EUR",
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }),
 };
 
+function formatRevenue(brlCents: number, usdMinor: number, eurMinor: number) {
+  const amounts = [
+    brlCents > 0 ? moneyFormatters.BRL.format(brlCents / 100) : null,
+    usdMinor > 0 ? moneyFormatters.USD.format(usdMinor / 100) : null,
+    eurMinor > 0 ? moneyFormatters.EUR.format(eurMinor / 100) : null,
+  ].filter((amount): amount is string => amount !== null);
+  return amounts.length ? amounts.join(" · ") : "—";
+}
+
 function Ranking() {
+  const rankingFn = useServerFn(getGlobalSellerRanking);
   const { data, error, isPending, isFetching, dataUpdatedAt, refetch } = useQuery({
     queryKey: ["global-seller-ranking"],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("get_global_seller_ranking", { _limit: 100 });
-      if (error) throw error;
-      return (data ?? []) as SellerEntry[];
-    },
+    queryFn: () => rankingFn(),
     refetchInterval: 15_000,
   });
 
@@ -75,11 +95,11 @@ function Ranking() {
               Quem mais vende <span className="text-gradient-aurora">lidera o ranking.</span>
             </h2>
             <p className="mt-3 max-w-lg text-sm leading-6 text-muted-foreground">
-              Classificação global por quantidade de vendas aprovadas. Os dados são atualizados
-              automaticamente.
+              Classificação por quantidade de vendas aprovadas, com faturamento exibido na moeda
+              original. Atualização automática.
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <Summary
               label="Vendedores no ranking"
               value={summary?.total_sellers ?? 0}
@@ -89,6 +109,20 @@ function Ranking() {
               label="Vendas aprovadas"
               value={summary?.all_approved_sales ?? 0}
               icon={Trophy}
+            />
+            <Summary
+              label="Faturamento total"
+              value={
+                summary
+                  ? formatRevenue(
+                      summary.all_revenue_brl_cents,
+                      summary.all_revenue_usd_minor,
+                      summary.all_revenue_eur_minor,
+                    )
+                  : "—"
+              }
+              icon={CircleDollarSign}
+              compact
             />
           </div>
         </div>
@@ -146,17 +180,25 @@ function Ranking() {
                     key={entry.username}
                     className={cn("min-w-0 text-center", isLeader && "-translate-y-2")}
                   >
-                    <div
-                      className={cn(
-                        "mx-auto mb-2 flex size-9 items-center justify-center rounded-full",
-                        position === 1
-                          ? "bg-amber-300/25 text-amber-600"
-                          : position === 2
-                            ? "bg-slate-300/40 text-slate-600"
-                            : "bg-orange-300/25 text-orange-700",
-                      )}
-                    >
-                      <Crown className="size-5" />
+                    <div className="relative mx-auto mb-2 size-12">
+                      <UserAvatar
+                        src={entry.avatar_url}
+                        name={entry.display_name ?? entry.username}
+                        ring
+                        className="size-12"
+                      />
+                      <span
+                        className={cn(
+                          "absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full border-2 border-card",
+                          position === 1
+                            ? "bg-amber-300 text-amber-900"
+                            : position === 2
+                              ? "bg-slate-300 text-slate-700"
+                              : "bg-orange-300 text-orange-900",
+                        )}
+                      >
+                        <Crown className="size-3" />
+                      </span>
                     </div>
                     <p
                       className="truncate text-sm font-bold"
@@ -166,7 +208,21 @@ function Ranking() {
                     </p>
                     <p className="truncate text-xs text-muted-foreground">@{entry.username}</p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {entry.approved_sales} vendas
+                      {entry.approved_sales ?? 0} vendas
+                    </p>
+                    <p
+                      className="mt-1 truncate px-1 text-[10px] font-medium text-primary"
+                      title={formatRevenue(
+                        entry.revenue_brl_cents,
+                        entry.revenue_usd_minor,
+                        entry.revenue_eur_minor,
+                      )}
+                    >
+                      {formatRevenue(
+                        entry.revenue_brl_cents,
+                        entry.revenue_usd_minor,
+                        entry.revenue_eur_minor,
+                      )}
                     </p>
                     <div
                       className={cn(
@@ -198,20 +254,36 @@ function Ranking() {
                     <span className="num w-8 text-lg font-semibold text-muted-foreground">
                       {String(entry.ranking_position).padStart(2, "0")}
                     </span>
-                    <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">
-                      {(entry.display_name ?? entry.username ?? "?")
-                        .slice(0, 2)
-                        .toLocaleUpperCase("pt-BR")}
-                    </div>
+                    <UserAvatar
+                      src={entry.avatar_url}
+                      name={entry.display_name ?? entry.username}
+                      className="size-10"
+                    />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold">
                         {entry.display_name ?? `@${entry.username}`}
                       </p>
                       <p className="truncate text-xs text-muted-foreground">@{entry.username}</p>
                     </div>
-                    <p className="num text-right text-sm font-semibold sm:text-base">
-                      {entry.approved_sales} vendas
-                    </p>
+                    <div className="shrink-0 text-right">
+                      <p className="num text-sm font-semibold sm:text-base">
+                        {entry.approved_sales ?? 0} vendas
+                      </p>
+                      <p
+                        className="mt-0.5 max-w-36 truncate text-[10px] text-primary sm:text-xs"
+                        title={formatRevenue(
+                          entry.revenue_brl_cents,
+                          entry.revenue_usd_minor,
+                          entry.revenue_eur_minor,
+                        )}
+                      >
+                        {formatRevenue(
+                          entry.revenue_brl_cents,
+                          entry.revenue_usd_minor,
+                          entry.revenue_eur_minor,
+                        )}
+                      </p>
+                    </div>
                   </div>
                 ))}
             </div>
@@ -226,15 +298,25 @@ function Summary({
   label,
   value,
   icon: Icon,
+  compact = false,
 }: {
   label: string;
   value: string | number;
   icon: typeof Users;
+  compact?: boolean;
 }) {
   return (
     <div className="min-w-0 rounded-2xl border bg-background/70 p-3 sm:p-4">
       <Icon className="size-4 text-primary" />
-      <p className="num mt-2 truncate text-base font-semibold sm:text-xl">{value}</p>
+      <p
+        className={cn(
+          "num mt-2 font-semibold",
+          compact ? "break-words text-xs leading-5 sm:text-sm" : "truncate text-base sm:text-xl",
+        )}
+        title={String(value)}
+      >
+        {value}
+      </p>
       <p className="mt-1 truncate text-[10px] text-muted-foreground sm:text-xs">{label}</p>
     </div>
   );

@@ -263,10 +263,10 @@ function Layout() {
             <div className="flex items-center gap-2 text-muted-foreground">
               <Link
                 to="/perfil"
-                className="inline-flex items-center justify-center rounded-xl border border-border bg-card p-2.5 shadow-sm transition-colors hover:border-primary/30 hover:text-primary"
+                className="inline-flex items-center justify-center rounded-xl border border-border bg-card p-1 shadow-sm transition-colors hover:border-primary/30 hover:text-primary"
                 aria-label="Meu perfil"
               >
-                <UserRound className="size-[17px]" />
+                <UserAvatar profile={profile} ring className="size-9" />
               </Link>
             </div>
           </div>
