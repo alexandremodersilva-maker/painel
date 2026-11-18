@@ -109,13 +109,13 @@ function TaxBotPage() {
       <section className="rounded-2xl border border-primary/25 bg-primary/5 p-5">
         <h2 className="font-semibold">Cobrança transparente</h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          A taxa é fixa em <strong className="text-foreground">R$ 30,00 por compra</strong>. O bot
+          A taxa é fixa em <strong className="text-foreground">R$ 13,00 por compra</strong>. O bot
           de vendas deve informar a taxa antes da confirmação do pagamento do plano. Depois que o
           plano for pago, o comprador recebe o link deste bot; o produto só é liberado após a
           confirmação da taxa. A cobrança usa os gateways da sua conta.
         </p>
         <p className="mt-2 text-sm text-muted-foreground">
-          Exemplo: plano de R$ 9,00 + taxa de R$ 30,00 = total de R$ 39,00.
+          Exemplo: plano de R$ 9,00 + taxa de R$ 13,00 = total de R$ 22,00.
         </p>
       </section>
 

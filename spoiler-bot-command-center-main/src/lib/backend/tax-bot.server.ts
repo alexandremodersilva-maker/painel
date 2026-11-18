@@ -1,5 +1,10 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { BOT_TAX_FEE_CENTS, createCharge, syncCharge } from "./payments.server";
+import {
+  BOT_TAX_FEE_CENTS,
+  LEGACY_BOT_TAX_FEE_CENTS,
+  createCharge,
+  syncCharge,
+} from "./payments.server";
 import { esc, tgUploadFileWithToken, tgWith } from "./telegram.server";
 import { brl } from "@/lib/providers-meta";
 
@@ -59,14 +64,15 @@ async function sendTaxBotWelcome(
   chatId: number,
   plan: TaxPlan,
   sale: SaleOrder,
+  feeCents: number,
 ) {
   const amount = Number(plan.price_cents);
-  const total = amount + BOT_TAX_FEE_CENTS;
+  const total = amount + feeCents;
   const text =
     `<b>${esc(config.welcome_text)}</b>\n\n` +
     `📦 Pedido: <b>${esc(plan.name)}</b>\n` +
     `💵 Valor do plano: <b>${brl(amount)}</b>\n` +
-    `🧾 Taxa fixa de infraestrutura e processamento: <b>${brl(BOT_TAX_FEE_CENTS)}</b>\n` +
+    `🧾 Taxa fixa de infraestrutura e processamento: <b>${brl(feeCents)}</b>\n` +
     `💳 Total da compra: <b>${brl(total)}</b>\n` +
     `🔎 Pedido <code>${sale.id.slice(0, 8)}</code>\n\n` +
     `A taxa é cobrada separadamente pelo Bot-Taxa após o pagamento do plano. Confirme o total acima para seguir com o Pix e liberar seu acesso.`;
@@ -94,7 +100,7 @@ async function showTaxCharge(
   plan: TaxPlan,
   tx: TaxCharge,
 ) {
-  const total = Number(plan.price_cents) + BOT_TAX_FEE_CENTS;
+  const total = Number(plan.price_cents) + Number(tx.amount_cents);
   const caption =
     `🧾 <b>Taxa fixa</b> — ${brl(tx.amount_cents)}\n` +
     `📦 Plano: ${esc(plan.name)}\n` +
@@ -189,7 +195,11 @@ async function beginOrder(
   if (planError || !plan)
     throw new Error(`Não foi possível carregar o plano: ${planError?.message ?? "não encontrado"}`);
   if (taxError) throw new Error(`Não foi possível consultar a taxa: ${taxError.message}`);
-  if (existingTax && existingTax.amount_cents !== BOT_TAX_FEE_CENTS)
+  if (
+    existingTax &&
+    existingTax.amount_cents !== BOT_TAX_FEE_CENTS &&
+    existingTax.amount_cents !== LEGACY_BOT_TAX_FEE_CENTS
+  )
     throw new Error("O valor da cobrança existente não corresponde à taxa fixa configurada.");
   if (
     existingTax?.status === "pending" &&
@@ -225,7 +235,14 @@ async function beginOrder(
     return;
   }
 
-  await sendTaxBotWelcome(token, config, chatId, plan, sale);
+  await sendTaxBotWelcome(
+    token,
+    config,
+    chatId,
+    plan,
+    sale,
+    existingTax?.amount_cents ?? BOT_TAX_FEE_CENTS,
+  );
   if (existingTax?.status === "pending") {
     await showTaxCharge(token, chatId, sale, plan, existingTax);
     return;

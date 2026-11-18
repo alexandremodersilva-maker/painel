@@ -22,7 +22,12 @@ import { createFanvueCheckout } from "./fanvue.server";
 
 // Typed loosely on purpose: jsonb columns and joins are easier to handle untyped here.
 const db = () => supabaseAdmin as any;
-export const BOT_TAX_FEE_CENTS = 3000;
+export const BOT_TAX_FEE_CENTS = 1300;
+export const LEGACY_BOT_TAX_FEE_CENTS = 3000;
+
+function isBotTaxFee(amountCents: number) {
+  return amountCents === BOT_TAX_FEE_CENTS || amountCents === LEGACY_BOT_TAX_FEE_CENTS;
+}
 
 function recoveryFunnelQueryError(
   action: string,
@@ -283,7 +288,7 @@ export async function createCharge(input: {
       !input.tgUserId ||
       !input.botId)
   ) {
-    throw new Error("A cobrança Bot-Taxa precisa ser de R$ 30,00 e vinculada a um pedido.");
+    throw new Error("A cobrança Bot-Taxa precisa ser de R$ 13,00 e vinculada a um pedido.");
   }
   if (input.kind === "tax" && input.originalTransactionId) {
     const { data: existing, error: existingError } = await db()
@@ -1046,7 +1051,7 @@ async function deliver(tx: any) {
 
 async function deliverTaxOrder(taxTx: any) {
   if (
-    taxTx.amount_cents !== BOT_TAX_FEE_CENTS ||
+    !isBotTaxFee(taxTx.amount_cents) ||
     !taxTx.original_transaction_id ||
     !taxTx.bot_id ||
     !taxTx.tg_user_id

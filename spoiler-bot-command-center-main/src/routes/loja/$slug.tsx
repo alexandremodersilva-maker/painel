@@ -13,7 +13,6 @@ import {
   RefreshCw,
   ShieldCheck,
   ShoppingBag,
-  Store,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -45,12 +44,34 @@ import {
 } from "@/lib/storefront-i18n";
 
 export const Route = createFileRoute("/loja/$slug")({
-  ssr: false,
-  head: () => ({ meta: [{ title: "Loja — TigerBot" }] }),
+  ssr: true,
+  loader: ({ params }) => getPublicStorefront({ data: { slug: params.slug } }),
+  head: ({ loaderData }) => {
+    const store = loaderData?.store;
+    const title = store?.name ? `${store.name} | Loja` : "Loja — TigerBot";
+    const description = store?.name
+      ? `Acesse a loja de ${store.name} e confira os planos disponíveis.`
+      : "Confira os planos disponíveis nesta loja.";
+    const image = store?.backgroundImage ?? "https://tigerbot.info/tigerbot-banner.png";
+    return {
+      meta: [
+        { title },
+        { name: "description", content: description },
+        { property: "og:title", content: title },
+        { property: "og:description", content: description },
+        { property: "og:type", content: "website" },
+        { property: "og:image", content: image },
+        { property: "og:image:alt", content: `Capa da loja ${store?.name ?? ""}` },
+        { name: "twitter:card", content: "summary_large_image" },
+        { name: "twitter:title", content: title },
+        { name: "twitter:description", content: description },
+        { name: "twitter:image", content: image },
+      ],
+    };
+  },
   component: PublicStore,
 });
 
-type StoreData = Awaited<ReturnType<typeof getPublicStorefront>>;
 type CustomerAccount = Awaited<ReturnType<typeof getStoreCustomerAccount>>;
 type Charge = {
   id: string;
@@ -111,13 +132,11 @@ function formatCurrency(minor: number, currency: string, locale: StoreLocale) {
 
 function PublicStore() {
   const { slug } = Route.useParams();
-  const getStore = useServerFn(getPublicStorefront);
+  const store = Route.useLoaderData();
   const profileFn = useServerFn(createStoreCustomerProfile);
   const purchaseFn = useServerFn(createStorePurchase);
   const accountFn = useServerFn(getStoreCustomerAccount);
   const refreshFn = useServerFn(refreshStorePurchase);
-  const [store, setStore] = useState<StoreData | null>(null);
-  const [loadError, setLoadError] = useState("");
   const [locale, setLocale] = useState<StoreLocale | null>(null);
   const [languageIntroOpen, setLanguageIntroOpen] = useState(false);
   const [sessionUser, setSessionUser] = useState<User | null>(null);
@@ -144,26 +163,17 @@ function PublicStore() {
 
   useEffect(() => {
     let active = true;
-    getStore({ data: { slug } })
-      .then((result) => {
-        if (active) {
-          setStore(result);
-          try {
-            const preferred = window.localStorage.getItem(`tigerbot-store-locale:${slug}`);
-            const storeLocale = isStoreLocale(result.store.locale) ? result.store.locale : "pt-BR";
-            setLocale(isStoreLocale(preferred) ? preferred : storeLocale);
-            setLanguageIntroOpen(
-              window.sessionStorage.getItem(`tigerbot-language-intro:${slug}`) !== "done",
-            );
-          } catch {
-            setLocale(isStoreLocale(result.store.locale) ? result.store.locale : "pt-BR");
-            setLanguageIntroOpen(true);
-          }
-        }
-      })
-      .catch((error) => {
-        if (active) setLoadError(error instanceof Error ? error.message : "unavailable");
-      });
+    const storeLocale = isStoreLocale(store.store.locale) ? store.store.locale : "pt-BR";
+    try {
+      const preferred = window.localStorage.getItem(`tigerbot-store-locale:${slug}`);
+      setLocale(isStoreLocale(preferred) ? preferred : storeLocale);
+      setLanguageIntroOpen(
+        window.sessionStorage.getItem(`tigerbot-language-intro:${slug}`) !== "done",
+      );
+    } catch {
+      setLocale(storeLocale);
+      setLanguageIntroOpen(true);
+    }
     supabase.auth.getSession().then(({ data }) => {
       if (active) setSessionUser(data.session?.user ?? null);
     });
@@ -177,7 +187,7 @@ function PublicStore() {
       active = false;
       data.subscription.unsubscribe();
     };
-  }, [getStore, slug]);
+  }, [slug, store.store.locale]);
 
   const theme = themes[store?.store.theme ?? "tiger"] ?? defaultTheme;
   const pixCode = charge?.pixCode;
@@ -380,22 +390,6 @@ function PublicStore() {
     await navigator.clipboard.writeText(value);
     toast.success(t("copySuccess"));
   }
-
-  if (loadError)
-    return (
-      <main className="grid min-h-screen place-items-center bg-background p-6 text-center">
-        <div>
-          <Store className="mx-auto size-10 text-muted-foreground" />
-          <h1 className="mt-4 text-xl font-semibold">{t("storeUnavailable")}</h1>
-        </div>
-      </main>
-    );
-  if (!store)
-    return (
-      <main className="grid min-h-screen place-items-center">
-        <p className="text-sm text-muted-foreground">{t("loadingStore")}</p>
-      </main>
-    );
 
   const hearts = Array.from({ length: 14 }, (_, index) => index);
   const pageStyle = store.store.backgroundImage
