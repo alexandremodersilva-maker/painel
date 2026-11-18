@@ -41,8 +41,8 @@ const emptyAppDownloadSettings: AppDownloadSettingsDraft = {
 };
 
 const defaultBrandSettings: SiteBrandSettingsDraft = {
-  brand_primary: "#7457f6",
-  brand_accent: "#ff805f",
+  brand_primary: "#d43d59",
+  brand_accent: "#f16a7d",
 };
 
 const maximumImageSize = 2 * 1024 * 1024;
