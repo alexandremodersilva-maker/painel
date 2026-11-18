@@ -304,7 +304,7 @@ function GoogleButton({ accepted }: { accepted: boolean }) {
     }
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: window.location.origin },
+      options: { redirectTo: "https://tigerbot.info" },
     });
     if (error) {
       toast.error(error.message || "Não foi possível entrar com o Google");
