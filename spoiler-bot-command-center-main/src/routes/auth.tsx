@@ -16,30 +16,27 @@ import {
   User,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MAX_BOTS_PER_ACCOUNT } from "@/lib/limits";
 import { cn } from "@/lib/utils";
-import { TigerBanner } from "@/components/tiger-banner";
+import { BrandLogo } from "@/components/brand-logo";
 import { publicSiteSettings } from "@/lib/admin.functions";
 import { acceptedPrivacyMetadata } from "@/lib/privacy";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
-      { title: "Criar conta ou entrar — TigerBot" },
+      { title: "Acesso — TigerBot" },
       {
         name: "description",
-        content:
-          "Crie sua conta grátis no TigerBot e monte até 100 bots de vendas VIP no Telegram com Pix automático.",
+        content: "Acesse o TigerBot para administrar vendas, pagamentos e bots em um só lugar.",
       },
-      { property: "og:title", content: "Criar conta ou entrar — TigerBot" },
+      { property: "og:title", content: "Acesso — TigerBot" },
       {
         property: "og:description",
-        content:
-          "Crie sua conta grátis no TigerBot e monte até 100 bots de vendas VIP no Telegram com Pix automático.",
+        content: "Acesse o TigerBot para administrar vendas, pagamentos e bots em um só lugar.",
       },
       { property: "og:type", content: "website" },
       { property: "og:image", content: "/tigerbot-banner.png" },
@@ -68,6 +65,22 @@ function AuthPage() {
       : siteSettings.data.registration_enabled
         ? "available"
         : "paused";
+  const authHeading =
+    mode === "privacy"
+      ? "Privacidade antes de continuar"
+      : mode === "signup"
+        ? "Crie seu acesso"
+        : mode === "signin"
+          ? "Entre na sua conta"
+          : "Recupere seu acesso";
+  const authDescription =
+    mode === "privacy"
+      ? "Confirme a política para entrar no painel com segurança."
+      : mode === "signup"
+        ? "Configure sua conta para começar a operar."
+        : mode === "signin"
+          ? "Continue de onde sua operação parou."
+          : "Enviaremos um link seguro para redefinir sua senha.";
 
   useEffect(() => {
     let active = true;
@@ -117,90 +130,96 @@ function AuthPage() {
   return (
     <div className="auth-page relative min-h-dvh overflow-x-hidden text-foreground">
       <div aria-hidden className="auth-page__texture pointer-events-none absolute inset-0" />
-      <main className="relative z-10 mx-auto grid min-h-dvh w-full max-w-[1480px] lg:grid-cols-[minmax(0,1.1fr)_minmax(420px,0.8fr)]">
-        <section className="hidden min-w-0 flex-col justify-between border-r border-border/70 px-10 py-9 lg:flex xl:px-16 xl:py-12">
-          <div className="flex items-center justify-between gap-5">
-            <TigerBanner />
-            <span className="rounded-full border border-primary/20 bg-primary/8 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-primary">
-              Workspace
-            </span>
+      <main className="auth-layout relative z-10 mx-auto w-full max-w-[1480px]">
+        <aside className="auth-aside">
+          <div className="auth-aside__top">
+            <BrandLogo />
+            <span className="auth-aside__edition">PAINEL DE OPERAÇÕES</span>
           </div>
-          <div className="max-w-2xl py-10">
-            <p className="mb-4 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.15em] text-primary">
-              <span className="size-2 rounded-full bg-primary ring-4 ring-primary/10" />
-              Operação em tempo real
+          <div className="auth-aside__body">
+            <p className="auth-eyebrow">
+              <span aria-hidden className="auth-eyebrow__rule" />
+              GESTÃO DE VENDAS E AUTOMAÇÃO
             </p>
-            <h1 className="max-w-xl text-5xl font-semibold leading-[1.08] tracking-[-0.045em] text-foreground xl:text-6xl">
-              Sua operação. <span className="text-primary">Sob controle.</span>
+            <h1 className="auth-aside__title">
+              A operação sob controle.
+              <span>Sem ruído. Sem limites.</span>
             </h1>
-            <p className="mt-5 max-w-lg text-base leading-7 text-muted-foreground">
-              Bots, pagamentos, clientes e resultados reunidos em um espaço de trabalho seguro.
+            <p className="auth-aside__description">
+              Um painel direto para acompanhar seus bots, pagamentos e clientes — com tudo o que
+              importa à vista.
             </p>
-          </div>
-          <div className="grid grid-cols-3 divide-x divide-border border-y border-border py-4">
-            {[
-              { label: "Automação", value: "Bots" },
-              { label: "Cobranças", value: "Pix · USD · EUR" },
-              { label: "Acompanhamento", value: "Ao vivo" },
-            ].map((item) => (
-              <div key={item.label} className="px-4 first:pl-0">
-                <p className="text-sm font-semibold text-foreground">{item.value}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{item.label}</p>
+            <div className="auth-proof-list">
+              <div className="auth-proof">
+                <span className="auth-proof__index">01</span>
+                <div>
+                  <p>Vendas centralizadas</p>
+                  <span>Pix e pagamentos internacionais no mesmo fluxo</span>
+                </div>
               </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="flex min-w-0 items-center justify-center px-4 py-8 sm:px-8 lg:px-10">
-          <div className="auth-card mx-auto w-full max-w-[460px] rounded-3xl border border-border bg-card/90 p-5 shadow-float backdrop-blur-xl sm:p-8">
-            <div className="mb-6 flex items-center gap-3 lg:hidden">
-              <TigerBanner />
-              <span className="text-xs font-semibold uppercase tracking-[0.12em] text-primary">
-                Workspace
-              </span>
+              <div className="auth-proof">
+                <span className="auth-proof__index">02</span>
+                <div>
+                  <p>Automação confiável</p>
+                  <span>Seus bots e clientes organizados em um só lugar</span>
+                </div>
+              </div>
+              <div className="auth-proof">
+                <span className="auth-proof__index">03</span>
+                <div>
+                  <p>Dados em tempo real</p>
+                  <span>Indicadores claros para decidir o próximo passo</span>
+                </div>
+              </div>
             </div>
-            <div className="mb-6">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                {mode === "forgot"
-                  ? "Recuperação segura"
-                  : mode === "privacy"
-                    ? "Privacidade e dados"
-                    : "Acesso à plataforma"}
-              </p>
-              <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
-                {mode === "privacy"
-                  ? "Aceite a política para continuar"
-                  : mode === "signup"
-                    ? "Comece sua operação"
-                    : mode === "signin"
-                      ? "Entre no FluxoBot"
-                      : "Recupere seu acesso"}
-              </h2>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                {mode === "privacy"
-                  ? "Sua conta foi autenticada. Antes de acessar o painel, confirme que leu a política de privacidade."
-                  : mode === "signin"
-                    ? "Acesse seu painel e continue de onde parou."
-                    : mode === "signup"
-                      ? "Crie sua conta para configurar bots e acompanhar vendas."
-                      : "Enviaremos um link para o e-mail da sua conta."}
-              </p>
+          </div>
+          <div className="auth-aside__footer">
+            <div className="auth-security">
+              <ShieldCheck className="size-4 shrink-0 text-primary" />
+              <span>Conexão protegida</span>
+            </div>
+            <span>© {new Date().getFullYear()} TigerBot</span>
+          </div>
+          <span aria-hidden className="auth-aside__index">
+            TB<span>/01</span>
+          </span>
+        </aside>
+
+        <section className="auth-main">
+          <div className="auth-mobile-brand">
+            <BrandLogo />
+          </div>
+          <div className="auth-card">
+            <div className="auth-card__header">
+              <div className="min-w-0">
+                <p className="auth-card__eyebrow">ACESSO SEGURO · TIGERBOT</p>
+                <h2 className="auth-card__title">{authHeading}</h2>
+                <p className="auth-card__description">{authDescription}</p>
+              </div>
+              <div aria-hidden className="auth-card__mark">
+                <Lock className="size-5" />
+              </div>
             </div>
             {mode !== "forgot" && mode !== "privacy" && (
-              <div className="relative mb-6 grid grid-cols-2 rounded-xl border border-border bg-muted/70 p-1 text-sm font-medium">
+              <div
+                role="group"
+                aria-label="Tipo de acesso"
+                className="auth-tabs relative mb-6 grid grid-cols-2 rounded-xl border border-border/70 p-1 text-sm font-medium"
+              >
                 <span
                   className={cn(
-                    "absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-md bg-primary/15 ring-1 ring-primary/25 transition-transform duration-300 ease-out",
+                    "auth-tabs__indicator absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-lg",
                     mode === "signin" && "translate-x-full",
                   )}
                 />
                 <button
                   type="button"
+                  aria-pressed={mode === "signup"}
                   onClick={() => setMode("signup")}
                   className={cn(
-                    "relative z-10 rounded-md py-2.5 transition-colors",
+                    "auth-tabs__button relative z-10 rounded-lg py-2.5 transition-colors",
                     mode === "signup"
-                      ? "text-primary"
+                      ? "text-foreground"
                       : "text-muted-foreground hover:text-foreground",
                   )}
                 >
@@ -208,11 +227,12 @@ function AuthPage() {
                 </button>
                 <button
                   type="button"
+                  aria-pressed={mode === "signin"}
                   onClick={() => setMode("signin")}
                   className={cn(
-                    "relative z-10 rounded-md py-2.5 transition-colors",
+                    "auth-tabs__button relative z-10 rounded-lg py-2.5 transition-colors",
                     mode === "signin"
-                      ? "text-primary"
+                      ? "text-foreground"
                       : "text-muted-foreground hover:text-foreground",
                   )}
                 >
@@ -220,21 +240,30 @@ function AuthPage() {
                 </button>
               </div>
             )}
-            {mode === "signup" && (
-              <SignUp
-                key="up"
-                onHaveAccount={() => setMode("signin")}
-                status={signupStatus}
-                registrationMessage={siteSettings.data?.registration_message ?? ""}
-                settingsError={siteSettings.error?.message}
-              />
-            )}
-            {mode === "signin" && <SignIn key="in" onForgot={() => setMode("forgot")} />}
-            {mode === "forgot" && <Forgot key="fg" onBack={() => setMode("signin")} />}
-            {mode === "privacy" && (
-              <PrivacyConfirmation onAccepted={() => navigate({ to: "/dashboard" })} />
-            )}
+            <div key={mode} id="auth-form" className="auth-form-stage">
+              {mode === "signup" && (
+                <SignUp
+                  key="up"
+                  onHaveAccount={() => setMode("signin")}
+                  status={signupStatus}
+                  registrationMessage={siteSettings.data?.registration_message ?? ""}
+                  settingsError={siteSettings.error?.message}
+                />
+              )}
+              {mode === "signin" && <SignIn key="in" onForgot={() => setMode("forgot")} />}
+              {mode === "forgot" && <Forgot key="fg" onBack={() => setMode("signin")} />}
+              {mode === "privacy" && (
+                <PrivacyConfirmation onAccepted={() => navigate({ to: "/dashboard" })} />
+              )}
+            </div>
+            <div className="auth-card__footer">
+              <ShieldCheck className="size-3.5 shrink-0 text-primary/80" />
+              <span>Seus dados são protegidos e nunca compartilhados.</span>
+            </div>
           </div>
+          <p className="auth-main__caption">
+            TIGERBOT <span>·</span> CONTROLE DA SUA OPERAÇÃO
+          </p>
         </section>
       </main>
     </div>
@@ -359,9 +388,9 @@ function PrivacyConfirmation({ onAccepted }: { onAccepted: () => void }) {
       <PrivacyCheckbox checked={accepted} onChange={setAccepted} />
       <Button
         type="submit"
-        variant="aurora"
+        variant="default"
         size="xl"
-        className="w-full"
+        className="auth-submit w-full"
         disabled={!accepted || busy}
       >
         {busy ? "Registrando aceite…" : "Aceitar e continuar"} <ArrowRight className="size-4" />
@@ -374,7 +403,7 @@ function Divider() {
   return (
     <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground">
       <span className="h-px flex-1 bg-border" />
-      ou com e-mail
+      OU
       <span className="h-px flex-1 bg-border" />
     </div>
   );
@@ -515,7 +544,7 @@ function SignUp({
   if (sent) {
     return (
       <div className="py-4 text-center">
-        <div className="mx-auto flex size-16 items-center justify-center rounded-2xl bg-[#edf4ed] text-[#527c63]">
+        <div className="auth-success-mark mx-auto flex size-16 items-center justify-center rounded-2xl">
           <MailCheck className="size-7" />
         </div>
         <h2 className="mt-5 text-xl font-semibold">Confirme seu e-mail, {firstName}.</h2>
@@ -532,35 +561,21 @@ function SignUp({
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      <div className="flex items-center gap-2">
-        {[0, 1].map((i) => (
-          <span
-            key={i}
-            className={cn(
-              "h-1.5 flex-1 rounded-full transition-all duration-500",
-              i <= step ? "bg-gradient-aurora" : "bg-muted",
-            )}
-          />
-        ))}
-        <span className="ml-1 text-xs text-muted-foreground">{step + 1}/2</span>
+      <div className="auth-step-progress" aria-label={`Etapa ${step + 1} de 2`}>
+        <span className={cn("auth-step-progress__item", step === 0 && "is-current")}>
+          <strong>01</strong> Perfil
+        </span>
+        <span className={cn("auth-step-progress__item", step === 1 && "is-current")}>
+          <strong>02</strong> Acesso
+        </span>
       </div>
 
       {step === 0 ? (
-        <div key="s0" className="animate-rise space-y-4">
-          <div className="flex items-center gap-4">
-            <UserAvatar
-              src={null}
-              name={name || "?"}
-              ring
-              className="size-16 transition-transform"
-              textClass="text-xl"
-            />
-            <div>
-              <p className="text-lg font-semibold">
-                {firstName ? `Olá, ${firstName}.` : "Vamos começar"}
-              </p>
-              <p className="text-sm text-muted-foreground">Como você quer ser chamado?</p>
-            </div>
+        <div key="s0" className="auth-step-enter space-y-4">
+          <div className="auth-step-heading">
+            <p>SEUS DADOS</p>
+            <h3>{firstName ? `Olá, ${firstName}.` : "Como podemos chamar você?"}</h3>
+            <span>Informe seu nome para personalizar o painel.</span>
           </div>
           <div className="relative">
             <User className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -575,9 +590,9 @@ function SignUp({
           </div>
           <Button
             type="submit"
-            variant="aurora"
+            variant="default"
             size="xl"
-            className="w-full"
+            className="auth-submit w-full"
             disabled={name.trim().length < 2 || !privacyAccepted}
           >
             Continuar <ArrowRight className="size-4" />
@@ -587,14 +602,19 @@ function SignUp({
           <GoogleButton accepted={privacyAccepted} />
         </div>
       ) : (
-        <div key="s1" className="animate-rise space-y-4">
+        <div key="s1" className="auth-step-enter space-y-4">
           <button
             type="button"
             onClick={() => setStep(0)}
-            className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+            className="auth-back-link flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
           >
-            <ArrowLeft className="size-3" /> {name}
+            <ArrowLeft className="size-3" /> Editar perfil
           </button>
+          <div className="auth-step-heading">
+            <p>ACESSO À CONTA</p>
+            <h3>Defina suas credenciais.</h3>
+            <span>Use um e-mail válido e uma senha segura.</span>
+          </div>
           <div className="space-y-1.5">
             <Label htmlFor="su-email">E-mail</Label>
             <div className="relative">
@@ -649,9 +669,9 @@ function SignUp({
           </div>
           <Button
             type="submit"
-            variant="aurora"
+            variant="default"
             size="xl"
-            className="w-full"
+            className="auth-submit w-full"
             disabled={busy || !email || password.length < 8 || !privacyAccepted}
           >
             {busy ? "Criando sua conta…" : "Criar minha conta"} <ArrowRight className="size-4" />
@@ -684,14 +704,7 @@ function SignIn({ onForgot }: { onForgot: () => void }) {
     navigate({ to: "/dashboard" });
   }
   return (
-    <form onSubmit={submit} className="animate-rise space-y-4">
-      <div>
-        <p className="text-lg font-semibold">Bem-vindo de volta</p>
-        <p className="text-sm text-muted-foreground">Seus bots estão te esperando.</p>
-      </div>
-      <PrivacyCheckbox checked={privacyAccepted} onChange={setPrivacyAccepted} />
-      <GoogleButton accepted={privacyAccepted} />
-      <Divider />
+    <form onSubmit={submit} className="auth-step-enter space-y-4">
       <div className="space-y-1.5">
         <Label htmlFor="in-email">E-mail</Label>
         <div className="relative">
@@ -721,9 +734,20 @@ function SignIn({ onForgot }: { onForgot: () => void }) {
           onChange={setPassword}
         />
       </div>
-      <Button type="submit" variant="aurora" size="xl" className="w-full" disabled={busy}>
+      <Button
+        type="submit"
+        variant="default"
+        size="xl"
+        className="auth-submit w-full"
+        disabled={busy}
+      >
         {busy ? "Entrando…" : "Entrar"} <ArrowRight className="size-4" />
       </Button>
+      <Divider />
+      <div className="space-y-3">
+        <PrivacyCheckbox checked={privacyAccepted} onChange={setPrivacyAccepted} />
+        <GoogleButton accepted={privacyAccepted} />
+      </div>
     </form>
   );
 }
@@ -743,7 +767,7 @@ function Forgot({ onBack }: { onBack: () => void }) {
     else setSent(true);
   }
   return (
-    <form onSubmit={submit} className="animate-rise space-y-4">
+    <form onSubmit={submit} className="auth-step-enter space-y-4">
       <button
         type="button"
         onClick={onBack}
@@ -773,7 +797,13 @@ function Forgot({ onBack }: { onBack: () => void }) {
               className="h-12 rounded-xl pl-10"
             />
           </div>
-          <Button type="submit" variant="aurora" size="xl" className="w-full" disabled={busy}>
+          <Button
+            type="submit"
+            variant="default"
+            size="xl"
+            className="auth-submit w-full"
+            disabled={busy}
+          >
             {busy ? "Enviando…" : "Enviar link"}
           </Button>
         </>

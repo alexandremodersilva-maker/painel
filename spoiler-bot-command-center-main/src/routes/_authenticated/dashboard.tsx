@@ -129,6 +129,15 @@ function formatInternational(minor: number, currency: "USD" | "EUR") {
   return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(minor / 100);
 }
 
+function formatCompactBrl(value: number) {
+  return new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(value);
+}
+
 function Dashboard() {
   const queryClient = useQueryClient();
   const [period, setPeriod] = useState<Period>("hoje");
@@ -550,8 +559,11 @@ function Dashboard() {
                           nameKey="name"
                           innerRadius={66}
                           outerRadius={100}
-                          paddingAngle={4}
-                          animationDuration={850}
+                          paddingAngle={5}
+                          stroke="var(--background)"
+                          strokeWidth={3}
+                          animationDuration={600}
+                          animationEasing="ease-out"
                         >
                           {chartStatusData.map((item, index) => (
                             <Cell
@@ -593,7 +605,7 @@ function Dashboard() {
                 >
                   <div className="h-48 sm:h-60 lg:h-72">
                     <ResponsiveContainer>
-                      <AreaChart data={daily}>
+                      <AreaChart data={daily} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
                         <defs>
                           <linearGradient id="revenue-fill" x1="0" y1="0" x2="0" y2="1">
                             <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.42} />
@@ -611,16 +623,20 @@ function Dashboard() {
                           fontSize={11}
                           tickLine={false}
                           axisLine={false}
+                          tickMargin={8}
+                          minTickGap={20}
                         />
                         <YAxis
                           stroke="var(--muted-foreground)"
                           fontSize={11}
-                          width={42}
+                          width={56}
                           tickLine={false}
                           axisLine={false}
+                          tickFormatter={(value: number) => formatCompactBrl(value)}
                         />
                         <Tooltip
                           contentStyle={tooltipStyle}
+                          cursor={false}
                           formatter={(value) => [
                             brl(Math.round(Number(value) * 100)),
                             "Faturamento",
@@ -631,9 +647,11 @@ function Dashboard() {
                           dataKey="revenue"
                           stroke="var(--primary)"
                           strokeWidth={3}
+                          strokeLinecap="round"
                           fill="url(#revenue-fill)"
                           activeDot={{ r: 5, strokeWidth: 3, stroke: "var(--card)" }}
-                          animationDuration={1000}
+                          animationDuration={700}
+                          animationEasing="ease-out"
                         />
                       </AreaChart>
                     </ResponsiveContainer>
@@ -774,7 +792,22 @@ function Dashboard() {
             <Panel title="Starts e vendas por dia" subtitle="Últimos 14 dias" icon={UserPlus}>
               <div className="h-64">
                 <ResponsiveContainer>
-                  <BarChart data={daily}>
+                  <BarChart
+                    data={daily}
+                    margin={{ top: 8, right: 4, left: -18, bottom: 0 }}
+                    barCategoryGap="34%"
+                    barGap={5}
+                  >
+                    <defs>
+                      <linearGradient id="starts-fill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="var(--chart-2)" stopOpacity={0.95} />
+                        <stop offset="100%" stopColor="var(--chart-2)" stopOpacity={0.48} />
+                      </linearGradient>
+                      <linearGradient id="sales-fill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.98} />
+                        <stop offset="100%" stopColor="var(--primary)" stopOpacity={0.52} />
+                      </linearGradient>
+                    </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                     <XAxis
                       dataKey="day"
@@ -791,20 +824,25 @@ function Dashboard() {
                       tickLine={false}
                       axisLine={false}
                     />
-                    <Tooltip contentStyle={tooltipStyle} />
+                    <Tooltip
+                      contentStyle={tooltipStyle}
+                      cursor={{ fill: "color-mix(in oklab, var(--primary) 8%, transparent)" }}
+                    />
                     <Bar
                       dataKey="starts"
                       name="Starts"
-                      fill="var(--chart-2)"
-                      radius={[4, 4, 0, 0]}
-                      animationDuration={850}
+                      fill="url(#starts-fill)"
+                      radius={[7, 7, 0, 0]}
+                      animationDuration={600}
+                      animationEasing="ease-out"
                     />
                     <Bar
                       dataKey="sales"
                       name="Vendas pagas"
-                      fill="var(--primary)"
-                      radius={[4, 4, 0, 0]}
-                      animationDuration={850}
+                      fill="url(#sales-fill)"
+                      radius={[7, 7, 0, 0]}
+                      animationDuration={600}
+                      animationEasing="ease-out"
                     />
                   </BarChart>
                 </ResponsiveContainer>
@@ -819,8 +857,11 @@ function Dashboard() {
 
 const tooltipStyle = {
   background: "var(--popover)",
-  border: "1px solid color-mix(in oklab, var(--primary) 36%, var(--border))",
-  borderRadius: 12,
+  border: "1px solid var(--glass-border)",
+  borderRadius: 14,
+  boxShadow: "0 16px 40px -20px oklch(0.06 0.035 12 / 0.9)",
+  color: "var(--foreground)",
+  padding: "8px 12px",
 };
 
 function Metric({
