@@ -359,7 +359,7 @@ export const testRecoveryFunnel = createServerFn({ method: "POST" })
       if (result.error) throw new Error(result.error.message);
     }
     if (!funnelResult.data || !botResult.data || !assignmentResult.data) {
-      throw new Error("Vincule este funil ao bot antes de testar o envio.");
+      throw new Error("Vincule esta sequência ao bot antes de testar o envio.");
     }
 
     const { data: step, error: stepError } = await context.supabase
@@ -369,7 +369,7 @@ export const testRecoveryFunnel = createServerFn({ method: "POST" })
       .eq("position", 1)
       .maybeSingle();
     if (stepError) throw new Error(`Não foi possível carregar a etapa: ${stepError.message}`);
-    if (!step) throw new Error("Salve ao menos uma etapa antes de testar o funil.");
+    if (!step) throw new Error("Salve ao menos uma etapa antes de testar a sequência.");
 
     const { data: media, error: mediaError } = await context.supabase
       .from("recovery_funnel_step_media")
@@ -377,7 +377,7 @@ export const testRecoveryFunnel = createServerFn({ method: "POST" })
       .eq("funnel_step_id", step.id)
       .order("position");
     if (mediaError)
-      throw new Error(`Não foi possível carregar as mídias do funil: ${mediaError.message}`);
+      throw new Error(`Não foi possível carregar as mídias da sequência: ${mediaError.message}`);
     const stepMedia: Array<{
       id: string;
       media_type: "photo" | "video";
@@ -391,7 +391,7 @@ export const testRecoveryFunnel = createServerFn({ method: "POST" })
           media_url: item.media_url,
         });
       } else {
-        throw new Error("Uma mídia do funil tem um formato inválido.");
+        throw new Error("Uma mídia da sequência tem um formato inválido.");
       }
     }
 

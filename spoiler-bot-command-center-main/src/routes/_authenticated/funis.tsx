@@ -80,7 +80,8 @@ function FunisPage() {
     queryFn: async () => {
       const { data: userResult, error: userError } = await supabase.auth.getUser();
       if (userError) throw userError;
-      if (!userResult.user) throw new Error("Entre na sua conta para configurar os funis.");
+      if (!userResult.user)
+        throw new Error("Entre na sua conta para configurar as sequências de recuperação.");
       const ownerId = userResult.user.id;
       const [botsResult, funnelsResult] = await Promise.all([
         supabase
@@ -206,7 +207,7 @@ function FunisPage() {
       });
       toast.success(`Teste enviado: ${result.sent} mensagem(ns) no Telegram.`);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível testar o funil.");
+      toast.error(error instanceof Error ? error.message : "Não foi possível testar a sequência.");
     } finally {
       setTesting(false);
     }
@@ -225,7 +226,7 @@ function FunisPage() {
   async function saveFunnel() {
     if (!draft || !data) return;
     if (!draft.name.trim()) {
-      toast.error("Dê um nome para o funil.");
+      toast.error("Dê um nome para a sequência de recuperação.");
       return;
     }
     if (!draft.steps.length || draft.steps.some((step) => !step.message_text.trim())) {
@@ -300,11 +301,11 @@ function FunisPage() {
           .remove(oldMediaPaths);
         if (cleanupError)
           toast.error(
-            `Funil salvo, mas uma mídia antiga não foi removida: ${cleanupError.message}`,
+            `Sequência salva, mas uma mídia antiga não foi removida: ${cleanupError.message}`,
           );
       }
 
-      toast.success("Funil salvo e bots atualizados.");
+      toast.success("Sequência salva e bots atualizados.");
       setDraft(null);
       await qc.invalidateQueries({ queryKey: ["recovery-funnels"] });
     } catch (saveError) {
@@ -312,7 +313,7 @@ function FunisPage() {
         ? await supabase.storage.from(mediaBucket).remove(uploadedPaths)
         : { error: null };
       const message =
-        saveError instanceof Error ? saveError.message : "Não foi possível salvar o funil.";
+        saveError instanceof Error ? saveError.message : "Não foi possível salvar a sequência.";
       toast.error(
         cleanupError
           ? `${message}; também não foi possível limpar as mídias enviadas: ${cleanupError.message}`
@@ -324,7 +325,7 @@ function FunisPage() {
   }
 
   async function deleteFunnel(funnel: RecoveryFunnel) {
-    if (!data || !window.confirm(`Excluir o funil “${funnel.name}”?`)) return false;
+    if (!data || !window.confirm(`Excluir a sequência “${funnel.name}”?`)) return false;
     const { error: deleteError } = await supabase
       .from("recovery_funnels")
       .delete()
@@ -340,10 +341,10 @@ function FunisPage() {
       const { error: cleanupError } = await supabase.storage.from(mediaBucket).remove(paths);
       if (cleanupError)
         toast.error(
-          `Funil apagado, mas uma mídia antiga não foi removida: ${cleanupError.message}`,
+          `Sequência apagada, mas uma mídia antiga não foi removida: ${cleanupError.message}`,
         );
     }
-    toast.success("Funil excluído.");
+    toast.success("Sequência excluída.");
     await qc.invalidateQueries({ queryKey: ["recovery-funnels"] });
     return true;
   }
@@ -352,18 +353,18 @@ function FunisPage() {
     <div className="space-y-6">
       <PageHeader
         title="Lead Recovery"
-        desc="Crie sequências de mensagens com texto, imagem ou vídeo e vincule-as aos bots."
+        desc="Crie sequências de recuperação com mensagens, imagens ou vídeos e vincule-as aos bots."
         actions={
           <Button onClick={createFunnel}>
-            <Plus className="size-4" /> Novo funil
+            <Plus className="size-4" /> Nova sequência
           </Button>
         }
       />
 
       <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm">
-        <p className="font-semibold">Como os funis são enviados</p>
+        <p className="font-semibold">Como as sequências de recuperação funcionam</p>
         <p className="mt-1 text-muted-foreground">
-          No /start, todos os funis atribuídos ao bot começam juntos. Cada etapa tem um botão
+          No /start, todas as sequências atribuídas ao bot começam juntas. Cada etapa tem um botão
           vermelho “🔥 Aproveitar” que abre os planos. Uma venda aprovada interrompe as sequências.
           O servidor web verifica os envios agendados a cada minuto. O botão de teste envia somente
           uma mensagem para o chat informado e não agenda uma recuperação.
@@ -377,11 +378,11 @@ function FunisPage() {
         >
           <div className="min-w-0">
             <p className="font-medium text-destructive">
-              Não foi possível carregar os funis: {error.message}
+              Não foi possível carregar as sequências de recuperação: {error.message}
             </p>
             <p className="mt-1 text-muted-foreground">
-              Se o erro indicar permissão, confirme as migrações dos funis no Supabase, incluindo a
-              20261108110000 para os envios automáticos.
+              Se o erro indicar permissão, confirme as migrações da recuperação de leads no
+              Supabase, incluindo a 20261108110000 para os envios automáticos.
             </p>
           </div>
           <Button
@@ -395,16 +396,16 @@ function FunisPage() {
           </Button>
         </div>
       )}
-      {isPending && <p className="text-sm text-muted-foreground">Carregando funis…</p>}
+      {isPending && <p className="text-sm text-muted-foreground">Carregando sequências…</p>}
       {data && data.funnels.length === 0 && (
         <div className="rounded-2xl border border-dashed bg-card p-10 text-center">
           <Workflow className="mx-auto size-10 text-primary" />
-          <p className="mt-3 font-semibold">Nenhum funil criado</p>
+          <p className="mt-3 font-semibold">Nenhuma sequência de recuperação criada</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            Crie seu primeiro funil e escolha em quais bots ele será usado.
+            Crie sua primeira sequência e escolha em quais bots ela será usada.
           </p>
           <Button className="mt-4" onClick={createFunnel}>
-            <Plus className="size-4" /> Criar funil
+            <Plus className="size-4" /> Criar sequência
           </Button>
         </div>
       )}
@@ -430,15 +431,15 @@ function FunisPage() {
           <DialogHeader className="shrink-0 pr-8">
             <DialogTitle>
               {data?.funnels.some((funnel) => funnel.id === draft?.id)
-                ? "Editar funil"
-                : "Novo funil"}
+                ? "Editar sequência"
+                : "Nova sequência"}
             </DialogTitle>
           </DialogHeader>
           {draft && data && (
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               <div className="min-h-0 flex-1 space-y-5 overflow-x-hidden overflow-y-auto overscroll-contain pb-4 pr-1">
                 <div>
-                  <Label htmlFor="funnel-name">Nome do funil</Label>
+                  <Label htmlFor="funnel-name">Nome da sequência</Label>
                   <Input
                     id="funnel-name"
                     maxLength={100}
@@ -449,7 +450,7 @@ function FunisPage() {
                 </div>
 
                 <fieldset className="space-y-2">
-                  <legend className="text-sm font-medium">Usar este funil nos bots</legend>
+                  <legend className="text-sm font-medium">Usar esta sequência nos bots</legend>
                   {data.bots.length === 0 && (
                     <p className="text-sm text-muted-foreground">Cadastre um bot primeiro.</p>
                   )}
@@ -718,14 +719,14 @@ function FunisPage() {
                       if (funnel && (await deleteFunnel(funnel))) setDraft(null);
                     }}
                   >
-                    <Trash2 className="size-3.5" /> Excluir funil
+                    <Trash2 className="size-3.5" /> Excluir sequência
                   </Button>
                 )}
                 <Button variant="outline" disabled={saving} onClick={() => setDraft(null)}>
                   Cancelar
                 </Button>
                 <Button disabled={saving} onClick={() => void saveFunnel()}>
-                  {saving ? "Salvando…" : "Salvar funil"}
+                  {saving ? "Salvando…" : "Salvar sequência"}
                 </Button>
               </div>
             </div>
