@@ -1,0 +1,235 @@
+// Pure rules for how the bot lays out its sales message (shared by server code and tests).
+
+/** Telegram button colors, cycled so each plan sits on its own colored row. */
+export const PLAN_STYLES = ["success", "primary", "danger"] as const;
+export type TelegramButtonStyle = (typeof PLAN_STYLES)[number];
+export const PLAN_BUTTON_STYLES = [
+  { value: "success", label: "Verde", className: "bg-success/15 text-success border-success/30" },
+  { value: "primary", label: "Azul", className: "bg-primary/15 text-primary border-primary/30" },
+  {
+    value: "danger",
+    label: "Vermelho",
+    className: "bg-destructive/15 text-destructive border-destructive/30",
+  },
+] as const;
+export const planStyle = (index: number) => PLAN_STYLES[index % PLAN_STYLES.length]!;
+
+export const OFFER_TEMPLATES = [
+  {
+    id: "button_reveal",
+    label: "Botão de planos",
+    description: "Chamada com botões para liberar acesso e abrir a prévia grátis.",
+  },
+  {
+    id: "classic",
+    label: "Lista clássica",
+    description: "Prévia, chamada e um botão por plano, em lista vertical.",
+  },
+  {
+    id: "catalog_grid",
+    label: "Catálogo em grade",
+    description: "Planos organizados em duas colunas para ocupar menos espaço.",
+  },
+  {
+    id: "featured",
+    label: "Oferta em destaque",
+    description: "Destaca o primeiro plano e oferece acesso à lista completa.",
+  },
+  {
+    id: "compact",
+    label: "Aproveitar — modelo 5",
+    description: "Mensagem sem preços com um botão vermelho “🔥 Aproveitar” para abrir os planos.",
+  },
+] as const;
+
+export type OfferTemplate = (typeof OFFER_TEMPLATES)[number]["id"];
+export type BotLocale = "pt" | "en" | "es";
+export type BotCurrency = "BRL" | "USD" | "EUR";
+export type ForeignCheckoutProvider = "fanvue" | "lustify";
+
+const BOT_COPY = {
+  pt: {
+    chooseLanguage: "🌎 Escolha seu idioma:",
+    chooseCurrency: "💱 Qual moeda você usa?",
+    noCurrencies: "Nenhuma moeda está disponível para este bot no momento.",
+    priceUnavailable: "O valor total não está disponível para pagamento nesta moeda.",
+    noPlans: "Nenhum plano disponível nesta moeda.",
+    choosePlan: "Escolha seu plano:",
+    takeOffer: "🔥 Aproveitar",
+    freePreview: "🔥 Prévia grátis 🔥",
+    chooseUpsell: "✨ Oferta especial para completar sua compra:",
+    acceptUpsell: "✅ Sim, adicionar",
+    declineUpsell: "Não, obrigado",
+    preparingPayment: "Preparando pagamento...",
+    planUnavailable: "Esse plano não está mais disponível.",
+    upsellUnavailable:
+      "Essa oferta não está mais disponível. Escolha um plano para tentar novamente.",
+    testAccount: "🧪 Conta de teste: nenhuma cobrança ou QR Code real será gerado.",
+    finishPayment: "💠 Finalize seu pagamento",
+    pixInstructions: "Realize o pagamento utilizando o código Pix abaixo.",
+    alreadyPaid: "✅ Já paguei",
+    otherPlans: "⬅️ Outros planos",
+    payWithFanvue: "💳 Pagar com Fanvue",
+    payWithLustify: "💳 Pagar com Lustify",
+    foreignCheckout:
+      "Finalize o pagamento no checkout seguro. Seu acesso será enviado aqui após a confirmação.",
+    plan: "Plano",
+    upsell: "Adicional",
+    total: "Total",
+    validity: "Válido até",
+    lifetime: "Acesso vitalício",
+    personalLink: "O link é pessoal, vale para 1 entrada e expira em 24h.",
+    accessLink: "🔓 Entrar no grupo VIP",
+    paid: "Pagamento confirmado!",
+  },
+  en: {
+    chooseLanguage: "🌎 Choose your language:",
+    chooseCurrency: "💱 Which currency do you use?",
+    noCurrencies: "No currency is available for this bot right now.",
+    priceUnavailable: "The total is not available for payment in this currency.",
+    noPlans: "No plans are available in this currency.",
+    choosePlan: "Choose your plan:",
+    takeOffer: "🔥 Get it",
+    freePreview: "🔥 Free preview 🔥",
+    chooseUpsell: "✨ A special offer to complete your purchase:",
+    acceptUpsell: "✅ Yes, add it",
+    declineUpsell: "No, thanks",
+    preparingPayment: "Preparing your payment...",
+    planUnavailable: "This plan is no longer available.",
+    upsellUnavailable: "This offer is no longer available. Choose a plan to try again.",
+    testAccount: "🧪 Test account: no real charge or QR code will be created.",
+    finishPayment: "💠 Complete your payment",
+    pixInstructions: "Pay using the Pix code below.",
+    alreadyPaid: "✅ I've paid",
+    otherPlans: "⬅️ Other plans",
+    payWithFanvue: "💳 Pay with Fanvue",
+    payWithLustify: "💳 Pay with Lustify",
+    foreignCheckout:
+      "Complete your payment at the secure checkout. Your access will be sent here after confirmation.",
+    plan: "Plan",
+    upsell: "Add-on",
+    total: "Total",
+    validity: "Valid until",
+    lifetime: "Lifetime access",
+    personalLink: "This personal link is valid for one entry and expires in 24 hours.",
+    accessLink: "🔓 Join the VIP group",
+    paid: "Payment confirmed!",
+  },
+  es: {
+    chooseLanguage: "🌎 Elige tu idioma:",
+    chooseCurrency: "💱 ¿Qué moneda usas?",
+    noCurrencies: "No hay monedas disponibles para este bot en este momento.",
+    priceUnavailable: "El total no está disponible para pagar en esta moneda.",
+    noPlans: "No hay planes disponibles en esta moneda.",
+    choosePlan: "Elige tu plan:",
+    takeOffer: "🔥 Aprovechar",
+    freePreview: "🔥 Vista previa gratis 🔥",
+    chooseUpsell: "✨ Una oferta especial para completar tu compra:",
+    acceptUpsell: "✅ Sí, agregar",
+    declineUpsell: "No, gracias",
+    preparingPayment: "Preparando el pago...",
+    planUnavailable: "Este plan ya no está disponible.",
+    upsellUnavailable: "Esta oferta ya no está disponible. Elige un plan para intentarlo de nuevo.",
+    testAccount: "🧪 Cuenta de prueba: no se generará ningún cobro ni código QR real.",
+    finishPayment: "💠 Finaliza tu pago",
+    pixInstructions: "Realiza el pago con el código Pix que aparece abajo.",
+    alreadyPaid: "✅ Ya pagué",
+    otherPlans: "⬅️ Otros planes",
+    payWithFanvue: "💳 Pagar con Fanvue",
+    payWithLustify: "💳 Pagar con Lustify",
+    foreignCheckout:
+      "Finaliza el pago en el checkout seguro. Tu acceso se enviará aquí después de la confirmación.",
+    plan: "Plan",
+    upsell: "Adicional",
+    total: "Total",
+    validity: "Válido hasta",
+    lifetime: "Acceso de por vida",
+    personalLink: "El enlace es personal, permite una entrada y vence en 24 horas.",
+    accessLink: "🔓 Entrar al grupo VIP",
+    paid: "¡Pago confirmado!",
+  },
+} as const;
+
+export type BotCopyKey = keyof (typeof BOT_COPY)["pt"];
+
+export function botCopy(locale: BotLocale, key: BotCopyKey): string {
+  return BOT_COPY[locale][key];
+}
+
+export function localizedPlanField(
+  row: Record<string, unknown>,
+  field: "name" | "description",
+  locale: BotLocale,
+): string {
+  const translated = row[`${field}_${locale}`];
+  return String((typeof translated === "string" && translated.trim()) || row[field] || "");
+}
+
+export function localizedSpoilerCaption(row: Record<string, unknown>, locale: BotLocale): string {
+  const translated = row[`caption_${locale}`];
+  return String((typeof translated === "string" && translated.trim()) || row["caption"] || "");
+}
+
+export function currencyPrice(
+  row: Record<string, unknown>,
+  currency: BotCurrency,
+  provider?: ForeignCheckoutProvider,
+): number | null {
+  const key =
+    currency === "BRL"
+      ? "price_cents"
+      : currency === "EUR"
+        ? "lustify_price_eur_cents"
+        : provider === "fanvue"
+          ? "fanvue_price_cents"
+          : "lustify_price_cents";
+  const value = Number(row[key]);
+  return Number.isInteger(value) && value > 0 ? value : null;
+}
+
+export function formatBotCurrency(amountCents: number, currency: BotCurrency): string {
+  const locale = currency === "BRL" ? "pt-BR" : currency === "EUR" ? "de-DE" : "en-US";
+  return new Intl.NumberFormat(locale, { style: "currency", currency }).format(amountCents / 100);
+}
+
+/** Telegram albums hold at most 10 photos/videos. */
+export const MAX_ALBUM = 10;
+
+export function planButtonRows<T>(plans: T[], layout: "stack" | "grid" = "stack"): T[][] {
+  if (layout === "stack") return plans.map((plan) => [plan]);
+  const rows: T[][] = [];
+  for (let index = 0; index < plans.length; index += 2) {
+    rows.push(plans.slice(index, index + 2));
+  }
+  return rows;
+}
+
+/**
+ * Splits the preview media into send units, keeping their order.
+ * Consecutive photos (and/or videos) become one album when grouping is on; everything else goes alone.
+ */
+export function groupSpoilers<T extends { media_type: string }>(
+  items: T[],
+  opts: { photos: boolean; videos: boolean },
+  max = MAX_ALBUM,
+): T[][] {
+  const out: T[][] = [];
+  let cur: T[] = [];
+  const flush = () => {
+    if (cur.length) out.push(cur);
+    cur = [];
+  };
+  for (const it of items) {
+    const groupable =
+      (it.media_type === "photo" && opts.photos) || (it.media_type === "video" && opts.videos);
+    if (!groupable) {
+      flush();
+      out.push([it]);
+      continue;
+    }
+    cur.push(it);
+    if (cur.length === max) flush();
+  }
+  flush();
+  return out;
+}
