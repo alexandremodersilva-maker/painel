@@ -30,8 +30,14 @@ export const Route = createFileRoute("/api/public/telegram/$botId")({
         const update = await request.json().catch(() => null);
         if (!update || typeof update.update_id !== "number") return Response.json({ ok: true });
         const { handleUpdate } = await import("@/lib/backend/bot.server");
+        const { handleB8tUpdate } = await import("@/lib/backend/b8t-executor.server");
         try {
-          if (row.active) await runWithBot({ id: row.id, token: sec.token, row }, () => handleUpdate(update));
+          if (row.active) {
+            await runWithBot({ id: row.id, token: sec.token, row }, async () => {
+              const handled = await handleB8tUpdate(update);
+              if (!handled) await handleUpdate(update);
+            });
+          }
         } catch (e) {
           // answer 200 so Telegram doesn't redeliver the same update forever
           console.error("telegram update failed", e);

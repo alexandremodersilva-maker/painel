@@ -22,6 +22,7 @@ import { Route as AuthenticatedComunidadeRouteImport } from './routes/_authentic
 import { Route as AuthenticatedConteudoRouteImport } from './routes/_authenticated/conteudo'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedFinanceiroRouteImport } from './routes/_authenticated/financeiro'
+import { Route as AuthenticatedFluxosRouteImport } from './routes/_authenticated/fluxos'
 import { Route as AuthenticatedFunisRouteImport } from './routes/_authenticated/funis'
 import { Route as AuthenticatedGatewaysRouteImport } from './routes/_authenticated/gateways'
 import { Route as AuthenticatedLogsRouteImport } from './routes/_authenticated/logs'
@@ -109,6 +110,11 @@ const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
 const AuthenticatedFinanceiroRoute = AuthenticatedFinanceiroRouteImport.update({
   id: '/financeiro',
   path: '/financeiro',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedFluxosRoute = AuthenticatedFluxosRouteImport.update({
+  id: '/fluxos',
+  path: '/fluxos',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedFunisRoute = AuthenticatedFunisRouteImport.update({
@@ -237,6 +243,7 @@ export interface FileRoutesByFullPath {
   '/conteudo': typeof AuthenticatedConteudoRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/financeiro': typeof AuthenticatedFinanceiroRoute
+  '/fluxos': typeof AuthenticatedFluxosRoute
   '/funis': typeof AuthenticatedFunisRoute
   '/gateways': typeof AuthenticatedGatewaysRoute
   '/logs': typeof AuthenticatedLogsRoute
@@ -273,6 +280,7 @@ export interface FileRoutesByTo {
   '/conteudo': typeof AuthenticatedConteudoRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/financeiro': typeof AuthenticatedFinanceiroRoute
+  '/fluxos': typeof AuthenticatedFluxosRoute
   '/funis': typeof AuthenticatedFunisRoute
   '/gateways': typeof AuthenticatedGatewaysRoute
   '/logs': typeof AuthenticatedLogsRoute
@@ -311,6 +319,7 @@ export interface FileRoutesById {
   '/_authenticated/conteudo': typeof AuthenticatedConteudoRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/financeiro': typeof AuthenticatedFinanceiroRoute
+  '/_authenticated/fluxos': typeof AuthenticatedFluxosRoute
   '/_authenticated/funis': typeof AuthenticatedFunisRoute
   '/_authenticated/gateways': typeof AuthenticatedGatewaysRoute
   '/_authenticated/logs': typeof AuthenticatedLogsRoute
@@ -349,6 +358,7 @@ export interface FileRouteTypes {
     | '/conteudo'
     | '/dashboard'
     | '/financeiro'
+    | '/fluxos'
     | '/funis'
     | '/gateways'
     | '/logs'
@@ -385,6 +395,7 @@ export interface FileRouteTypes {
     | '/conteudo'
     | '/dashboard'
     | '/financeiro'
+    | '/fluxos'
     | '/funis'
     | '/gateways'
     | '/logs'
@@ -422,6 +433,7 @@ export interface FileRouteTypes {
     | '/_authenticated/conteudo'
     | '/_authenticated/dashboard'
     | '/_authenticated/financeiro'
+    | '/_authenticated/fluxos'
     | '/_authenticated/funis'
     | '/_authenticated/gateways'
     | '/_authenticated/logs'
@@ -557,6 +569,13 @@ declare module '@tanstack/react-router' {
       path: '/financeiro'
       fullPath: '/financeiro'
       preLoaderRoute: typeof AuthenticatedFinanceiroRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/fluxos': {
+      id: '/_authenticated/fluxos'
+      path: '/fluxos'
+      fullPath: '/fluxos'
+      preLoaderRoute: typeof AuthenticatedFluxosRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/funis': {
@@ -725,6 +744,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedConteudoRoute: typeof AuthenticatedConteudoRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedFinanceiroRoute: typeof AuthenticatedFinanceiroRoute
+  AuthenticatedFluxosRoute: typeof AuthenticatedFluxosRoute
   AuthenticatedFunisRoute: typeof AuthenticatedFunisRoute
   AuthenticatedGatewaysRoute: typeof AuthenticatedGatewaysRoute
   AuthenticatedLogsRoute: typeof AuthenticatedLogsRoute
@@ -746,6 +766,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedConteudoRoute: AuthenticatedConteudoRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedFinanceiroRoute: AuthenticatedFinanceiroRoute,
+  AuthenticatedFluxosRoute: AuthenticatedFluxosRoute,
   AuthenticatedFunisRoute: AuthenticatedFunisRoute,
   AuthenticatedGatewaysRoute: AuthenticatedGatewaysRoute,
   AuthenticatedLogsRoute: AuthenticatedLogsRoute,

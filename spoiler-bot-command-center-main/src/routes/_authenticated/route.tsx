@@ -30,6 +30,7 @@ import {
   RefreshCw,
   Store,
   Headset,
+  Workflow as FlowIcon,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -71,7 +72,8 @@ type NavigationPath =
   | "/gateways"
   | "/comprovantes"
   | "/financeiro"
-  | "/perfil";
+  | "/perfil"
+  | "/fluxos";
 type NavigationItem = { to: NavigationPath; label: string; icon: LucideIcon };
 type NavigationGroup = { label: string; items: readonly NavigationItem[] };
 
@@ -84,6 +86,7 @@ const navGroups: readonly NavigationGroup[] = [
       { to: "/planos", label: "Planos", icon: Workflow },
       { to: "/loja", label: "Loja pública", icon: Store },
       { to: "/atendimento", label: "Atendimento", icon: Headset },
+      { to: "/fluxos", label: "Fluxos", icon: FlowIcon },
     ],
   },
   {

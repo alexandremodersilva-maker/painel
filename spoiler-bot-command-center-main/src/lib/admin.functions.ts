@@ -827,3 +827,43 @@ export const adminRestoreGatewayCredentials = createServerFn({ method: "POST" })
     });
     return { ok: true };
   });
+
+export const adminAISettings = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const db = await requireAdmin(context);
+    const { data, error } = await db
+      .from("ai_provider_settings")
+      .select("provider,model,api_key,updated_at")
+      .eq("id", 1)
+      .maybeSingle();
+    if (error) throw new Error(`Não foi possível carregar a IA: ${error.message}`);
+    return { provider: data?.provider ?? "groq", model: data?.model ?? "llama-3.3-70b-versatile", configured: Boolean(data), hasKey: Boolean(data?.api_key) };
+  });
+
+export const adminSaveAISettings = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: { provider: "groq" | "gemini"; model: string; apiKey: string }) =>
+    z.object({
+      provider: z.enum(["groq", "gemini"]),
+      model: z.string().trim().min(1).max(200),
+      apiKey: z.string().trim().min(10).max(500),
+    }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = await requireAdmin(context);
+    const { error } = await db.from("ai_provider_settings").upsert({
+      id: 1,
+      provider: data.provider,
+      model: data.model,
+      api_key: data.apiKey,
+      updated_at: new Date().toISOString(),
+      updated_by: context.userId,
+    });
+    if (error) throw new Error(`Não foi possível salvar a configuração de IA: ${error.message}`);
+    await audit(db, context.userId, "ai_provider.update", "settings", "1", {
+      provider: data.provider,
+      model: data.model,
+    });
+    return { ok: true };
+  });
