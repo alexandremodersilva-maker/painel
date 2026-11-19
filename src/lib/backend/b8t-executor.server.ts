@@ -9,7 +9,13 @@ type B8tNode = {
   data: Record<string, unknown>;
   position: { x: number; y: number };
 };
-type B8tEdge = { id: string; source: string; target: string; sourceHandle?: string | null; label?: string | null };
+type B8tEdge = {
+  id: string;
+  source: string;
+  target: string;
+  sourceHandle?: string | null;
+  label?: string | null;
+};
 type TelegramUpdate = {
   message?: {
     chat?: { id?: number };
@@ -48,7 +54,8 @@ async function availableProducts(planIds?: unknown): Promise<B8tProduct[]> {
     .from("telegram_chats")
     .select("chat_id")
     .eq("bot_id", bot.id);
-  if (chatsError) throw new Error(`Não foi possível carregar os chats do bot: ${chatsError.message}`);
+  if (chatsError)
+    throw new Error(`Não foi possível carregar os chats do bot: ${chatsError.message}`);
   const chatIds = (chats ?? []).map((chat) => chat.chat_id);
   if (!chatIds.length) return [];
   const { data, error } = await supabaseAdmin
@@ -72,9 +79,13 @@ async function mediaSource(value: unknown): Promise<string> {
   const source = String(value ?? "").trim();
   if (!source) throw new Error("O bloco de mídia não tem arquivo configurado.");
   if (/^https?:\/\//i.test(source)) return source;
-  const { data, error } = await supabaseAdmin.storage.from("bot-media").createSignedUrl(source, 300);
+  const { data, error } = await supabaseAdmin.storage
+    .from("bot-media")
+    .createSignedUrl(source, 300);
   if (error || !data?.signedUrl)
-    throw new Error(`Não foi possível acessar a mídia do fluxo: ${error?.message ?? "link indisponível"}`);
+    throw new Error(
+      `Não foi possível acessar a mídia do fluxo: ${error?.message ?? "link indisponível"}`,
+    );
   return data.signedUrl;
 }
 
@@ -144,7 +155,7 @@ export async function handleB8tUpdate(update: TelegramUpdate): Promise<boolean> 
   const edges = Array.isArray(document.edges) ? document.edges : [];
   if (!nodes.length) return true;
 
-  let { data: session, error: sessionError } = await db
+  const { data: existingSession, error: sessionError } = await db
     .from("b8t_flow_sessions")
     .select("*")
     .eq("flow_id", flow.id)
@@ -153,25 +164,33 @@ export async function handleB8tUpdate(update: TelegramUpdate): Promise<boolean> 
     .maybeSingle();
   if (sessionError)
     throw new Error(`Não foi possível carregar a sessão do fluxo: ${sessionError.message}`);
+  let session = existingSession;
   if (!session) {
     const start = nodes.find((n) => n.type === "start") ?? nodes[0];
     if (!start) return true;
-    const inserted = await db.from("b8t_flow_sessions").insert({
-      flow_id: flow.id,
-      bot_id: bot.id,
-      chat_id: chatId,
-      tg_user_id: tgUserId,
-      current_node_id: start.id,
-      variables: {},
-    }).select("*").single();
-    if (inserted.error) throw new Error(`Não foi possível iniciar a sessão do fluxo: ${inserted.error.message}`);
+    const inserted = await db
+      .from("b8t_flow_sessions")
+      .insert({
+        flow_id: flow.id,
+        bot_id: bot.id,
+        chat_id: chatId,
+        tg_user_id: tgUserId,
+        current_node_id: start.id,
+        variables: {},
+      })
+      .select("*")
+      .single();
+    if (inserted.error)
+      throw new Error(`Não foi possível iniciar a sessão do fluxo: ${inserted.error.message}`);
     if (!inserted.data) throw new Error("A sessão do fluxo não foi criada.");
     session = inserted.data;
   }
 
   let currentId = session.current_node_id;
+  const isStartUpdate = text === "/start" || !currentId;
+  let waitingInputNodeId = isStartUpdate ? null : currentId;
   const rawVariables = session.variables;
-  let variables: FlowVariables =
+  const variables: FlowVariables =
     rawVariables && typeof rawVariables === "object" && !Array.isArray(rawVariables)
       ? rawVariables
       : {};
@@ -181,9 +200,13 @@ export async function handleB8tUpdate(update: TelegramUpdate): Promise<boolean> 
     const outgoingEdges = edges.filter((edge) => edge.source === nodeId);
     if (!outgoingEdges.length) return null;
     if (branch !== undefined) {
-      const targetLabel =
-        typeof branch === "boolean" ? (branch ? "true" : "false") : branch;
-      const labeled = outgoingEdges.find((edge) => String(edge.label ?? "").toLowerCase() === targetLabel);
+      const targetLabel = typeof branch === "boolean" ? (branch ? "true" : "false") : branch;
+      const labeled = outgoingEdges.find(
+        (edge) =>
+          String(edge.label ?? "")
+            .trim()
+            .toLowerCase() === targetLabel,
+      );
       if (labeled) return labeled.target;
       return outgoingEdges.find((edge) => !edge.label)?.target ?? null;
     }
@@ -205,7 +228,9 @@ export async function handleB8tUpdate(update: TelegramUpdate): Promise<boolean> 
     if (!products.length) {
       await tg("sendMessage", {
         chat_id: chatId,
-        text: String(node.data["emptyText"] ?? "Não há produtos ativos disponíveis para este bot no momento."),
+        text: String(
+          node.data["emptyText"] ?? "Não há produtos ativos disponíveis para este bot no momento.",
+        ),
       });
       return;
     }
@@ -220,14 +245,20 @@ export async function handleB8tUpdate(update: TelegramUpdate): Promise<boolean> 
       const duration = product.duration_days ? ` · ${product.duration_days} dias` : "";
       return `<b>${esc(product.name)}</b> — ${price(Number(product.price_cents))}${duration}${description}`;
     });
-    const keyboard: Array<Array<{ text: string; callback_data: string }>> = displayed.map((product) => [{
-      text: `Comprar · ${product.name} · ${price(Number(product.price_cents))}`.slice(0, 64),
-      callback_data: `b8t:product:${product.id}`,
-    }]);
+    const keyboard: Array<Array<{ text: string; callback_data: string }>> = displayed.map(
+      (product) => [
+        {
+          text: `Comprar · ${product.name} · ${price(Number(product.price_cents))}`.slice(0, 64),
+          callback_data: `b8t:product:${product.id}`,
+        },
+      ],
+    );
     if (pageCount > 1) {
       const navigation: Array<{ text: string; callback_data: string }> = [];
-      if (page > 0) navigation.push({ text: "‹ Anterior", callback_data: `b8t:products:page:${page - 1}` });
-      if (page < pageCount - 1) navigation.push({ text: "Próxima ›", callback_data: `b8t:products:page:${page + 1}` });
+      if (page > 0)
+        navigation.push({ text: "‹ Anterior", callback_data: `b8t:products:page:${page - 1}` });
+      if (page < pageCount - 1)
+        navigation.push({ text: "Próxima ›", callback_data: `b8t:products:page:${page + 1}` });
       keyboard.push(navigation);
     }
     await tg("sendMessage", {
@@ -248,24 +279,42 @@ export async function handleB8tUpdate(update: TelegramUpdate): Promise<boolean> 
     let next: string | null = await outgoing(nodeId);
 
     if (node.type === "message") {
-      await tg("sendMessage", { chat_id: chatId, text: String(data["text"] ?? data["title"] ?? ""), parse_mode: "HTML" });
+      await tg("sendMessage", {
+        chat_id: chatId,
+        text: String(data["text"] ?? data["title"] ?? ""),
+        parse_mode: "HTML",
+      });
     } else if (["image", "video", "audio", "document"].includes(node.type)) {
       if (!data["url"]) {
-        await tg("sendMessage", { chat_id: chatId, text: "Este bloco de mídia ainda não tem um arquivo configurado." });
+        await tg("sendMessage", {
+          chat_id: chatId,
+          text: "Este bloco de mídia ainda não tem um arquivo configurado.",
+        });
       } else {
         const media = await mediaSource(data["url"]);
         const caption = String(data["text"] ?? "");
-        if (node.type === "image") await tg("sendPhoto", { chat_id: chatId, photo: media, caption });
-        else if (node.type === "video") await tg("sendVideo", { chat_id: chatId, video: media, caption });
-        else if (node.type === "audio") await tg("sendAudio", { chat_id: chatId, audio: media, caption });
+        if (node.type === "image")
+          await tg("sendPhoto", { chat_id: chatId, photo: media, caption });
+        else if (node.type === "video")
+          await tg("sendVideo", { chat_id: chatId, video: media, caption });
+        else if (node.type === "audio")
+          await tg("sendAudio", { chat_id: chatId, audio: media, caption });
         else await tg("sendDocument", { chat_id: chatId, document: media, caption });
       }
     } else if (node.type === "buttons") {
-      const labels = String(data["buttons"] ?? "").split("\n").map((item) => item.trim()).filter(Boolean).slice(0, 100);
+      const labels = String(data["buttons"] ?? "")
+        .split("\n")
+        .map((item) => item.trim())
+        .filter(Boolean)
+        .slice(0, 100);
       await tg("sendMessage", {
         chat_id: chatId,
         text: String(data["text"] ?? data["title"] ?? "Escolha uma opção"),
-        reply_markup: { inline_keyboard: labels.map((label, index) => [{ text: label, callback_data: `b8t:button:${index}` }]) },
+        reply_markup: {
+          inline_keyboard: labels.map((label, index) => [
+            { text: label, callback_data: `b8t:button:${index}` },
+          ]),
+        },
       });
       next = null;
     } else if (node.type === "products") {
@@ -275,12 +324,16 @@ export async function handleB8tUpdate(update: TelegramUpdate): Promise<boolean> 
       const seconds = Math.min(60, Math.max(0, Math.round(Number(data["seconds"]) || 0)));
       if (seconds) await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
     } else if (node.type === "input") {
-      if (update.message?.text) {
+      if (node.id === waitingInputNodeId && update.message?.text) {
         variables[String(data["variable"] ?? "answer")] = text;
+        waitingInputNodeId = null;
         const afterInput = await outgoing(nodeId);
         next = afterInput;
       } else {
-        await tg("sendMessage", { chat_id: chatId, text: String(data["text"] ?? "Digite sua resposta.") });
+        await tg("sendMessage", {
+          chat_id: chatId,
+          text: String(data["text"] ?? "Digite sua resposta."),
+        });
         next = nodeId;
       }
     } else if (node.type === "condition") {
@@ -293,11 +346,13 @@ export async function handleB8tUpdate(update: TelegramUpdate): Promise<boolean> 
         try {
           const products = await availableProducts();
           const planId = typeof data["planId"] === "string" ? data["planId"] : undefined;
-          const product = products.find((item) =>
-            (planId && item.id === planId) ||
-            (!planId && item.name.toLowerCase() === String(data["planName"] ?? "").toLowerCase()),
+          const product = products.find(
+            (item) =>
+              (planId && item.id === planId) ||
+              (!planId && item.name.toLowerCase() === String(data["planName"] ?? "").toLowerCase()),
           );
-          if (!product) throw new Error("O produto configurado neste checkout não está ativo para o bot.");
+          if (!product)
+            throw new Error("O produto configurado neste checkout não está ativo para o bot.");
           await sendProductCheckout(product, chatId, tgUserId);
           succeeded = true;
         } catch (error) {
@@ -307,7 +362,8 @@ export async function handleB8tUpdate(update: TelegramUpdate): Promise<boolean> 
             text: "Não foi possível iniciar o checkout deste produto. Tente novamente ou fale com o suporte.",
           });
         }
-        next = (await outgoing(nodeId, succeeded ? "success" : "error")) ?? (await outgoing(nodeId));
+        next =
+          (await outgoing(nodeId, succeeded ? "success" : "error")) ?? (await outgoing(nodeId));
       } else if (data["action"] === "create_payment" || data["provider"] === "pix") {
         const amount = Math.round(Number(data["amountCents"] ?? 0));
         if (amount >= 100) {
@@ -321,10 +377,24 @@ export async function handleB8tUpdate(update: TelegramUpdate): Promise<boolean> 
             botId: bot.id,
             baseHint: process.env["PUBLIC_BASE_URL"] ?? null,
           });
-          await tg("sendMessage", { chat_id: chatId, text: charge.pix_code ? "Pagamento Pix criado. Copie o código abaixo:" : "Não foi possível gerar o Pix.", parse_mode: "HTML" });
-          if (charge.pix_code) await tg("sendMessage", { chat_id: chatId, text: `<code>${charge.pix_code}</code>`, parse_mode: "HTML" });
+          await tg("sendMessage", {
+            chat_id: chatId,
+            text: charge.pix_code
+              ? "Pagamento Pix criado. Copie o código abaixo:"
+              : "Não foi possível gerar o Pix.",
+            parse_mode: "HTML",
+          });
+          if (charge.pix_code)
+            await tg("sendMessage", {
+              chat_id: chatId,
+              text: `<code>${charge.pix_code}</code>`,
+              parse_mode: "HTML",
+            });
         } else {
-          await tg("sendMessage", { chat_id: chatId, text: "O valor configurado para esta cobrança é inválido." });
+          await tg("sendMessage", {
+            chat_id: chatId,
+            text: "O valor configurado para esta cobrança é inválido.",
+          });
         }
       }
     } else if (node.type === "redirect" && data["url"]) {
@@ -335,7 +405,7 @@ export async function handleB8tUpdate(update: TelegramUpdate): Promise<boolean> 
   }
 
   let executeCurrentNode = true;
-  if (text === "/start" || !currentId) {
+  if (isStartUpdate) {
     const start = nodes.find((n) => n.type === "start") ?? nodes[0];
     if (!start) return true;
     currentId = start.id;
@@ -354,7 +424,9 @@ export async function handleB8tUpdate(update: TelegramUpdate): Promise<boolean> 
         let product: B8tProduct | undefined;
         try {
           product = productId
-            ? (await availableProducts(current.data["planIds"])).find((item) => item.id === productId)
+            ? (await availableProducts(current.data["planIds"])).find(
+                (item) => item.id === productId,
+              )
             : undefined;
         } catch (error) {
           console.error("B8T product lookup failed", error);
@@ -364,7 +436,10 @@ export async function handleB8tUpdate(update: TelegramUpdate): Promise<boolean> 
           });
         }
         if (!product) {
-          await tg("sendMessage", { chat_id: chatId, text: "Este produto não está mais disponível para compra." });
+          await tg("sendMessage", {
+            chat_id: chatId,
+            text: "Este produto não está mais disponível para compra.",
+          });
         } else {
           let succeeded = false;
           try {
@@ -379,7 +454,9 @@ export async function handleB8tUpdate(update: TelegramUpdate): Promise<boolean> 
               text: "Não foi possível iniciar o checkout deste produto. Tente novamente ou fale com o suporte.",
             });
           }
-          const next = (await outgoing(current.id, succeeded ? "success" : "error")) ?? (await outgoing(current.id));
+          const next =
+            (await outgoing(current.id, succeeded ? "success" : "error")) ??
+            (await outgoing(current.id));
           if (next) {
             currentId = next;
             await execute(next);
@@ -389,26 +466,35 @@ export async function handleB8tUpdate(update: TelegramUpdate): Promise<boolean> 
         }
       }
     } else if (current?.type === "buttons") {
-      const labels = String(current.data["buttons"] ?? "").split("\n").map((item) => item.trim()).filter(Boolean);
+      const labels = String(current.data["buttons"] ?? "")
+        .split("\n")
+        .map((item) => item.trim())
+        .filter(Boolean);
       const buttonIndex = /^b8t:button:(\d+)$/.exec(text);
       const callbackText = buttonIndex
-        ? labels[Number(buttonIndex[1])] ?? ""
+        ? (labels[Number(buttonIndex[1])] ?? "")
         : text.replace(/^b8t:/, "");
-      const buttonEdge = edges.find((edge) =>
-        edge.source === current.id &&
-        String(edge.label ?? "").toLowerCase() === callbackText.toLowerCase(),
+      const buttonEdge = edges.find(
+        (edge) =>
+          edge.source === current.id &&
+          String(edge.label ?? "")
+            .trim()
+            .toLowerCase() === callbackText.trim().toLowerCase(),
       );
       if (buttonEdge) currentId = buttonEdge.target;
       else currentId = await outgoing(current.id);
     }
   }
   if (executeCurrentNode) await execute(currentId!);
-  const updated = await db.from("b8t_flow_sessions").update({
-    current_node_id: currentId,
-    tg_user_id: tgUserId,
-    variables,
-    updated_at: new Date().toISOString(),
-  }).eq("id", session.id);
+  const updated = await db
+    .from("b8t_flow_sessions")
+    .update({
+      current_node_id: currentId,
+      tg_user_id: tgUserId,
+      variables,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", session.id);
   if (updated.error) throw updated.error;
   return true;
 }

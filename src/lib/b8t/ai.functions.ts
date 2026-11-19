@@ -1,12 +1,16 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { b8tDocumentSchema } from "./functions";
+import { b8tDocumentSchema, validateRunnableB8tFlow, type B8tDocument } from "./functions";
 
 const aiInputSchema = z.object({
   prompt: z.string().trim().min(3).max(4000),
   botId: z.string().uuid(),
   current: z.unknown().optional(),
+  history: z
+    .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(6000) }))
+    .max(12)
+    .optional(),
 });
 
 type AiProviderSettings = { provider: string; model: string | null; api_key: string | null };
@@ -64,6 +68,32 @@ export const botSettingsPatchSchema = z
   });
 export type BotSettingsPatch = z.infer<typeof botSettingsPatchSchema>;
 
+const flowBotSettingsPatchSchema = z
+  .object({
+    offer_button_style: z.enum(["primary", "success", "danger"]).optional(),
+    featured_button_style: z.enum(["primary", "success", "danger"]).optional(),
+  })
+  .strict()
+  .refine((changes) => Object.keys(changes).length > 0);
+
+const generatedFlowResponseSchema = z.discriminatedUnion("status", [
+  z
+    .object({
+      status: z.literal("clarification"),
+      question: z.string().trim().min(1).max(600),
+      options: z.array(z.string().trim().min(1).max(100)).max(5).default([]),
+    })
+    .strict(),
+  z
+    .object({
+      status: z.literal("flow"),
+      flow: b8tDocumentSchema,
+      botSettings: flowBotSettingsPatchSchema.optional(),
+    })
+    .strict(),
+]);
+export type GeneratedFlowResponse = z.infer<typeof generatedFlowResponseSchema>;
+
 type GeminiResponse = {
   candidates?: Array<{
     finishReason?: string;
@@ -72,20 +102,31 @@ type GeminiResponse = {
 };
 type GroqResponse = { choices?: Array<{ message?: { content?: string | null } }> };
 
-const systemPrompt = `Você cria fluxos visuais para bots do Telegram no formato Fluxo B8T v1.0.
-Retorne somente um objeto JSON válido, sem markdown nem texto antes ou depois, com esta estrutura:
-{"format":"b8t","version":"1.0","name":"Nome do fluxo","nodes":[{"id":"inicio","type":"start","position":{"x":250,"y":50},"data":{"title":"Início"}},{"id":"mensagem","type":"message","position":{"x":250,"y":200},"data":{"title":"Boas-vindas","text":"Olá!"}}],"edges":[{"id":"ligacao-1","source":"inicio","target":"mensagem","sourceHandle":null,"targetHandle":null,"label":null,"type":"smoothstep"}],"metadata":{"summary":"Resumo curto"}}
-Regras obrigatórias:
-- Cada node precisa de id único, type suportado, position numérica e data como objeto. Tipos: start, message, image, video, audio, document, buttons, products, condition, wait, input, action, redirect.
-- Se currentFlow estiver preenchido, edite esse fluxo e preserve os blocos e configurações não mencionados no pedido.
-- Crie pelo menos um node start, distribua os nodes em posições diferentes e conecte apenas ids existentes.
-- Use data.text para mensagens e legendas; para image, video, audio e document use também data.url.
-- Em buttons, data.buttons é uma string com uma opção por linha e data.text é a mensagem. Rotule cada ligação de saída com o texto exato da opção.
-- Em products, use data.text para instruções e data.planIds para selecionar e ordenar produtos reais do catálogo fornecido. O bloco já exibe nome, descrição e preço e inicia o checkout; nunca invente produtos ou preços.
-- Em condition, use data.variable, data.operator (equals, notEquals, contains ou startsWith) e data.value; rotule as saídas como true e false.
-- Em input, use data.text para perguntar e data.variable para salvar a resposta. Em wait, use data.seconds entre 1 e 60.
-- Para cobrança Pix, use type action com data.action="create_payment", data.provider="pix", data.amountCents (inteiro >= 100) e data.description.
-- Para redirect, use data.url. Não invente integrações, código executável ou tipos de bloco fora da lista.`;
+const systemPrompt = `Você é uma arquiteta de automações conversacionais para Telegram. Crie fluxos específicos, completos e executáveis com os blocos do Fluxo B8T v1.0.
+Responda APENAS JSON válido em um destes formatos:
+{"status":"clarification","question":"Pergunta curta e necessária","options":["Opção A","Opção B"]}
+ou
+{"status":"flow","flow":{"format":"b8t","version":"1.0","name":"Nome","nodes":[...],"edges":[...],"metadata":{"summary":"Resumo"}},"botSettings":{"offer_button_style":"success"}}
+O objeto botSettings é opcional e só pode conter offer_button_style ou featured_button_style, usando primary, success ou danger; use-o apenas quando o usuário pedir explicitamente uma cor para botões de oferta/destaque.
+
+Como projetar:
+- Entenda o objetivo de negócio, o público, os produtos e o estado atual do fluxo antes de gerar. Não devolva um menu genérico se o pedido pedir um sistema completo.
+- Se faltar uma decisão que altere comportamento (por exemplo: qual produto/ordem, regra de qualificação, destino de suporte ou cor do botão de oferta), pergunte UMA coisa por vez usando status clarification. Inclua opções quando ajudar. Não pergunte detalhes cosméticos que possam usar um padrão profissional.
+- Se existir currentFlow, trate-o como fonte principal: preserve tudo que não foi pedido para mudar, faça alterações localizadas e mantenha as rotas que já funcionam.
+- Use availableFlowModels como exemplos reais do próprio bot; aproveite padrões úteis sem copiar caminhos que não atendem ao pedido.
+- Em fluxo novo, desenhe uma jornada coerente: entrada, explicação, decisão/ação, resultado e tratamento de erro/suporte. Use condições e variáveis quando houver regras reais; não crie blocos decorativos ou caminhos falsos.
+- Crie exatamente um bloco start. Cada bloco deve ser alcançável por uma ligação a partir dele. Use posições espaçadas e ligações simples, sem sobreposição.
+- Tipos suportados: start, message, image, video, audio, document, buttons, products, condition, wait, input, action, redirect.
+- Cada bloco precisa de id único, type suportado, position numérica e data objeto. Ligue todos os destinos usando ids existentes.
+- Em buttons, data.buttons contém uma opção por linha; crie uma ligação para CADA opção e use como label o texto correspondente, sem variações. data.text é a mensagem acima dos botões.
+- Em condition, use data.variable, data.operator (equals, notEquals, contains ou startsWith) e data.value; crie as saídas true e false.
+- Em action com data.action="create_plan_checkout", use um produto real via data.planId (ou nome real via data.planName) e conecte saídas success e error.
+- Em products, use data.planIds na ordem pedida, escolhendo somente ids do catálogo ativo recebido. O bloco exibe nome, descrição e preço reais e inicia o checkout; nunca invente produto ou preço. Conecte as saídas de resultado quando o fluxo precisar continuar.
+- Em input, use data.text e uma variável simples em data.variable; em wait, use data.seconds entre 1 e 60.
+- Para cobrança Pix, use action create_payment, provider pix, amountCents inteiro >= 100 e description. Nunca use preço inventado para um produto existente.
+- Para image/video/audio/document, NUNCA invente URLs. Se o usuário não forneceu arquivo/URL, use data.url="" como espaço para upload e informe isso no resumo. O editor permite upload depois.
+- O Telegram não permite personalizar a cor de botões inline comuns. Só proponha botSettings para a cor suportada de botão de oferta/destaque; não finja que uma cor será aplicada aos botões inline.
+- redirect usa data.url. Não gere código executável, chamadas externas inventadas, tokens, links fictícios ou campos fora da especificação.`;
 
 const botSettingsSystemPrompt = `Você ajuda a administrar as configurações não sensíveis de um bot do Telegram.
 Retorne somente JSON válido no formato {"changes":{"campo":"novo valor"}}.
@@ -208,7 +249,7 @@ export const generateB8tWithAI = createServerFn({ method: "POST" })
     const { data: bot, error: botError } = await context.supabase
       .from("bots")
       .select(
-        "id,name,username,welcome_text,start_help_text,cta_text,after_payment_text,offer_template",
+        "id,name,username,updated_at,welcome_text,start_help_text,cta_text,after_payment_text,offer_template,offer_button_style,featured_button_style,featured_button_text",
       )
       .eq("id", data.botId)
       .eq("owner_id", context.userId)
@@ -232,25 +273,100 @@ export const generateB8tWithAI = createServerFn({ method: "POST" })
         priceCents: plan.price_cents,
         durationDays: plan.duration_days,
       }));
-    const userPrompt = JSON.stringify({
-      request: data.prompt,
-      bot,
-      availableProducts: availablePlans,
-      currentFlow: data.current ?? null,
+    const { data: savedFlows, error: savedFlowsError } = await context.supabase
+      .from("b8t_flows")
+      .select("name,data")
+      .eq("owner_id", context.userId)
+      .eq("bot_id", data.botId)
+      .order("updated_at", { ascending: false })
+      .limit(3);
+    if (savedFlowsError)
+      throw new Error(`Não foi possível carregar os modelos de fluxo: ${savedFlowsError.message}`);
+    const availableFlowModels = (savedFlows ?? []).flatMap((savedFlow) => {
+      const parsed = b8tDocumentSchema.safeParse(savedFlow.data);
+      if (!parsed.success) return [];
+      return [
+        {
+          name: savedFlow.name,
+          summary: String(parsed.data.metadata["summary"] ?? "").slice(0, 300),
+          nodes: parsed.data.nodes.map((node) => ({
+            id: node.id,
+            type: node.type,
+            title: String(node.data["title"] ?? "").slice(0, 100),
+            buttons:
+              node.type === "buttons"
+                ? String(node.data["buttons"] ?? "").slice(0, 300)
+                : undefined,
+          })),
+          edges: parsed.data.edges.map((edge) => ({
+            source: edge.source,
+            target: edge.target,
+            label: edge.label,
+          })),
+        },
+      ];
     });
+    const { id: selectedBotId, ...safeBotContext } = bot;
+    const requestContext = {
+      request: data.prompt,
+      conversation: data.history ?? [],
+      bot: safeBotContext,
+      availableProducts: availablePlans,
+      availableFlowModels,
+      currentFlow: data.current ?? null,
+    };
+    const userPrompt = JSON.stringify(requestContext);
     if (userPrompt.length > 120_000) {
       throw new Error(
         "O fluxo atual é grande demais para enviar à IA. Exporte uma cópia menor ou gere um fluxo novo.",
       );
     }
-    const parsed = await askConfiguredAi(systemPrompt, userPrompt);
-    try {
-      return b8tDocumentSchema.parse(parsed);
-    } catch (error) {
+
+    const parseResponse = (parsed: unknown) => generatedFlowResponseSchema.safeParse(parsed);
+    let response = parseResponse(await askConfiguredAi(systemPrompt, userPrompt));
+    if (!response.success) {
       throw new Error(
-        `A IA respondeu, mas o fluxo não é válido: ${error instanceof Error ? error.message : "estrutura incompatível"}`,
+        `A IA não retornou uma proposta válida: ${response.error.issues.map((issue) => issue.message).join("; ")}`,
       );
     }
+    if (response.data.status === "clarification") return response.data;
+
+    let flowResponse = response.data;
+    let issues = validateRunnableB8tFlow(flowResponse.flow);
+    if (issues.length) {
+      const repairSystemPrompt = `${systemPrompt}\nEsta é uma tentativa de correção. Não faça perguntas agora: corrija todos os erros de estrutura e conexão indicados.`;
+      const repairPrompt = JSON.stringify({
+        ...requestContext,
+        previousFlow: flowResponse.flow,
+        validationErrors: issues,
+      });
+      response = parseResponse(await askConfiguredAi(repairSystemPrompt, repairPrompt));
+      if (!response.success) {
+        throw new Error(
+          `A correção da IA retornou uma resposta inválida: ${response.error.issues.map((issue) => issue.message).join("; ")}`,
+        );
+      }
+      if (response.data.status === "clarification") return response.data;
+      flowResponse = response.data;
+      issues = validateRunnableB8tFlow(flowResponse.flow);
+      if (issues.length) {
+        throw new Error(`O fluxo ainda está incompleto: ${issues.join(" ")}`);
+      }
+    }
+
+    return {
+      status: "flow" as const,
+      flow: flowResponse.flow,
+      ...(flowResponse.botSettings
+        ? {
+            settingsProposal: {
+              botId: selectedBotId,
+              expectedUpdatedAt: bot.updated_at,
+              changes: flowResponse.botSettings,
+            },
+          }
+        : {}),
+    };
   });
 
 const botSettingsInputSchema = z.object({

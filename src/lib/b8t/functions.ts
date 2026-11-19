@@ -90,6 +90,80 @@ export const b8tDocumentSchema = z
 
 export type B8tDocument = z.infer<typeof b8tDocumentSchema>;
 
+export function validateRunnableB8tFlow(document: B8tDocument): string[] {
+  const issues: string[] = [];
+  const starts = document.nodes.filter((node) => node.type === "start");
+  if (starts.length !== 1) {
+    issues.push("O fluxo precisa ter exatamente um bloco Início.");
+  }
+
+  const outgoing = new Map<string, typeof document.edges>();
+  for (const edge of document.edges) {
+    const edges = outgoing.get(edge.source) ?? [];
+    edges.push(edge);
+    outgoing.set(edge.source, edges);
+  }
+
+  for (const node of document.nodes) {
+    const edges = outgoing.get(node.id) ?? [];
+    const labels = new Set(
+      edges.map((edge) =>
+        String(edge.label ?? "")
+          .trim()
+          .toLowerCase(),
+      ),
+    );
+    if (node.type === "buttons") {
+      const options = String(node.data["buttons"] ?? "")
+        .split(/\r?\n/)
+        .map((option) => option.trim())
+        .filter(Boolean);
+      if (!options.length) {
+        issues.push(`O bloco "${node.data["title"] ?? node.id}" não tem opções de botão.`);
+      }
+      for (const option of options) {
+        if (!labels.has(option.toLowerCase())) {
+          issues.push(
+            `Falta ligar a opção "${option}" do bloco "${node.data["title"] ?? node.id}".`,
+          );
+        }
+      }
+    } else if (node.type === "condition") {
+      if (!labels.has("true") || !labels.has("false")) {
+        issues.push(
+          `A condição "${node.data["title"] ?? node.id}" precisa de saídas true e false conectadas.`,
+        );
+      }
+    } else if (node.type === "action" && node.data["action"] === "create_plan_checkout") {
+      if (!labels.has("success") || !labels.has("error")) {
+        issues.push(
+          `O checkout "${node.data["title"] ?? node.id}" precisa de saídas success e error.`,
+        );
+      }
+    }
+  }
+
+  const start = starts[0];
+  if (start) {
+    const reachable = new Set<string>();
+    const pending = [start.id];
+    while (pending.length) {
+      const current = pending.pop();
+      if (!current || reachable.has(current)) continue;
+      reachable.add(current);
+      for (const edge of outgoing.get(current) ?? []) pending.push(edge.target);
+    }
+    const disconnected = document.nodes.filter((node) => !reachable.has(node.id));
+    if (disconnected.length) {
+      issues.push(
+        `Há blocos sem caminho desde o Início: ${disconnected.map((node) => String(node.data["title"] ?? node.id)).join(", ")}.`,
+      );
+    }
+  }
+
+  return issues;
+}
+
 async function dbAndOwner(context: { userId: string }) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   return { db: supabaseAdmin, ownerId: context.userId };

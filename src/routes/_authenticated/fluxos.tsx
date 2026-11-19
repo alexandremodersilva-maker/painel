@@ -7,6 +7,7 @@ import {
   MiniMap,
   ReactFlow,
   Handle,
+  MarkerType,
   Position,
   type Edge,
   type Node,
@@ -60,6 +61,7 @@ import {
   listB8tFlows,
   saveB8tFlow,
   b8tDocumentSchema,
+  validateRunnableB8tFlow,
   type B8tDocument,
 } from "@/lib/b8t/functions";
 import {
@@ -106,6 +108,17 @@ type FlowNodeData = Record<string, unknown> & {
   provider?: unknown;
 };
 type FlowNode = Node<FlowNodeData>;
+type AiHistoryTurn = { role: "user" | "assistant"; content: string };
+type B8tFlowRecord = {
+  id: string;
+  bot_id: string;
+  name: string;
+  active: boolean;
+  data: B8tDocument;
+  created_at: string;
+  updated_at: string;
+};
+type BotOption = { id: string; name: string; username: string | null };
 
 const blockTypes: { type: FlowType; label: string; icon: typeof MessageSquare; color: string }[] = [
   { type: "start", label: "Início", icon: Play, color: "emerald" },
@@ -127,15 +140,31 @@ function B8tNode({ data, selected }: { data: FlowNodeData; selected?: boolean })
   const meta = blockTypes.find((item) => item.type === data.kind) ?? blockTypes[0];
   if (!meta) return null;
   const Icon = meta.icon;
+  const accent = {
+    start: "#34d399",
+    message: "#60a5fa",
+    image: "#a78bfa",
+    video: "#fb7185",
+    audio: "#fbbf24",
+    document: "#22d3ee",
+    buttons: "#818cf8",
+    products: "#34d399",
+    condition: "#fb923c",
+    wait: "#94a3b8",
+    input: "#f472b6",
+    action: "#facc15",
+    redirect: "#2dd4bf",
+  }[data.kind];
   return (
     <div
-      className={`min-w-[190px] rounded-xl border bg-card px-3 py-2.5 shadow-lg ${selected ? "border-primary ring-2 ring-primary/20" : "border-border"}`}
+      className={`b8t-node min-w-[210px] rounded-xl border border-l-[3px] bg-card px-3 py-2.5 text-card-foreground shadow-xl ${selected ? "border-primary ring-2 ring-primary/30" : "border-border"}`}
+      style={{ borderLeftColor: accent }}
     >
       {data.kind !== "start" && (
         <Handle
           type="target"
           position={Position.Top}
-          className="!h-4 !w-4 !border-2 !border-background !bg-primary transition-transform hover:!scale-125"
+          className="!h-5 !w-5 !border-[3px] !border-[#11151c] !bg-primary transition-transform hover:!scale-125"
         />
       )}
       <div className="flex items-center gap-2">
@@ -146,7 +175,7 @@ function B8tNode({ data, selected }: { data: FlowNodeData; selected?: boolean })
           <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
             {meta.label}
           </p>
-          <p className="max-w-[150px] truncate text-sm font-semibold">
+          <p className="max-w-[170px] truncate text-sm font-semibold text-slate-100">
             {String(data.title || data.text || data.label || "Sem conteúdo")}
           </p>
         </div>
@@ -155,7 +184,7 @@ function B8tNode({ data, selected }: { data: FlowNodeData; selected?: boolean })
         <Handle
           type="source"
           position={Position.Bottom}
-          className="!h-4 !w-4 !border-2 !border-background !bg-primary transition-transform hover:!scale-125"
+          className="!h-5 !w-5 !border-[3px] !border-[#11151c] !bg-primary transition-transform hover:!scale-125"
         />
       )}
     </div>
@@ -178,24 +207,31 @@ function FluxosPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const mediaFileRef = useRef<HTMLInputElement>(null);
 
-  const { data: flows = [], error: flowsError } = useQuery({
+  const { data: flows = [], error: flowsError } = useQuery<B8tFlowRecord[]>({
     queryKey: ["b8t-flows"],
     queryFn: () => listFn(),
   });
   const [botId, setBotId] = useState("");
-  const [bots, setBots] = useState<any[]>([]);
+  const [bots, setBots] = useState<BotOption[]>([]);
   const [flowId, setFlowId] = useState<string | null>(null);
   const [name, setName] = useState("Meu fluxo");
   const [nodes, setNodes] = useState<FlowNode[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
   const [selectedNode, setSelectedNode] = useState<FlowNode | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<Edge | null>(null);
+  const [connectionMode, setConnectionMode] = useState(false);
+  const [connectionSourceId, setConnectionSourceId] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
   const [aiMode, setAiMode] = useState<"flow" | "settings">("flow");
+  const [aiHistory, setAiHistory] = useState<AiHistoryTurn[]>([]);
+  const [aiClarification, setAiClarification] = useState<{
+    question: string;
+    options: string[];
+  } | null>(null);
   const [settingsProposal, setSettingsProposal] = useState<{
     botId: string;
     expectedUpdatedAt: string;
@@ -218,7 +254,7 @@ function FluxosPage() {
       return data ?? [];
     },
   });
-  const currentFlow = flows.find((flow: any) => flow.id === flowId);
+  const currentFlow = flows.find((flow) => flow.id === flowId);
 
   useEffect(() => {
     supabase
@@ -245,11 +281,24 @@ function FluxosPage() {
   }, [productsError]);
 
   useEffect(() => {
-    if (!flowId && flows.length) openFlow(flows[0]);
+    const firstFlow = flows[0];
+    if (!flowId && firstFlow) openFlow(firstFlow);
   }, [flows, flowId]);
 
-  function openFlow(flow: any) {
-    const doc = flow.data as B8tDocument;
+  useEffect(() => {
+    if (!connectionMode) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setConnectionMode(false);
+        setConnectionSourceId(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [connectionMode]);
+
+  function openFlow(flow: B8tFlowRecord) {
+    const doc = flow.data;
     setFlowId(flow.id);
     setBotId(flow.bot_id);
     setName(flow.name);
@@ -261,9 +310,18 @@ function FluxosPage() {
         data: { ...n.data, kind: n.type },
       })),
     );
-    setEdges((doc.edges ?? []).map((e) => ({ ...e, type: e.type || "smoothstep" })) as Edge[]);
+    setEdges(
+      (doc.edges ?? []).map((edge) => ({
+        ...edge,
+        type: edge.type || "smoothstep",
+        animated: true,
+        markerEnd: { type: MarkerType.ArrowClosed, color: "#a78bfa" },
+      })) as Edge[],
+    );
     setSelectedNode(null);
     setSelectedEdge(null);
+    setConnectionMode(false);
+    setConnectionSourceId(null);
     setDirty(false);
   }
 
@@ -281,6 +339,8 @@ function FluxosPage() {
     setEdges([]);
     setSelectedNode(null);
     setSelectedEdge(null);
+    setConnectionMode(false);
+    setConnectionSourceId(null);
     setDirty(true);
   }
 
@@ -378,7 +438,14 @@ function FluxosPage() {
         data: { ...node.data, kind: node.type },
       })),
     );
-    setEdges(doc.edges.map((edge) => ({ ...edge, type: edge.type || "smoothstep" })) as Edge[]);
+    setEdges(
+      doc.edges.map((edge) => ({
+        ...edge,
+        type: edge.type || "smoothstep",
+        animated: true,
+        markerEnd: { type: MarkerType.ArrowClosed, color: "#a78bfa" },
+      })) as Edge[],
+    );
     setSelectedNode(null);
     setSelectedEdge(null);
     setDirty(true);
@@ -412,32 +479,67 @@ function FluxosPage() {
     [selectedEdge],
   );
   const onConnect = useCallback((connection: Connection) => {
-    setEdges((items) =>
-      addEdge(
-        { ...connection, id: crypto.randomUUID(), type: "smoothstep", animated: true },
-        items,
-      ),
-    );
+    const edge: Edge = {
+      ...connection,
+      id: crypto.randomUUID(),
+      type: "smoothstep",
+      animated: true,
+      style: { stroke: "#a78bfa", strokeWidth: 2.5 },
+      markerEnd: { type: MarkerType.ArrowClosed, color: "#a78bfa" },
+    };
+    setEdges((items) => addEdge(edge, items));
     markDirty();
   }, []);
 
   function addBlock(type: FlowType) {
     const id = crypto.randomUUID();
-    setNodes((items) => [
-      ...items,
-      {
-        id,
-        type: "b8t",
-        position: { x: 180 + items.length * 30, y: 160 + items.length * 90 },
-        data: {
-          kind: type,
-          title: blockTypes.find((b) => b.type === type)?.label,
-          text: "",
-          label: blockTypes.find((b) => b.type === type)?.label,
-        },
+    const newNode: FlowNode = {
+      id,
+      type: "b8t",
+      position: { x: 180 + nodes.length * 30, y: 160 + nodes.length * 90 },
+      data: {
+        kind: type,
+        title: blockTypes.find((block) => block.type === type)?.label,
+        text: "",
+        label: blockTypes.find((block) => block.type === type)?.label,
       },
-    ]);
+    };
+    setNodes((items) => [...items, newNode]);
+    setSelectedNode(newNode);
+    setSelectedEdge(null);
     setDirty(true);
+  }
+
+  function connectClickedNode(node: FlowNode) {
+    if (!connectionMode) return false;
+    if (!connectionSourceId) {
+      setConnectionSourceId(node.id);
+      setSelectedNode(node);
+      setSelectedEdge(null);
+      toast.info("Origem selecionada. Agora clique no bloco de destino.");
+      return true;
+    }
+    if (connectionSourceId === node.id) {
+      toast.error("Escolha outro bloco como destino.");
+      return true;
+    }
+    const edge: Edge = {
+      id: crypto.randomUUID(),
+      source: connectionSourceId,
+      target: node.id,
+      type: "smoothstep",
+      animated: true,
+      style: { stroke: "#a78bfa", strokeWidth: 2.5 },
+      markerEnd: { type: MarkerType.ArrowClosed, color: "#a78bfa" },
+    };
+    setEdges((items) => addEdge(edge, items));
+    setSelectedEdge(edge);
+    setSelectedNode(null);
+    setConnectionSourceId(null);
+    setConnectionMode(false);
+    setDirty(true);
+    toast.success("Ligação criada. Se necessário, ajuste o rótulo no painel.");
+    return true;
   }
 
   function deleteSelection() {
@@ -560,7 +662,7 @@ function FluxosPage() {
     }
   }
 
-  async function duplicateFlow(flow: any) {
+  async function duplicateFlow(flow: B8tFlowRecord) {
     if (!botId) return;
     try {
       const doc = { ...flow.data, name: `${flow.name} (cópia)` };
@@ -606,7 +708,14 @@ function FluxosPage() {
           data: { ...n.data, kind: n.type },
         })),
       );
-      setEdges(parsed.edges.map((e) => ({ ...e, type: e.type || "smoothstep" })) as Edge[]);
+      setEdges(
+        parsed.edges.map((edge) => ({
+          ...edge,
+          type: edge.type || "smoothstep",
+          animated: true,
+          markerEnd: { type: MarkerType.ArrowClosed, color: "#a78bfa" },
+        })) as Edge[],
+      );
       setFlowId(null);
       setSelectedNode(null);
       setSelectedEdge(null);
@@ -623,11 +732,29 @@ function FluxosPage() {
       toast.error("Selecione o bot para a IA consultar os produtos disponíveis.");
       return;
     }
+    const userMessage = aiPrompt.trim();
     setAiBusy(true);
     try {
-      const doc = await aiFn({
-        data: { prompt: aiPrompt, botId, current: nodes.length ? documentFromEditor() : null },
+      const response = await aiFn({
+        data: {
+          prompt: userMessage,
+          botId,
+          current: nodes.length ? documentFromEditor() : null,
+          history: aiHistory,
+        },
       });
+      if (response.status === "clarification") {
+        const nextHistory: AiHistoryTurn[] = [
+          ...aiHistory,
+          { role: "user", content: userMessage },
+          { role: "assistant", content: response.question },
+        ];
+        setAiHistory(nextHistory.slice(-12));
+        setAiClarification({ question: response.question, options: response.options });
+        setAiPrompt("");
+        return;
+      }
+      const doc = response.flow;
       setName(doc.name);
       setNodes(
         doc.nodes.map((n) => ({
@@ -637,12 +764,27 @@ function FluxosPage() {
           data: { ...n.data, kind: n.type },
         })),
       );
-      setEdges(doc.edges.map((e) => ({ ...e, type: e.type || "smoothstep" })) as Edge[]);
+      setEdges(
+        doc.edges.map((edge) => ({
+          ...edge,
+          type: edge.type || "smoothstep",
+          animated: true,
+          markerEnd: { type: MarkerType.ArrowClosed, color: "#a78bfa" },
+        })) as Edge[],
+      );
       setSelectedNode(null);
       setSelectedEdge(null);
       setDirty(true);
-      setAiOpen(false);
-      toast.success("Fluxo criado pela IA.");
+      setAiClarification(null);
+      setAiHistory([]);
+      setAiPrompt("");
+      if (response.settingsProposal) {
+        setSettingsProposal(response.settingsProposal);
+        toast.success("Fluxo pronto. Revise também a proposta de botão antes de aplicá-la.");
+      } else {
+        setAiOpen(false);
+        toast.success("Fluxo completo criado pela IA.");
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível criar com IA.");
     } finally {
@@ -697,6 +839,13 @@ function FluxosPage() {
       return product ? `${product.name} (${product.id})` : String(value);
     }
     if (typeof value === "boolean") return value ? "Ativado" : "Desativado";
+    if (key.endsWith("_button_style")) {
+      return (
+        ({ primary: "Azul", success: "Verde", danger: "Vermelho" } as Record<string, string>)[
+          String(value)
+        ] ?? String(value)
+      );
+    }
     return value === null ? "Limpar campo" : String(value);
   }
 
@@ -707,6 +856,11 @@ function FluxosPage() {
     }
     if (!botId) return;
     try {
+      const issues = validateRunnableB8tFlow(documentFromEditor());
+      if (issues.length) {
+        toast.error(`Não é possível ativar: ${issues[0]}`);
+        return;
+      }
       await activateFn({ data: { id: flowId, botId } });
       await qc.invalidateQueries({ queryKey: ["b8t-flows"] });
       toast.success("Fluxo ativo. O fluxo padrão deste bot foi suspenso.");
@@ -828,9 +982,9 @@ function FluxosPage() {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2">
-      <header className="flex shrink-0 items-center gap-2 overflow-x-auto rounded-xl border bg-card p-2">
-        <strong className="shrink-0 px-1 text-sm">Fluxo B8T</strong>
+    <div className="b8t-studio flex h-full min-h-0 flex-col gap-2 rounded-xl p-2 text-foreground">
+      <header className="flex shrink-0 items-center gap-2 overflow-x-auto rounded-xl border border-border bg-card p-2 text-card-foreground shadow-sm">
+        <strong className="shrink-0 px-1 text-sm font-bold tracking-wide">FLUXO STUDIO</strong>
         <select
           aria-label="Selecionar fluxo"
           className="h-9 max-w-44 rounded-lg border border-border bg-background px-2 text-xs"
@@ -838,13 +992,13 @@ function FluxosPage() {
           onChange={(event) => {
             if (event.target.value === "__new__") newFlow();
             else {
-              const flow = flows.find((item: any) => item.id === event.target.value);
+              const flow = flows.find((item) => item.id === event.target.value);
               if (flow) openFlow(flow);
             }
           }}
         >
           <option value="__new__">{flowId ? "Novo fluxo…" : "Novo fluxo"}</option>
-          {flows.map((flow: any) => (
+          {flows.map((flow) => (
             <option key={flow.id} value={flow.id}>
               {flow.active ? `● ${flow.name} (ativo)` : flow.name}
             </option>
@@ -927,6 +1081,8 @@ function FluxosPage() {
             disabled={!botId}
             onClick={() => {
               setAiMode("flow");
+              setAiHistory([]);
+              setAiClarification(null);
               setSettingsProposal(null);
               setAiOpen(true);
             }}
@@ -940,6 +1096,8 @@ function FluxosPage() {
             disabled={!botId}
             onClick={() => {
               setAiMode("settings");
+              setAiHistory([]);
+              setAiClarification(null);
               setSettingsProposal(null);
               setAiOpen(true);
             }}
@@ -978,14 +1136,14 @@ function FluxosPage() {
 
       <nav
         aria-label="Adicionar bloco ao fluxo"
-        className="flex shrink-0 gap-1 overflow-x-auto rounded-xl border bg-card p-1.5"
+        className="flex shrink-0 gap-1 overflow-x-auto rounded-xl border border-border bg-card p-1.5"
       >
         {blockTypes.map((block) => (
           <button
             key={block.type}
             title={`Adicionar bloco: ${block.label}`}
             onClick={() => addBlock(block.type)}
-            className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-transparent px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/30 hover:bg-primary/10 hover:text-foreground"
+            className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-transparent px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-foreground"
           >
             <block.icon className="size-4 text-primary" />
             {block.label}
@@ -994,11 +1152,29 @@ function FluxosPage() {
       </nav>
 
       <div className="relative flex min-h-0 flex-1 gap-2">
-        <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-2xl border bg-[#090d15]">
-          <div className="absolute left-3 top-3 z-10 flex gap-2">
+        <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-2xl border border-[#293241] bg-[#090b10]">
+          <div className="absolute left-3 top-3 z-10 flex flex-wrap gap-2">
             <Button size="sm" variant="secondary" onClick={() => void autoLayout()}>
               <LayoutGrid className="size-4" />
               <span className="hidden sm:inline">Organizar</span>
+            </Button>
+            <Button
+              size="sm"
+              variant={connectionMode ? "default" : "secondary"}
+              onClick={() => {
+                setConnectionMode((active) => !active);
+                setConnectionSourceId(null);
+                if (!connectionMode) toast.info("Clique no bloco de origem e depois no destino.");
+              }}
+            >
+              <LinkIcon className="size-4" />
+              <span className="hidden sm:inline">
+                {connectionMode
+                  ? connectionSourceId
+                    ? "Escolha o destino"
+                    : "Escolha a origem"
+                  : "Conectar"}
+              </span>
             </Button>
             <Button
               size="sm"
@@ -1012,6 +1188,13 @@ function FluxosPage() {
               <span className="hidden sm:inline">Testar</span>
             </Button>
           </div>
+          {connectionMode && (
+            <div className="absolute left-3 top-[3.6rem] z-10 rounded-lg border border-primary/40 bg-[#171326] px-3 py-2 text-xs font-medium text-violet-100 shadow-lg">
+              {connectionSourceId
+                ? "Agora clique no bloco que receberá a conexão. Esc cancela."
+                : "Clique primeiro no bloco de origem. Esc cancela."}
+            </div>
+          )}
           {dirty && (
             <span className="absolute right-3 top-3 z-10 rounded-full border border-amber-400/30 bg-amber-400/10 px-2 py-1 text-[10px] font-bold text-amber-400">
               NÃO SALVO
@@ -1024,13 +1207,17 @@ function FluxosPage() {
             defaultEdgeOptions={{
               type: "smoothstep",
               animated: true,
-              style: { stroke: "#9b87f5", strokeWidth: 2 },
+              style: { stroke: "#a78bfa", strokeWidth: 2.5 },
+              markerEnd: { type: MarkerType.ArrowClosed, color: "#a78bfa" },
             }}
-            connectionLineStyle={{ stroke: "#9b87f5", strokeWidth: 2 }}
+            connectionLineStyle={{ stroke: "#c4b5fd", strokeWidth: 3 }}
+            connectionRadius={36}
+            isValidConnection={(connection) => connection.source !== connection.target}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
             onNodeClick={(_, node) => {
+              if (connectClickedNode(node)) return;
               setSelectedNode(node);
               setSelectedEdge(null);
             }}
@@ -1041,6 +1228,7 @@ function FluxosPage() {
             onPaneClick={() => {
               setSelectedNode(null);
               setSelectedEdge(null);
+              setConnectionSourceId(null);
             }}
             fitView
             multiSelectionKeyCode="Shift"
@@ -1055,7 +1243,7 @@ function FluxosPage() {
         </div>
 
         <aside
-          className={`absolute bottom-2 right-2 z-20 max-h-[55%] w-[min(20rem,calc(100%-1rem))] overflow-y-auto rounded-xl border bg-card/95 p-3 shadow-xl backdrop-blur lg:static lg:max-h-none lg:w-[280px] lg:shrink-0 lg:rounded-2xl lg:bg-card lg:shadow-none ${selectedNode || selectedEdge ? "" : "hidden lg:block"}`}
+          className={`absolute bottom-2 right-2 z-20 max-h-[55%] w-[min(20rem,calc(100%-1rem))] overflow-y-auto rounded-xl border border-border bg-card/95 p-3 text-card-foreground shadow-xl backdrop-blur lg:static lg:max-h-none lg:w-[300px] lg:shrink-0 lg:rounded-2xl lg:bg-card lg:shadow-none ${selectedNode || selectedEdge ? "" : "hidden lg:block"}`}
         >
           {selectedNode ? (
             <div className="space-y-3">
@@ -1430,8 +1618,8 @@ function FluxosPage() {
           )}
           <div className="mt-3 border-t pt-3">
             {flows
-              .filter((flow: any) => flow.bot_id === botId && flow.active)
-              .map((flow: any) => (
+              .filter((flow) => flow.bot_id === botId && flow.active)
+              .map((flow) => (
                 <p key={flow.id} className="text-center text-[11px] font-medium text-emerald-500">
                   Ativo: {flow.name}
                 </p>
@@ -1440,8 +1628,18 @@ function FluxosPage() {
         </aside>
       </div>
 
-      <Dialog open={aiOpen} onOpenChange={setAiOpen}>
-        <DialogContent className="max-w-xl">
+      <Dialog
+        open={aiOpen}
+        onOpenChange={(open) => {
+          setAiOpen(open);
+          if (!open) {
+            setAiHistory([]);
+            setAiClarification(null);
+            setSettingsProposal(null);
+          }
+        }}
+      >
+        <DialogContent className="b8t-ai-dialog max-w-2xl border-[#303745] bg-[#11151c] text-slate-100">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               {aiMode === "flow" ? (
@@ -1454,9 +1652,40 @@ function FluxosPage() {
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
             {aiMode === "flow"
-              ? "A IA usa este fluxo, os produtos ativos e textos básicos do bot. Segredos e chaves não são expostos."
+              ? "A IA considera o fluxo atual, os produtos ativos e as regras reais do executor. Se faltar uma decisão importante, ela pergunta antes de montar."
               : "A IA pode propor textos, apresentação, follow-ups e opções de mídia deste bot. Você revisa e confirma antes de salvar. Tokens, webhook, pagamentos e configurações globais ficam protegidos."}
           </p>
+          {aiMode === "flow" && aiHistory.length > 0 && (
+            <div className="max-h-48 space-y-2 overflow-auto rounded-xl border border-[#303745] bg-[#0b0e13] p-3">
+              {aiHistory.map((turn, index) => (
+                <div
+                  key={`${turn.role}-${index}`}
+                  className={`max-w-[90%] rounded-lg px-3 py-2 text-sm ${
+                    turn.role === "user"
+                      ? "ml-auto bg-violet-500/15 text-violet-100"
+                      : "bg-[#1a202a] text-slate-200"
+                  }`}
+                >
+                  {turn.content}
+                </div>
+              ))}
+            </div>
+          )}
+          {aiMode === "flow" && aiClarification && aiClarification.options.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {aiClarification.options.map((option) => (
+                <Button
+                  key={option}
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setAiPrompt(option)}
+                >
+                  {option}
+                </Button>
+              ))}
+            </div>
+          )}
           <Textarea
             rows={7}
             value={aiPrompt}
@@ -1466,13 +1695,19 @@ function FluxosPage() {
             }}
             placeholder={
               aiMode === "flow"
-                ? "Ex.: Edite o modelo HOT PREMIUM para mostrar meus produtos cadastrados, com valores e checkout, mantendo os caminhos de suporte..."
+                ? aiClarification
+                  ? "Responda à pergunta para a IA continuar o fluxo..."
+                  : "Descreva objetivo, etapas, produtos, regras, suporte e exceções. Ex.: Quero um fluxo de venda com qualificação, catálogo real, checkout e suporte..."
                 : "Ex.: Reescreva a mensagem de boas-vindas em tom profissional, ative os follow-ups e use o modelo de catálogo em grade..."
             }
           />
-          {aiMode === "settings" && settingsProposal && (
-            <div className="max-h-64 space-y-2 overflow-auto rounded-lg border bg-muted/20 p-3">
-              <p className="text-sm font-semibold">Revise a proposta para este bot:</p>
+          {settingsProposal && settingsProposal.botId === botId && (
+            <div className="max-h-64 space-y-2 overflow-auto rounded-lg border border-[#303745] bg-[#0b0e13] p-3">
+              <p className="text-sm font-semibold">
+                {aiMode === "flow"
+                  ? "A IA também propôs esta configuração de botão:"
+                  : "Revise a proposta para este bot:"}
+              </p>
               <ul className="space-y-2 text-sm">
                 {Object.entries(settingsProposal.changes).map(([key, value]) => (
                   <li key={key} className="break-words">
@@ -1489,7 +1724,7 @@ function FluxosPage() {
             <Button variant="outline" onClick={() => setAiOpen(false)}>
               Cancelar
             </Button>
-            {aiMode === "settings" && settingsProposal && (
+            {settingsProposal && settingsProposal.botId === botId && (
               <Button disabled={aiBusy} onClick={() => void applyBotSettingsProposal()}>
                 {aiBusy ? "Aplicando…" : "Confirmar e aplicar"}
               </Button>
@@ -1498,7 +1733,13 @@ function FluxosPage() {
               disabled={aiBusy || aiPrompt.trim().length < 3}
               onClick={() => void (aiMode === "flow" ? runAI() : proposeBotSettings())}
             >
-              {aiBusy ? "Processando…" : aiMode === "flow" ? "Gerar fluxo" : "Gerar proposta"}
+              {aiBusy
+                ? "Processando…"
+                : aiMode === "flow"
+                  ? aiClarification
+                    ? "Responder e continuar"
+                    : "Projetar fluxo"
+                  : "Gerar proposta"}
             </Button>
           </div>
         </DialogContent>

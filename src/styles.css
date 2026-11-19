@@ -956,3 +956,90 @@
     animation: none;
   }
 }
+
+.b8t-studio {
+  color-scheme: dark;
+  --background: oklch(0.13 0.008 260);
+  --foreground: oklch(0.94 0.008 260);
+  --card: oklch(0.18 0.01 260);
+  --card-foreground: oklch(0.94 0.008 260);
+  --popover: oklch(0.16 0.01 260);
+  --popover-foreground: oklch(0.94 0.008 260);
+  --primary: oklch(0.72 0.16 292);
+  --primary-foreground: oklch(0.98 0.005 260);
+  --secondary: oklch(0.23 0.012 260);
+  --secondary-foreground: oklch(0.91 0.008 260);
+  --muted: oklch(0.22 0.012 260);
+  --muted-foreground: oklch(0.72 0.012 260);
+  --accent: oklch(0.27 0.025 286);
+  --accent-foreground: oklch(0.95 0.008 260);
+  --border: oklch(0.32 0.012 260);
+  --input: oklch(0.22 0.012 260);
+  --ring: oklch(0.72 0.16 292);
+  background: oklch(0.12 0.008 260);
+}
+
+.b8t-studio :is(input, textarea, select) {
+  color-scheme: dark;
+}
+
+.b8t-studio :is(input, textarea, select)::placeholder {
+  color: oklch(0.63 0.012 260);
+}
+
+.b8t-studio label {
+  color: oklch(0.82 0.01 260);
+}
+
+.b8t-studio .react-flow__controls {
+  overflow: hidden;
+  border: 1px solid oklch(0.32 0.012 260);
+  border-radius: 0.75rem;
+  background: oklch(0.18 0.01 260);
+  box-shadow: 0 8px 24px oklch(0.05 0.008 260 / 0.35);
+}
+
+.b8t-studio .react-flow__controls-button {
+  border-color: oklch(0.32 0.012 260);
+  background: oklch(0.18 0.01 260);
+  fill: oklch(0.86 0.01 260);
+}
+
+.b8t-studio .react-flow__controls-button:hover {
+  background: oklch(0.25 0.018 280);
+}
+
+.b8t-studio .react-flow__minimap {
+  border: 1px solid oklch(0.32 0.012 260);
+  border-radius: 0.75rem;
+  background: oklch(0.16 0.01 260 / 0.92);
+}
+
+.b8t-studio .react-flow__edge-text {
+  fill: oklch(0.94 0.008 260);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.b8t-studio .react-flow__edge-textbg {
+  fill: oklch(0.18 0.01 260);
+}
+
+.b8t-studio .react-flow__handle {
+  z-index: 3;
+  width: 20px;
+  height: 20px;
+  border: 3px solid oklch(0.12 0.008 260);
+  background: oklch(0.72 0.16 292);
+  box-shadow: 0 0 0 2px oklch(0.72 0.16 292 / 0.22);
+}
+
+.b8t-studio .react-flow__handle:hover {
+  background: oklch(0.82 0.13 292);
+  box-shadow: 0 0 0 5px oklch(0.72 0.16 292 / 0.22);
+}
+
+.b8t-studio .react-flow__connection-path {
+  stroke: oklch(0.82 0.13 292);
+  stroke-width: 3px;
+}

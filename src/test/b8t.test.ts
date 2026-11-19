@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { b8tDocumentSchema } from "@/lib/b8t/functions";
+import { b8tDocumentSchema, validateRunnableB8tFlow } from "@/lib/b8t/functions";
 import { botSettingsPatchSchema } from "@/lib/b8t/ai.functions";
 
 describe("Fluxo B8T document validation", () => {
@@ -138,6 +138,7 @@ describe("Fluxo B8T document validation", () => {
     };
     if (start) visit(start.id);
     expect(reachable.size).toBe(nodeById.size);
+    expect(validateRunnableB8tFlow(flow)).toEqual([]);
   });
 });
 
@@ -163,5 +164,37 @@ describe("AI bot settings allowlist", () => {
     expect(() => botSettingsPatchSchema.parse({ webhook_url: "https://example.com" })).toThrow();
     expect(() => botSettingsPatchSchema.parse({ token: "secret" })).toThrow();
     expect(() => botSettingsPatchSchema.parse({ follow_up_1_delay_minutes: 0 })).toThrow();
+  });
+});
+
+describe("B8T runnable flow validation", () => {
+  it("rejects unconnected button options and unreachable blocks", () => {
+    const flow = b8tDocumentSchema.parse({
+      format: "b8t",
+      version: "1.0",
+      name: "Menu incompleto",
+      nodes: [
+        { id: "start", type: "start", position: { x: 0, y: 0 }, data: {} },
+        {
+          id: "menu",
+          type: "buttons",
+          position: { x: 0, y: 100 },
+          data: { title: "Menu", buttons: "Comprar\nSuporte" },
+        },
+        { id: "buy", type: "message", position: { x: 0, y: 200 }, data: {} },
+        { id: "support", type: "message", position: { x: 200, y: 200 }, data: {} },
+      ],
+      edges: [
+        { id: "start-menu", source: "start", target: "menu" },
+        { id: "menu-buy", source: "menu", target: "buy", label: "Comprar" },
+      ],
+    });
+
+    expect(validateRunnableB8tFlow(flow)).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('Falta ligar a opção "Suporte"'),
+        expect.stringContaining("sem caminho desde o Início"),
+      ]),
+    );
   });
 });
