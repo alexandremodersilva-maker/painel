@@ -98,6 +98,13 @@ export const getPublicStorefront = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const { database, settings, profile, fanvueEnabled, lustifyGateway, pixEnabled } =
       await storeBySlug(data.slug, false);
+    const { data: pixelSettings, error: pixelSettingsError } = await database
+      .from("meta_pixel_settings")
+      .select("pixel_id")
+      .eq("owner_id", settings.owner_id)
+      .maybeSingle();
+    if (pixelSettingsError)
+      throw new Error(`Não foi possível carregar o Pixel da loja: ${pixelSettingsError.message}`);
     let plans: PublicStorePlan[] = [];
     if (settings.store_enabled && settings.bot_id) {
       const { data: loadedPlans, error } = await database
@@ -149,6 +156,7 @@ export const getPublicStorefront = createServerFn({ method: "GET" })
         fanvueEnabled,
         lustifyEnabled: Boolean(lustifyGateway),
         pixEnabled,
+        pixelId: settings.store_enabled ? (pixelSettings?.pixel_id ?? null) : null,
       },
       plans: publicPlans,
     };
@@ -353,7 +361,9 @@ export const refreshStorePurchase = createServerFn({ method: "POST" })
     const { database, customer } = await customerFor(context, data.slug, undefined, false);
     const { data: transaction, error } = await database
       .from("transactions")
-      .select("id, owner_id, store_customer_id, delivery_mode, status")
+      .select(
+        "id, owner_id, store_customer_id, delivery_mode, status, amount_cents, payment_currency, provider_amount_minor, plan_id, store_plan_name",
+      )
       .eq("id", data.transactionId)
       .eq("store_customer_id", customer.id)
       .eq("delivery_mode", "store_token")
@@ -381,6 +391,11 @@ export const refreshStorePurchase = createServerFn({ method: "POST" })
       tokenStatus: token?.status ?? null,
       accessExpiresAt: token?.expires_at ?? null,
       redeemedAt: token?.redeemed_at ?? null,
+      amountCents: updated?.amount_cents ?? transaction.amount_cents,
+      paymentCurrency: updated?.payment_currency ?? transaction.payment_currency,
+      providerAmountMinor: updated?.provider_amount_minor ?? transaction.provider_amount_minor,
+      planId: updated?.plan_id ?? transaction.plan_id,
+      planName: updated?.store_plan_name ?? transaction.store_plan_name,
     };
   });
 

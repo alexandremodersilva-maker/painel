@@ -969,6 +969,14 @@ async function deliverClaimed(tx: any) {
   if (!claim) return;
   try {
     await deliver(tx);
+    if (tx.kind === "sale" && tx.delivery_mode === "store_token") {
+      try {
+        const { sendStorePurchaseMetaEvent } = await import("@/lib/backend/meta-pixel.server");
+        await sendStorePurchaseMetaEvent(tx);
+      } catch (error) {
+        console.error("Meta Pixel Purchase event delivery failed", tx.id, error);
+      }
+    }
   } catch (error) {
     const { error: releaseError } = await db()
       .from("transactions")

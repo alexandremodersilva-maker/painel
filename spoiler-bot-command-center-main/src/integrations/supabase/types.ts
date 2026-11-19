@@ -979,6 +979,63 @@ export type Database = {
         };
         Relationships: [];
       };
+      meta_pixel_events: {
+        Row: {
+          created_at: string;
+          event_id: string;
+          event_name: string;
+          events_received: number | null;
+          id: string;
+          message: string | null;
+          owner_id: string;
+          pixel_id: string;
+          status: string;
+        };
+        Insert: {
+          created_at?: string;
+          event_id: string;
+          event_name: string;
+          events_received?: number | null;
+          id?: string;
+          message?: string | null;
+          owner_id: string;
+          pixel_id: string;
+          status: string;
+        };
+        Update: {
+          created_at?: string;
+          event_id?: string;
+          event_name?: string;
+          events_received?: number | null;
+          id?: string;
+          message?: string | null;
+          owner_id?: string;
+          pixel_id?: string;
+          status?: string;
+        };
+        Relationships: [];
+      };
+      meta_pixel_settings: {
+        Row: {
+          access_token: string | null;
+          owner_id: string;
+          pixel_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          access_token?: string | null;
+          owner_id: string;
+          pixel_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          access_token?: string | null;
+          owner_id?: string;
+          pixel_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       owner_settings: {
         Row: {
           cashin_manual_gateway: string | null;

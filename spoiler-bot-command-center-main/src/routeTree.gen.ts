@@ -27,6 +27,7 @@ import { Route as AuthenticatedGatewaysRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedLogsRouteImport } from './routes/_authenticated/logs'
 import { Route as AuthenticatedLojaRouteImport } from './routes/_authenticated/loja'
 import { Route as AuthenticatedPerfilRouteImport } from './routes/_authenticated/perfil'
+import { Route as AuthenticatedPixelRouteImport } from './routes/_authenticated/pixel'
 import { Route as AuthenticatedPlanosRouteImport } from './routes/_authenticated/planos'
 import { Route as AuthenticatedRankingRouteImport } from './routes/_authenticated/ranking'
 import { Route as AuthenticatedSincronizacaoRouteImport } from './routes/_authenticated/sincronizacao'
@@ -136,6 +137,11 @@ const AuthenticatedPerfilRoute = AuthenticatedPerfilRouteImport.update({
   path: '/perfil',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedPixelRoute = AuthenticatedPixelRouteImport.update({
+  id: '/pixel',
+  path: '/pixel',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedPlanosRoute = AuthenticatedPlanosRouteImport.update({
   id: '/planos',
   path: '/planos',
@@ -242,6 +248,7 @@ export interface FileRoutesByFullPath {
   '/logs': typeof AuthenticatedLogsRoute
   '/loja': typeof AuthenticatedLojaRoute
   '/perfil': typeof AuthenticatedPerfilRoute
+  '/pixel': typeof AuthenticatedPixelRoute
   '/planos': typeof AuthenticatedPlanosRoute
   '/ranking': typeof AuthenticatedRankingRoute
   '/sincronizacao': typeof AuthenticatedSincronizacaoRoute
@@ -278,6 +285,7 @@ export interface FileRoutesByTo {
   '/logs': typeof AuthenticatedLogsRoute
   '/loja': typeof AuthenticatedLojaRoute
   '/perfil': typeof AuthenticatedPerfilRoute
+  '/pixel': typeof AuthenticatedPixelRoute
   '/planos': typeof AuthenticatedPlanosRoute
   '/ranking': typeof AuthenticatedRankingRoute
   '/sincronizacao': typeof AuthenticatedSincronizacaoRoute
@@ -316,6 +324,7 @@ export interface FileRoutesById {
   '/_authenticated/logs': typeof AuthenticatedLogsRoute
   '/_authenticated/loja': typeof AuthenticatedLojaRoute
   '/_authenticated/perfil': typeof AuthenticatedPerfilRoute
+  '/_authenticated/pixel': typeof AuthenticatedPixelRoute
   '/_authenticated/planos': typeof AuthenticatedPlanosRoute
   '/_authenticated/ranking': typeof AuthenticatedRankingRoute
   '/_authenticated/sincronizacao': typeof AuthenticatedSincronizacaoRoute
@@ -354,6 +363,7 @@ export interface FileRouteTypes {
     | '/logs'
     | '/loja'
     | '/perfil'
+    | '/pixel'
     | '/planos'
     | '/ranking'
     | '/sincronizacao'
@@ -390,6 +400,7 @@ export interface FileRouteTypes {
     | '/logs'
     | '/loja'
     | '/perfil'
+    | '/pixel'
     | '/planos'
     | '/ranking'
     | '/sincronizacao'
@@ -427,6 +438,7 @@ export interface FileRouteTypes {
     | '/_authenticated/logs'
     | '/_authenticated/loja'
     | '/_authenticated/perfil'
+    | '/_authenticated/pixel'
     | '/_authenticated/planos'
     | '/_authenticated/ranking'
     | '/_authenticated/sincronizacao'
@@ -594,6 +606,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPerfilRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/pixel': {
+      id: '/_authenticated/pixel'
+      path: '/pixel'
+      fullPath: '/pixel'
+      preLoaderRoute: typeof AuthenticatedPixelRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/planos': {
       id: '/_authenticated/planos'
       path: '/planos'
@@ -730,6 +749,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedLogsRoute: typeof AuthenticatedLogsRoute
   AuthenticatedLojaRoute: typeof AuthenticatedLojaRoute
   AuthenticatedPerfilRoute: typeof AuthenticatedPerfilRoute
+  AuthenticatedPixelRoute: typeof AuthenticatedPixelRoute
   AuthenticatedPlanosRoute: typeof AuthenticatedPlanosRoute
   AuthenticatedRankingRoute: typeof AuthenticatedRankingRoute
   AuthenticatedSincronizacaoRoute: typeof AuthenticatedSincronizacaoRoute
@@ -751,6 +771,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedLogsRoute: AuthenticatedLogsRoute,
   AuthenticatedLojaRoute: AuthenticatedLojaRoute,
   AuthenticatedPerfilRoute: AuthenticatedPerfilRoute,
+  AuthenticatedPixelRoute: AuthenticatedPixelRoute,
   AuthenticatedPlanosRoute: AuthenticatedPlanosRoute,
   AuthenticatedRankingRoute: AuthenticatedRankingRoute,
   AuthenticatedSincronizacaoRoute: AuthenticatedSincronizacaoRoute,

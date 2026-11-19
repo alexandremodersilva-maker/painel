@@ -9,6 +9,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import {
+  Activity,
   Crown,
   GitBranch,
   Home,
@@ -60,6 +61,7 @@ type NavigationPath =
   | "/planos"
   | "/loja"
   | "/atendimento"
+  | "/pixel"
   | "/funis"
   | "/sincronizacao"
   | "/comunidade"
@@ -84,6 +86,7 @@ const navGroups: readonly NavigationGroup[] = [
       { to: "/planos", label: "Planos", icon: Workflow },
       { to: "/loja", label: "Loja pública", icon: Store },
       { to: "/atendimento", label: "Atendimento", icon: Headset },
+      { to: "/pixel", label: "Pixel", icon: Activity },
     ],
   },
   {

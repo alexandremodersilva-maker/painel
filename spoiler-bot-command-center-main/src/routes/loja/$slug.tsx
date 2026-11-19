@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { User } from "@supabase/supabase-js";
 import {
@@ -36,6 +36,7 @@ import {
 } from "@/lib/storefront.functions";
 import { unregisterNativePushNotifications } from "@/lib/native-app";
 import { acceptedPrivacyMetadata } from "@/lib/privacy";
+import { initializeMetaPixel, trackMetaPixelEvent } from "@/lib/meta-pixel-client";
 import {
   isStoreLocale,
   storeIntlLocale,
@@ -159,6 +160,7 @@ function PublicStore() {
     token: string;
     transactionId: string;
   } | null>(null);
+  const trackedPurchaseEvents = useRef(new Set<string>());
   const activeLocale =
     locale ?? (isStoreLocale(store?.store.locale) ? store.store.locale : "pt-BR");
   const t = useCallback((key: StoreMessageKey) => storeText(activeLocale, key), [activeLocale]);
@@ -190,6 +192,10 @@ function PublicStore() {
       data.subscription.unsubscribe();
     };
   }, [slug, store.store.locale]);
+
+  useEffect(() => {
+    if (store.store.pixelId) initializeMetaPixel(store.store.pixelId);
+  }, [store.store.pixelId, slug]);
 
   const theme = themes[store?.store.theme ?? "tiger"] ?? defaultTheme;
   const pixCode = charge?.pixCode;
@@ -330,6 +336,18 @@ function PublicStore() {
 
   function startCheckout(planId: string) {
     setSelectedPlanId(planId);
+    const plan = localizedPlans.find((item) => item.id === planId);
+    if (plan && store.store.pixelId) {
+      const eventData = {
+        content_ids: [plan.id],
+        content_name: plan.name,
+        content_type: "product",
+        currency: "BRL",
+        value: plan.price_cents / 100,
+      };
+      trackMetaPixelEvent(store.store.pixelId, "ViewContent", eventData);
+      trackMetaPixelEvent(store.store.pixelId, "InitiateCheckout", eventData);
+    }
     if (!sessionUser) {
       setMode("login");
       setAuthOpen(true);
@@ -372,6 +390,30 @@ function PublicStore() {
       try {
         const result = await refreshFn({ data: { slug, transactionId: id } });
         setPaymentStatus(result.status);
+        if (
+          result.status === "paid" &&
+          store.store.pixelId &&
+          !trackedPurchaseEvents.current.has(id)
+        ) {
+          trackedPurchaseEvents.current.add(id);
+          const currency = result.paymentCurrency ?? "BRL";
+          const amountMinor =
+            currency === "BRL"
+              ? result.amountCents
+              : (result.providerAmountMinor ?? result.amountCents);
+          trackMetaPixelEvent(
+            store.store.pixelId,
+            "Purchase",
+            {
+              content_ids: [result.planId ?? id],
+              content_name: result.planName ?? checkoutPlanName,
+              content_type: "product",
+              currency,
+              value: amountMinor / 100,
+            },
+            id,
+          );
+        }
         if (result.status === "paid" && result.token) {
           await reloadAccount();
           setCompletedPurchase({ token: result.token, transactionId: id });
@@ -383,7 +425,7 @@ function PublicStore() {
         setPaymentStatus(t("accountFailure"));
       }
     },
-    [refreshFn, slug, reloadAccount, t],
+    [refreshFn, slug, reloadAccount, t, checkoutPlanName, store.store.pixelId],
   );
 
   useEffect(() => {
