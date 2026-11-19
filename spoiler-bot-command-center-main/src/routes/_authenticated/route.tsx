@@ -276,13 +276,17 @@ function Layout() {
         </header>
 
         <main
-          className={`mx-auto w-full max-w-[1600px] flex-1 overflow-y-auto px-3 sm:px-5 lg:px-7 ${
+          className={`mx-auto w-full ${
+            pathname === "/fluxos" ? "max-w-none px-2 py-2 sm:px-3 sm:py-3" : "max-w-[1600px] px-3 sm:px-5 lg:px-7"
+          } flex-1 ${
             pathname.startsWith("/admin")
-              ? "h-[calc(100dvh-3.5rem)] min-h-0 pb-20 pt-3 lg:pb-10 lg:pt-4"
-              : "pb-[calc(6rem+env(safe-area-inset-bottom))] pt-4 lg:pb-8 lg:pt-6"
+              ? "h-[calc(100dvh-3.5rem)] min-h-0 overflow-y-auto pb-20 pt-3 lg:pb-10 lg:pt-4"
+              : pathname === "/fluxos"
+                ? "h-[calc(100dvh-4rem)] min-h-0 overflow-hidden"
+                : "overflow-y-auto pb-[calc(6rem+env(safe-area-inset-bottom))] pt-4 lg:pb-8 lg:pt-6"
           }`}
         >
-          <div key={pathname} className="route-transition">
+          <div key={pathname} className={`route-transition ${pathname === "/fluxos" ? "h-full min-h-0" : ""}`}>
             <Outlet />
           </div>
         </main>
