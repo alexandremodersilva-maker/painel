@@ -47,7 +47,7 @@ export const generateB8tWithAI = createServerFn({ method: "POST" })
 Converse sempre em português brasileiro, entenda pedidos em linguagem natural, faça perguntas quando faltar uma informação necessária e explique claramente o que consegue ou não fazer. Considere todo o histórico da conversa e o fluxo atual enviado pelo usuário.
 Responda SEMPRE com um único objeto JSON válido neste formato: {"reply":"resposta natural para o usuário","document":null}.
 Quando o usuário pedir para criar ou alterar um fluxo, responda com uma explicação breve em "reply" e inclua o fluxo completo em "document", no formato {"format":"b8t","version":"1.0","name":"...","nodes":[{"id":"n1","type":"start|message|image|video|audio|document|buttons|condition|wait|input|action|redirect","position":{"x":0,"y":0},"data":{}}],"edges":[{"id":"e1","source":"n1","target":"n2","sourceHandle":"default","targetHandle":"default","label":"","type":"smoothstep"}],"metadata":{"summary":"..."}}.
-Todo documento deve ter posições numéricas finitas, IDs únicos, referências de conexão para IDs existentes e conexões que representem o caminho real do atendimento. Organize os blocos sem sobreposição: fluxo principal de cima para baixo, com cerca de 160 pixels entre etapas; coloque saídas paralelas lado a lado, separadas por pelo menos 280 pixels. Conecte as etapas na ordem correta e não deixe blocos soltos, exceto se o usuário pedir. Para condições use sourceHandle e label "true" e "false" nas saídas. Para pagamentos Pix use blocos action com provider="pix", action="create_payment" e amountCents como número inteiro em centavos; vincule um plano real quando houver um plano identificado na conversa. Para mídia use url e, quando aplicável, text. Não invente integrações ou recursos que não existem. Preserve o fluxo atual ao editar, exceto no que o usuário pediu para mudar. Nunca gere código executável. Se o usuário só estiver conversando, perguntando ou esclarecendo requisitos, retorne "document":null.`;
+Todo documento deve ter posições numéricas finitas, IDs únicos, referências de conexão para IDs existentes e conexões que representem o caminho real do atendimento. Organize os blocos sem sobreposição: fluxo principal de cima para baixo, com cerca de 160 pixels entre etapas; coloque saídas paralelas lado a lado, separadas por pelo menos 280 pixels. Conecte as etapas na ordem correta e não deixe blocos soltos, exceto se o usuário pedir. Para condições use sourceHandle e label "true" e "false" nas saídas. Para pagamentos Pix use blocos action com provider="pix", action="create_payment" e amountCents como número inteiro em centavos; vincule um plano real quando houver um plano identificado na conversa. Para checkout EUR de plano use action="create_plan_checkout" e planName com o nome exato de um plano ativo; conecte as saídas com label "success" e "error". Redirecionamentos devem usar links HTTPS. Não trate autodeclaração como verificação documental de idade, nem afirme que existe uma integração não configurada. Não invente integrações ou recursos que não existem. Preserve o fluxo atual ao editar, exceto no que o usuário pediu para mudar. Nunca gere código executável. Se o usuário só estiver conversando, perguntando ou esclarecendo requisitos, retorne "document":null.`;
 
     const conversation = data.messages.map((message) => ({
       role: message.role,
@@ -62,7 +62,10 @@ Todo documento deve ter posições numéricas finitas, IDs únicos, referências
       content: `${lastMessage.content}${context}`,
     };
 
-    async function requestModel(messages: typeof conversation): Promise<string> {
+    async function requestModel(
+      messages: typeof conversation,
+      useJsonMode = true,
+    ): Promise<string> {
       if (aiSettings.provider === "gemini") {
         const model = encodeURIComponent(aiSettings.model || "gemini-2.5-flash");
         const response = await fetch(
@@ -98,15 +101,19 @@ Todo documento deve ter posições numéricas finitas, IDs únicos, referências
         body: JSON.stringify({
           model: aiSettings.model || "llama-3.3-70b-versatile",
           temperature: 0.2,
-          response_format: { type: "json_object" },
+          ...(useJsonMode ? { response_format: { type: "json_object" } } : {}),
           messages: [
             { role: "system", content: system },
             ...messages.map((message) => ({ role: message.role, content: message.content })),
           ],
         }),
       });
-      if (!response.ok)
-        throw new Error(`Erro da Groq: ${response.status} ${await response.text()}`);
+      if (!response.ok) {
+        const detail = await response.text();
+        if (useJsonMode && response.status === 400 && detail.includes("Failed to validate JSON"))
+          return requestModel(messages, false);
+        throw new Error(`Erro da Groq: ${response.status} ${detail}`);
+      }
       const json = (await response.json()) as GroqResponse;
       const content = json.choices?.[0]?.message?.content;
       return typeof content === "string" ? content : "";

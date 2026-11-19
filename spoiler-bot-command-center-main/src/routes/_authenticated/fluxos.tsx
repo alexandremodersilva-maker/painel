@@ -101,6 +101,9 @@ type FlowNodeData = Record<string, unknown> & {
   amountCents?: unknown;
   description?: unknown;
   planId?: unknown;
+  planName?: unknown;
+  expectedPriceCents?: unknown;
+  buttonText?: unknown;
 };
 type FlowNode = Node<FlowNodeData>;
 type B8tFlowRow = {
@@ -917,15 +920,32 @@ function FluxosPage() {
                 </>
               )}
               {selectedNode.data.kind === "redirect" && (
-                <div className="space-y-1">
-                  <Label>Link para enviar</Label>
-                  <Input
-                    type="url"
-                    value={String(selectedNode.data.url ?? "")}
-                    onChange={(e) => updateSelected({ url: e.target.value })}
-                    placeholder="https://..."
-                  />
-                </div>
+                <>
+                  <div className="space-y-1">
+                    <Label>Mensagem</Label>
+                    <Textarea
+                      rows={3}
+                      value={String(selectedNode.data.text ?? "")}
+                      onChange={(e) => updateSelected({ text: e.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Texto do botão</Label>
+                    <Input
+                      value={String(selectedNode.data.buttonText ?? "Abrir link")}
+                      onChange={(e) => updateSelected({ buttonText: e.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Link HTTPS</Label>
+                    <Input
+                      type="url"
+                      value={String(selectedNode.data.url ?? "")}
+                      onChange={(e) => updateSelected({ url: e.target.value })}
+                      placeholder="https://..."
+                    />
+                  </div>
+                </>
               )}
               {selectedNode.data.kind === "input" && (
                 <div className="space-y-1">
@@ -996,46 +1016,100 @@ function FluxosPage() {
                     <select
                       className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
                       value={String(selectedNode.data.action ?? "create_payment")}
-                      onChange={(e) => updateSelected({ action: e.target.value, provider: "pix" })}
+                      onChange={(e) =>
+                        updateSelected({
+                          action: e.target.value,
+                          provider: e.target.value === "create_payment" ? "pix" : null,
+                        })
+                      }
                     >
                       <option value="create_payment">Criar cobrança Pix</option>
+                      <option value="create_plan_checkout">Checkout de plano (EUR)</option>
                     </select>
                   </div>
-                  <div className="space-y-1">
-                    <Label>Valor (R$)</Label>
-                    <Input
-                      type="number"
-                      min="1"
-                      step="0.01"
-                      value={(Number(selectedNode.data.amountCents ?? 0) / 100).toFixed(2)}
-                      onChange={(e) =>
-                        updateSelected({ amountCents: Math.round(Number(e.target.value) * 100) })
-                      }
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label>Descrição da cobrança</Label>
-                    <Input
-                      value={String(selectedNode.data.description ?? "")}
-                      onChange={(e) => updateSelected({ description: e.target.value })}
-                      placeholder="Acesso ao conteúdo premium"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label>Plano liberado após a confirmação</Label>
-                    <select
-                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                      value={String(selectedNode.data.planId ?? "")}
-                      onChange={(e) => updateSelected({ planId: e.target.value || null })}
-                    >
-                      <option value="">Sem entrega automática</option>
-                      {plans.map((plan) => (
-                        <option key={plan.id} value={plan.id}>
-                          {plan.name} · {(Number(plan.price_cents) / 100).toFixed(2)} R$
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  {selectedNode.data.action === "create_plan_checkout" ? (
+                    <>
+                      <div className="space-y-1">
+                        <Label>Plano (nome exato)</Label>
+                        <select
+                          className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                          value={String(selectedNode.data.planName ?? "")}
+                          onChange={(e) => updateSelected({ planName: e.target.value })}
+                        >
+                          <option value="">Selecione um plano</option>
+                          {plans.map((plan) => (
+                            <option key={plan.id} value={plan.name}>
+                              {plan.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <Label>Preço esperado (EUR)</Label>
+                        <Input
+                          type="number"
+                          min="1"
+                          step="0.01"
+                          value={
+                            selectedNode.data.expectedPriceCents == null
+                              ? ""
+                              : (Number(selectedNode.data.expectedPriceCents) / 100).toFixed(2)
+                          }
+                          onChange={(e) =>
+                            updateSelected({
+                              expectedPriceCents: e.target.value
+                                ? Math.round(Number(e.target.value) * 100)
+                                : null,
+                            })
+                          }
+                        />
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        Confere o preço configurado no plano e usa o gateway Lustify. O acesso é
+                        liberado pelo webhook somente após a confirmação do pagamento.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="space-y-1">
+                        <Label>Valor (R$)</Label>
+                        <Input
+                          type="number"
+                          min="1"
+                          step="0.01"
+                          value={(Number(selectedNode.data.amountCents ?? 0) / 100).toFixed(2)}
+                          onChange={(e) =>
+                            updateSelected({
+                              amountCents: Math.round(Number(e.target.value) * 100),
+                            })
+                          }
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label>Descrição da cobrança</Label>
+                        <Input
+                          value={String(selectedNode.data.description ?? "")}
+                          onChange={(e) => updateSelected({ description: e.target.value })}
+                          placeholder="Acesso ao conteúdo premium"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label>Plano liberado após a confirmação</Label>
+                        <select
+                          className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                          value={String(selectedNode.data.planId ?? "")}
+                          onChange={(e) => updateSelected({ planId: e.target.value || null })}
+                        >
+                          <option value="">Sem entrega automática</option>
+                          {plans.map((plan) => (
+                            <option key={plan.id} value={plan.id}>
+                              {plan.name} · {(Number(plan.price_cents) / 100).toFixed(2)} R$
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </>
+                  )}
                 </>
               )}
             </div>

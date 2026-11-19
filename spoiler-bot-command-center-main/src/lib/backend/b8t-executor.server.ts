@@ -2,6 +2,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json } from "@/integrations/supabase/types";
 import { currentBot, tg } from "./telegram.server";
 import { createCharge } from "./payments.server";
+import { createB8tPlanCheckout, startB8tRecovery } from "./bot.server";
 
 type B8tNodeData = Record<string, unknown> & {
   text?: unknown;
@@ -17,6 +18,10 @@ type B8tNodeData = Record<string, unknown> & {
   amountCents?: unknown;
   description?: unknown;
   planId?: unknown;
+  planName?: unknown;
+  expectedPriceCents?: unknown;
+  buttonText?: unknown;
+  startRecovery?: unknown;
 };
 type B8tNode = { id: string; type: string; data: B8tNodeData; position: { x: number; y: number } };
 type B8tEdge = {
@@ -112,11 +117,20 @@ export async function handleB8tUpdate(update: TelegramUpdate): Promise<boolean> 
       : {};
   const visited = new Set<string>();
 
-  async function outgoing(nodeId: string, conditionResult?: boolean): Promise<string | null> {
+  async function outgoing(nodeId: string, branch?: boolean | string): Promise<string | null> {
     const outgoingEdges = edges.filter((edge) => edge.source === nodeId);
     if (!outgoingEdges.length) return null;
-    if (conditionResult !== undefined) {
-      const targetLabel = conditionResult ? "true" : "false";
+    if (typeof branch === "string") {
+      return (
+        outgoingEdges.find((edge) =>
+          [edge.label, edge.sourceHandle].some(
+            (value) => String(value ?? "").toLowerCase() === branch.toLowerCase(),
+          ),
+        )?.target ?? null
+      );
+    }
+    if (typeof branch === "boolean") {
+      const targetLabel = branch ? "true" : "false";
       const labeled = outgoingEdges.find((edge) =>
         [edge.label, edge.sourceHandle].some(
           (value) => String(value ?? "").toLowerCase() === targetLabel,
@@ -143,6 +157,13 @@ export async function handleB8tUpdate(update: TelegramUpdate): Promise<boolean> 
     let next: string | null = await outgoing(nodeId);
 
     if (node.type === "message") {
+      if (data.startRecovery === true) {
+        try {
+          await startB8tRecovery(tgUserId, chatId);
+        } catch (error) {
+          console.error("B8T recovery scheduling failed", error);
+        }
+      }
       await tg("sendMessage", {
         chat_id: chatId,
         text: String(data.text ?? data.title ?? ""),
@@ -157,6 +178,7 @@ export async function handleB8tUpdate(update: TelegramUpdate): Promise<boolean> 
     } else if (node.type === "document" && data.url) {
       await tg("sendDocument", { chat_id: chatId, document: data.url, caption: data.text ?? "" });
     } else if (node.type === "buttons") {
+      next = null;
       const labels = String(data.buttons ?? "")
         .split("\n")
         .map((item) => item.trim())
@@ -169,8 +191,6 @@ export async function handleB8tUpdate(update: TelegramUpdate): Promise<boolean> 
           inline_keyboard: labels.map((label) => [{ text: label, callback_data: `b8t:${label}` }]),
         },
       });
-      if (update.callback_query?.id)
-        await tg("answerCallbackQuery", { callback_query_id: update.callback_query.id });
     } else if (node.type === "input") {
       if (update.message?.text) {
         const variableName =
@@ -191,7 +211,31 @@ export async function handleB8tUpdate(update: TelegramUpdate): Promise<boolean> 
       const result = compare(actual, String(data.operator ?? "equals"), data.value);
       next = await outgoing(nodeId, result);
     } else if (node.type === "action") {
-      if (data.action === "create_payment" || data.provider === "pix") {
+      if (data.action === "create_plan_checkout") {
+        try {
+          const planName = String(data.planName ?? "").trim();
+          if (!planName) throw new Error("Escolha o plano associado a esta cobrança.");
+          const expectedPriceCents = Number(data.expectedPriceCents);
+          await createB8tPlanCheckout({
+            chatId,
+            tgUserId,
+            planName,
+            ...(Number.isInteger(expectedPriceCents) && expectedPriceCents > 0
+              ? { expectedPriceCents }
+              : {}),
+          });
+          next = await outgoing(nodeId, "success");
+        } catch (error) {
+          console.error("B8T plan checkout failed", error);
+          next = await outgoing(nodeId, "error");
+          if (!next) {
+            await tg("sendMessage", {
+              chat_id: chatId,
+              text: "Não foi possível concluir o checkout. Se recebeu um link de pagamento, confira-o antes de tentar novamente; se não recebeu, fale com o suporte.",
+            });
+          }
+        }
+      } else if (data.action === "create_payment" || data.provider === "pix") {
         const amount = Math.round(Number(data.amountCents ?? 0));
         if (!Number.isFinite(amount) || amount < 100)
           throw new Error("Configure um valor de pagamento de pelo menos R$ 1,00.");
@@ -227,7 +271,18 @@ export async function handleB8tUpdate(update: TelegramUpdate): Promise<boolean> 
         }
       }
     } else if (node.type === "redirect" && data.url) {
-      await tg("sendMessage", { chat_id: chatId, text: data.url });
+      const url = new URL(String(data.url));
+      if (url.protocol !== "https:")
+        throw new Error("Os links de redirecionamento devem usar HTTPS.");
+      await tg("sendMessage", {
+        chat_id: chatId,
+        text: String(data.text ?? "Acesse o link abaixo:"),
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: String(data.buttonText ?? "Abrir link"), url: url.toString() }],
+          ],
+        },
+      });
     }
 
     if (next && next !== nodeId) await execute(next);
@@ -247,9 +302,11 @@ export async function handleB8tUpdate(update: TelegramUpdate): Promise<boolean> 
           String(edge.label ?? "").toLowerCase() === callbackText.toLowerCase(),
       );
       if (buttonEdge) currentId = buttonEdge.target;
-      else currentId = await outgoing(currentId);
+      else currentId = current.id;
     }
   }
+  if (update.callback_query?.id)
+    await tg("answerCallbackQuery", { callback_query_id: update.callback_query.id });
   await execute(currentId!);
   const updated = await db
     .from("b8t_flow_sessions")

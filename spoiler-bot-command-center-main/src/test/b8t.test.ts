@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { b8tDocumentSchema } from "@/lib/b8t/functions";
 
@@ -72,5 +74,46 @@ describe("Fluxo B8T document validation", () => {
         edges: [{ id: "edge-1", source: "start", target: "missing" }],
       }),
     ).toThrow(/blocos existentes/);
+  });
+
+  it("accepts the HOT PREMIUM funnel with every button and checkout path connected", () => {
+    const raw = JSON.parse(
+      readFileSync(resolve(process.cwd(), "../HOT PREMIUM — FUNIL VIP.b8t"), "utf8"),
+    );
+    const flow = b8tDocumentSchema.parse(raw);
+    const nodeById = new Map(flow.nodes.map((node) => [node.id, node]));
+    const expectedPrices = { checkout_basic: 990, checkout_premium: 1990, checkout_vip: 3990 };
+
+    for (const node of flow.nodes.filter((item) => item.type === "buttons")) {
+      const labels = String(node.data["buttons"] ?? "")
+        .split("\n")
+        .filter(Boolean);
+      const connectedLabels = flow.edges
+        .filter((edge) => edge.source === node.id)
+        .map((edge) => edge.label);
+      expect(connectedLabels).toEqual(expect.arrayContaining(labels));
+    }
+
+    for (const node of flow.nodes.filter(
+      (item) => item.type === "action" && item.data["action"] === "create_plan_checkout",
+    )) {
+      const branches = flow.edges
+        .filter((edge) => edge.source === node.id)
+        .map((edge) => edge.label);
+      expect(branches).toEqual(expect.arrayContaining(["success", "error"]));
+      expect(node.data["expectedPriceCents"]).toBe(
+        expectedPrices[node.id as keyof typeof expectedPrices],
+      );
+    }
+
+    const start = flow.nodes.find((node) => node.type === "start");
+    const reachable = new Set<string>();
+    const visit = (id: string) => {
+      if (reachable.has(id)) return;
+      reachable.add(id);
+      for (const edge of flow.edges.filter((item) => item.source === id)) visit(edge.target);
+    };
+    if (start) visit(start.id);
+    expect(reachable.size).toBe(nodeById.size);
   });
 });
