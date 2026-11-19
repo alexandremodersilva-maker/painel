@@ -9,7 +9,12 @@ describe("Fluxo B8T document validation", () => {
       name: "Vendas Pix",
       nodes: [
         { id: "start", type: "start", position: { x: 0, y: 0 }, data: {} },
-        { id: "message", type: "message", position: { x: 0, y: 100 }, data: { text: "Escolha um plano" } },
+        {
+          id: "message",
+          type: "message",
+          position: { x: 0, y: 100 },
+          data: { text: "Escolha um plano" },
+        },
       ],
       edges: [{ id: "edge-1", source: "start", target: "message" }],
       metadata: {},
@@ -37,10 +42,35 @@ describe("Fluxo B8T document validation", () => {
         format: "b8t",
         version: "1.0",
         name: "Inválido",
-        nodes: [{ id: "n", type: "javascript", position: { x: 0, y: 0 }, data: { code: "alert(1)" } }],
+        nodes: [
+          { id: "n", type: "javascript", position: { x: 0, y: 0 }, data: { code: "alert(1)" } },
+        ],
         edges: [],
         metadata: {},
       }),
     ).toThrow();
+  });
+
+  it("rejects duplicate node IDs and connections to missing nodes", () => {
+    const flow = {
+      format: "b8t",
+      version: "1.0",
+      name: "Fluxo inválido",
+      nodes: [
+        { id: "start", type: "start", position: { x: 0, y: 0 }, data: {} },
+        { id: "start", type: "message", position: { x: 0, y: 100 }, data: {} },
+      ],
+      edges: [{ id: "edge-1", source: "start", target: "missing" }],
+      metadata: {},
+    };
+
+    expect(() => b8tDocumentSchema.parse(flow)).toThrow(/ID de bloco duplicado/);
+    expect(() =>
+      b8tDocumentSchema.parse({
+        ...flow,
+        nodes: [{ id: "start", type: "start", position: { x: 0, y: 0 }, data: {} }],
+        edges: [{ id: "edge-1", source: "start", target: "missing" }],
+      }),
+    ).toThrow(/blocos existentes/);
   });
 });

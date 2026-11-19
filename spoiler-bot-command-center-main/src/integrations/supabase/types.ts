@@ -8,6 +8,102 @@ export type Database = {
   };
   public: {
     Tables: {
+      ai_provider_settings: {
+        Row: {
+          api_key: string;
+          id: number;
+          model: string;
+          provider: string;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          api_key?: string;
+          id?: number;
+          model?: string;
+          provider?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          api_key?: string;
+          id?: number;
+          model?: string;
+          provider?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
+      b8t_flow_sessions: {
+        Row: {
+          bot_id: string;
+          chat_id: number;
+          created_at: string;
+          current_node_id: string | null;
+          flow_id: string;
+          id: string;
+          tg_user_id: number | null;
+          updated_at: string;
+          variables: Json;
+        };
+        Insert: {
+          bot_id: string;
+          chat_id: number;
+          created_at?: string;
+          current_node_id?: string | null;
+          flow_id: string;
+          id?: string;
+          tg_user_id?: number | null;
+          updated_at?: string;
+          variables?: Json;
+        };
+        Update: {
+          bot_id?: string;
+          chat_id?: number;
+          created_at?: string;
+          current_node_id?: string | null;
+          flow_id?: string;
+          id?: string;
+          tg_user_id?: number | null;
+          updated_at?: string;
+          variables?: Json;
+        };
+        Relationships: [];
+      };
+      b8t_flows: {
+        Row: {
+          active: boolean;
+          bot_id: string;
+          created_at: string;
+          data: Json;
+          id: string;
+          name: string;
+          owner_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          active?: boolean;
+          bot_id: string;
+          created_at?: string;
+          data?: Json;
+          id?: string;
+          name: string;
+          owner_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          active?: boolean;
+          bot_id?: string;
+          created_at?: string;
+          data?: Json;
+          id?: string;
+          name?: string;
+          owner_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       admin_activity_clears: {
         Row: {
           bot_id: string | null;

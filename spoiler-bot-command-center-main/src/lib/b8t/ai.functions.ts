@@ -4,70 +4,143 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { b8tDocumentSchema } from "./functions";
 
 const aiInputSchema = z.object({
-  prompt: z.string().trim().min(3).max(4000),
-  current: z.unknown().optional(),
+  messages: z
+    .array(
+      z.object({
+        role: z.enum(["user", "assistant"]),
+        content: z.string().trim().min(1).max(4000),
+      }),
+    )
+    .min(1)
+    .max(20),
+  current: b8tDocumentSchema.nullable().optional(),
 });
+
+const aiResponseSchema = z
+  .object({
+    reply: z.string().trim().min(1).max(4000),
+    document: b8tDocumentSchema.nullable().optional(),
+  })
+  .strict();
+
+type GeminiResponse = {
+  candidates?: { content?: { parts?: { text?: string }[] } }[];
+};
+type GroqResponse = { choices?: { message?: { content?: unknown } }[] };
 
 export const generateB8tWithAI = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: z.infer<typeof aiInputSchema>) => aiInputSchema.parse(d))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const db = supabaseAdmin as any;
-    const { data: settings, error } = await db.from("ai_provider_settings").select("provider,model,api_key").eq("id", 1).maybeSingle();
+    const { data: settings, error } = await supabaseAdmin
+      .from("ai_provider_settings")
+      .select("provider,model,api_key")
+      .eq("id", 1)
+      .maybeSingle();
     if (error) throw new Error(`Não foi possível carregar a configuração de IA: ${error.message}`);
-    if (!settings?.api_key) throw new Error("Configure o provedor de IA no painel administrativo.");
+    if (!settings || !settings.api_key)
+      throw new Error("Configure o provedor de IA no painel administrativo.");
+    const aiSettings = settings;
 
-    const system = `Você é o planejador de um fluxo visual Fluxo B8T v1.0.
-Responda APENAS com JSON válido no formato: {"format":"b8t","version":"1.0","name":"...","nodes":[{"id":"n1","type":"start|message|image|video|audio|document|buttons|condition|wait|input|action|redirect","position":{"x":0,"y":0},"data":{}}],"edges":[{"id":"e1","source":"n1","target":"n2","sourceHandle":"default","targetHandle":"default","label":"","type":"smoothstep"}],"metadata":{"summary":"..."}}.
-Use conexões válidas entre ids existentes. Não use código, URLs arbitrárias ou ações não suportadas. Para pagamentos e Pix, use nodes type action com data.provider="pix" e data.action="create_payment".`;
+    const system = `Você é uma assistente conversacional que ajuda a criar e editar automações para bots no Telegram.
+Converse sempre em português brasileiro, entenda pedidos em linguagem natural, faça perguntas quando faltar uma informação necessária e explique claramente o que consegue ou não fazer. Considere todo o histórico da conversa e o fluxo atual enviado pelo usuário.
+Responda SEMPRE com um único objeto JSON válido neste formato: {"reply":"resposta natural para o usuário","document":null}.
+Quando o usuário pedir para criar ou alterar um fluxo, responda com uma explicação breve em "reply" e inclua o fluxo completo em "document", no formato {"format":"b8t","version":"1.0","name":"...","nodes":[{"id":"n1","type":"start|message|image|video|audio|document|buttons|condition|wait|input|action|redirect","position":{"x":0,"y":0},"data":{}}],"edges":[{"id":"e1","source":"n1","target":"n2","sourceHandle":"default","targetHandle":"default","label":"","type":"smoothstep"}],"metadata":{"summary":"..."}}.
+Todo documento deve ter posições numéricas finitas, IDs únicos, referências de conexão para IDs existentes e conexões que representem o caminho real do atendimento. Organize os blocos sem sobreposição: fluxo principal de cima para baixo, com cerca de 160 pixels entre etapas; coloque saídas paralelas lado a lado, separadas por pelo menos 280 pixels. Conecte as etapas na ordem correta e não deixe blocos soltos, exceto se o usuário pedir. Para condições use sourceHandle e label "true" e "false" nas saídas. Para pagamentos Pix use blocos action com provider="pix", action="create_payment" e amountCents como número inteiro em centavos; vincule um plano real quando houver um plano identificado na conversa. Para mídia use url e, quando aplicável, text. Não invente integrações ou recursos que não existem. Preserve o fluxo atual ao editar, exceto no que o usuário pediu para mudar. Nunca gere código executável. Se o usuário só estiver conversando, perguntando ou esclarecendo requisitos, retorne "document":null.`;
 
-    const bodyText = JSON.stringify({
-      provider: settings.provider,
-      model: settings.model,
-      prompt: data.prompt,
-      current: data.current ?? null,
-    });
-    let resultText = "";
-    if (settings.provider === "gemini") {
-      const model = encodeURIComponent(settings.model || "gemini-2.5-flash");
-      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(settings.api_key)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: system }] },
-          contents: [{ role: "user", parts: [{ text: bodyText }] }],
-          generationConfig: { responseMimeType: "application/json", temperature: 0.2 },
-        }),
-      });
-      if (!response.ok) throw new Error(`Erro da Gemini: ${response.status} ${await response.text()}`);
-      const json: any = await response.json();
-      resultText = json.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "";
-    } else {
+    const conversation = data.messages.map((message) => ({
+      role: message.role,
+      content: message.content,
+    }));
+    const context = data.current ? `\n\nFluxo atual (JSON): ${JSON.stringify(data.current)}` : "";
+    const lastMessageIndex = conversation.length - 1;
+    const lastMessage = conversation[lastMessageIndex];
+    if (!lastMessage) throw new Error("A conversa não contém uma mensagem para enviar.");
+    conversation[lastMessageIndex] = {
+      ...lastMessage,
+      content: `${lastMessage.content}${context}`,
+    };
+
+    async function requestModel(messages: typeof conversation): Promise<string> {
+      if (aiSettings.provider === "gemini") {
+        const model = encodeURIComponent(aiSettings.model || "gemini-2.5-flash");
+        const response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(aiSettings.api_key)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: system }] },
+              contents: messages.map((message) => ({
+                role: message.role === "assistant" ? "model" : "user",
+                parts: [{ text: message.content }],
+              })),
+              generationConfig: { responseMimeType: "application/json", temperature: 0.2 },
+            }),
+          },
+        );
+        if (!response.ok)
+          throw new Error(`Erro da Gemini: ${response.status} ${await response.text()}`);
+        const json = (await response.json()) as GeminiResponse;
+        const parts = json.candidates?.[0]?.content?.parts;
+        return Array.isArray(parts)
+          ? parts.map((part) => (typeof part.text === "string" ? part.text : "")).join("")
+          : "";
+      }
+
       const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
-        headers: { "Authorization": `Bearer ${settings.api_key}`, "Content-Type": "application/json" },
+        headers: {
+          Authorization: `Bearer ${aiSettings.api_key}`,
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify({
-          model: settings.model || "llama-3.3-70b-versatile",
+          model: aiSettings.model || "llama-3.3-70b-versatile",
           temperature: 0.2,
           response_format: { type: "json_object" },
-          messages: [{ role: "system", content: system }, { role: "user", content: bodyText }],
+          messages: [
+            { role: "system", content: system },
+            ...messages.map((message) => ({ role: message.role, content: message.content })),
+          ],
         }),
       });
-      if (!response.ok) throw new Error(`Erro da Groq: ${response.status} ${await response.text()}`);
-      const json: any = await response.json();
-      resultText = json.choices?.[0]?.message?.content ?? "";
+      if (!response.ok)
+        throw new Error(`Erro da Groq: ${response.status} ${await response.text()}`);
+      const json = (await response.json()) as GroqResponse;
+      const content = json.choices?.[0]?.message?.content;
+      return typeof content === "string" ? content : "";
     }
 
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(resultText.replace(/^```(?:json)?/i, "").replace(/```$/i, "").trim());
-    } catch {
-      throw new Error("A IA retornou JSON inválido. Tente reformular o pedido.");
+    function parseResponse(text: string) {
+      const jsonText = text
+        .replace(/^```(?:json)?/i, "")
+        .replace(/```$/i, "")
+        .trim();
+      return aiResponseSchema.parse(JSON.parse(jsonText));
     }
-    try {
-      return b8tDocumentSchema.parse(parsed);
-    } catch (error) {
-      throw new Error(`A IA gerou uma estrutura inválida: ${error instanceof Error ? error.message : "validação falhou"}`);
+
+    let resultText = await requestModel(conversation);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        return parseResponse(resultText);
+      } catch (error) {
+        if (attempt === 1) {
+          const reason = error instanceof Error ? error.message : "validação falhou";
+          throw new Error(
+            `A IA não conseguiu montar uma estrutura válida após uma tentativa de correção: ${reason}`,
+          );
+        }
+        const reason = error instanceof Error ? error.message : "JSON inválido";
+        resultText = await requestModel([
+          ...conversation,
+          { role: "assistant", content: resultText || "(resposta vazia)" },
+          {
+            role: "user",
+            content: `Corrija a resposta anterior. O JSON foi rejeitado por este erro: ${reason}. Retorne somente o objeto JSON no formato definido, com IDs únicos e conexões válidas.`,
+          },
+        ]);
+      }
     }
+    throw new Error("Não foi possível gerar uma resposta válida.");
   });
