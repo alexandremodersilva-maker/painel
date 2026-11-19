@@ -30,7 +30,6 @@ import {
   RefreshCw,
   Store,
   Headset,
-  Workflow as FlowIcon,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -72,8 +71,7 @@ type NavigationPath =
   | "/gateways"
   | "/comprovantes"
   | "/financeiro"
-  | "/perfil"
-  | "/fluxos";
+  | "/perfil";
 type NavigationItem = { to: NavigationPath; label: string; icon: LucideIcon };
 type NavigationGroup = { label: string; items: readonly NavigationItem[] };
 
@@ -86,7 +84,6 @@ const navGroups: readonly NavigationGroup[] = [
       { to: "/planos", label: "Planos", icon: Workflow },
       { to: "/loja", label: "Loja pública", icon: Store },
       { to: "/atendimento", label: "Atendimento", icon: Headset },
-      { to: "/fluxos", label: "Fluxos", icon: FlowIcon },
     ],
   },
   {
@@ -276,17 +273,13 @@ function Layout() {
         </header>
 
         <main
-          className={`mx-auto w-full ${
-            pathname === "/fluxos" ? "max-w-none px-2 py-2 sm:px-3 sm:py-3" : "max-w-[1600px] px-3 sm:px-5 lg:px-7"
-          } flex-1 ${
+          className={`mx-auto w-full max-w-[1600px] flex-1 overflow-y-auto px-3 sm:px-5 lg:px-7 ${
             pathname.startsWith("/admin")
-              ? "h-[calc(100dvh-3.5rem)] min-h-0 overflow-y-auto pb-20 pt-3 lg:pb-10 lg:pt-4"
-              : pathname === "/fluxos"
-                ? "h-[calc(100dvh-4rem)] min-h-0 overflow-hidden"
-                : "overflow-y-auto pb-[calc(6rem+env(safe-area-inset-bottom))] pt-4 lg:pb-8 lg:pt-6"
+              ? "h-[calc(100dvh-3.5rem)] min-h-0 pb-20 pt-3 lg:pb-10 lg:pt-4"
+              : "pb-[calc(6rem+env(safe-area-inset-bottom))] pt-4 lg:pb-8 lg:pt-6"
           }`}
         >
-          <div key={pathname} className={`route-transition ${pathname === "/fluxos" ? "h-full min-h-0" : ""}`}>
+          <div key={pathname} className="route-transition">
             <Outlet />
           </div>
         </main>

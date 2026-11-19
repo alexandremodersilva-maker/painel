@@ -23,7 +23,6 @@ import {
   Smartphone,
   Trash2,
   Users,
-  BrainCircuit,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -52,8 +51,6 @@ import {
   adminSetFanvueAccess,
   adminDeleteUser,
   adminSendNotification,
-  adminAISettings,
-  adminSaveAISettings,
   type AdminBotEdit,
   type AdminLeadEdit,
   type GatewayOverrideInput,
@@ -121,7 +118,6 @@ type CommunityGroupDraft = Omit<CommunityGroup, "id"> & { id?: string };
 const adminSections = [
   { id: "overview", label: "Visão geral", icon: Activity },
   { id: "site", label: "Acesso e app", icon: Smartphone },
-  { id: "ai", label: "IA dos Fluxos", icon: BrainCircuit },
   { id: "accounts", label: "Contas", icon: Users },
   { id: "community", label: "Comunidade", icon: MessageCircle },
   { id: "notifications", label: "Notificações", icon: Bell },
@@ -148,8 +144,6 @@ function AdminPage() {
   const setFanvueAccessFn = useServerFn(adminSetFanvueAccess);
   const deleteUserFn = useServerFn(adminDeleteUser);
   const sendNotificationFn = useServerFn(adminSendNotification);
-  const aiSettingsFn = useServerFn(adminAISettings);
-  const saveAISettingsFn = useServerFn(adminSaveAISettings);
   const [query, setQuery] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
   const [userPage, setUserPage] = useState(1);
@@ -169,9 +163,6 @@ function AdminPage() {
       : "/tigerbot-logo.png",
   );
   const [activeSection, setActiveSection] = useState<AdminSection>("overview");
-  const [aiProvider, setAiProvider] = useState<"groq" | "gemini">("groq");
-  const [aiModel, setAiModel] = useState("llama-3.3-70b-versatile");
-  const [aiKey, setAiKey] = useState("");
 
   const access = useQuery({ queryKey: ["admin-access"], queryFn: () => accessFn() });
   const overview = useQuery({
@@ -187,26 +178,6 @@ function AdminPage() {
   useEffect(() => {
     if (maintenance.data) setMaintenanceMessage(maintenance.data.maintenance_message);
   }, [maintenance.data]);
-  const aiSettings = useQuery({
-    queryKey: ["admin-ai-settings"],
-    queryFn: () => aiSettingsFn(),
-    enabled: access.data === true,
-  });
-  useEffect(() => {
-    if (aiSettings.data) {
-      setAiProvider(aiSettings.data.provider as "groq" | "gemini");
-      setAiModel(aiSettings.data.model);
-    }
-  }, [aiSettings.data]);
-  const saveAISettings = useMutation({
-    mutationFn: () => saveAISettingsFn({ data: { provider: aiProvider, model: aiModel, apiKey: aiKey } }),
-    onSuccess: async () => {
-      setAiKey("");
-      await queryClient.invalidateQueries({ queryKey: ["admin-ai-settings"] });
-      toast.success("Configuração da IA dos Fluxos salva.");
-    },
-    onError: (error) => toast.error(error.message),
-  });
   const userList = useQuery({
     queryKey: ["admin-users", userPage, submittedQuery],
     queryFn: () =>
@@ -681,41 +652,6 @@ function AdminPage() {
         )}
 
         {activeSection === "site" && <AdminSiteSettings />}
-        {activeSection === "ai" && (
-          <section className="space-y-4 rounded-2xl border border-primary/20 bg-card p-5">
-            <div className="flex items-center gap-3">
-              <BrainCircuit className="size-5 text-primary" />
-              <div>
-                <h2 className="font-semibold">IA dos Fluxos B8T</h2>
-                <p className="text-sm text-muted-foreground">A chave fica protegida no backend e nunca é enviada ao navegador.</p>
-              </div>
-            </div>
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-1">
-                <Label>Provedor</Label>
-                <select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={aiProvider} onChange={(e) => {
-                  const provider = e.target.value as "groq" | "gemini";
-                  setAiProvider(provider);
-                  setAiModel(provider === "groq" ? "llama-3.3-70b-versatile" : "gemini-2.5-flash");
-                }}>
-                  <option value="groq">Groq</option>
-                  <option value="gemini">Google Gemini</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="ai-model">Versão/modelo da API</Label>
-                <Input id="ai-model" value={aiModel} onChange={(e) => setAiModel(e.target.value)} placeholder={aiProvider === "groq" ? "llama-3.3-70b-versatile" : "gemini-2.5-flash"} />
-              </div>
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="ai-key">{aiProvider === "groq" ? "Chave da Groq" : "Chave da Gemini"}</Label>
-              <Input id="ai-key" type="password" value={aiKey} onChange={(e) => setAiKey(e.target.value)} placeholder="Cole a chave da API" />
-            </div>
-            <Button disabled={saveAISettings.isPending || aiKey.length < 10} onClick={() => saveAISettings.mutate()}>
-              {saveAISettings.isPending ? "Salvando…" : "Salvar configuração da IA"}
-            </Button>
-          </section>
-        )}
 
         {activeSection === "community" && (
           <section className="animate-rise space-y-4 rounded-2xl border bg-card p-5">

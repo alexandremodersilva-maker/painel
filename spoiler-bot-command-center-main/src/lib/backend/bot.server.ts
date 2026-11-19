@@ -536,18 +536,18 @@ async function createPlanCheckout(
   currency: BotCurrency,
   plan: any,
   upsell: any | null,
-): Promise<boolean> {
+) {
   const plans = await botPlans();
   const provider = await providerForCurrency(currency, plans);
   if (!provider) {
     await tg("sendMessage", { chat_id: chatId, text: botCopy(locale, "noCurrencies") });
-    return false;
+    return;
   }
   const planPrice = currencyPrice(plan, currency, provider === "pix" ? undefined : provider);
   const upsellPrice = upsell ? upsellPriceFor(upsell, currency, provider) : 0;
   if (planPrice === null || upsellPrice === null) {
     await tg("sendMessage", { chat_id: chatId, text: botCopy(locale, "planUnavailable") });
-    return false;
+    return;
   }
   const planName = localizedName(plan, locale);
   const upsellName = upsell ? localizedName(upsell, locale) : null;
@@ -559,7 +559,7 @@ async function createPlanCheckout(
     (provider === "lustify" && (totalProviderCents < 100 || totalProviderCents > 70_000))
   ) {
     await tg("sendMessage", { chat_id: chatId, text: botCopy(locale, "priceUnavailable") });
-    return false;
+    return;
   }
   const upsellContent = upsell
     ? String(
@@ -618,7 +618,7 @@ async function createPlanCheckout(
     const gateway = gateways.find((item: any) => item.provider === "lustify");
     if (!gateway) {
       await tg("sendMessage", { chat_id: chatId, text: botCopy(locale, "noCurrencies") });
-      return false;
+      return;
     }
     const lustifyCurrency = currency === "EUR" ? "EUR" : "USD";
     tx = await createLustifyCheckout({
@@ -660,41 +660,6 @@ async function createPlanCheckout(
     throw new Error(
       `O pagamento foi enviado, mas não foi possível registrar a mensagem para a recuperação: ${runError.message}`,
     );
-  return true;
-}
-
-export async function createB8tPlanCheckout(input: {
-  chatId: number;
-  tgUserId: number;
-  planName: string;
-  expectedPriceCents?: number;
-}) {
-  const plans = await botPlans();
-  const wantedName = input.planName.trim().toLocaleLowerCase("pt-BR");
-  const plan = plans.find(
-    (candidate: any) =>
-      String(candidate.name ?? "")
-        .trim()
-        .toLocaleLowerCase("pt-BR") === wantedName,
-  );
-  if (!plan) throw new Error(`O plano "${input.planName}" não está ativo neste bot.`);
-
-  const provider = await providerForCurrency("EUR", plans);
-  const price = currencyPrice(plan, "EUR", "lustify");
-  if (provider !== "lustify" || price === null || price < 100 || price > 70_000) {
-    throw new Error(
-      `Configure um preço em euros para o plano "${input.planName}" e ative o gateway Lustify.`,
-    );
-  }
-  if (input.expectedPriceCents !== undefined && price !== input.expectedPriceCents) {
-    throw new Error(
-      `O preço EUR configurado para "${input.planName}" não corresponde ao preço deste fluxo.`,
-    );
-  }
-
-  const started = await createPlanCheckout(input.chatId, input.tgUserId, "pt", "EUR", plan, null);
-  if (!started)
-    throw new Error(`Não foi possível iniciar o checkout do plano "${input.planName}".`);
 }
 
 async function sendPreview(chatId: number, locale: BotLocale) {
@@ -739,10 +704,6 @@ async function queueFollowup(tgUserId: number, chatId: number) {
     .from("recovery_funnel_runs")
     .upsert(runs, { onConflict: "funnel_id,bot_id,tg_user_id" });
   if (error) throw new Error(`Não foi possível agendar o funil: ${error.message}`);
-}
-
-export async function startB8tRecovery(tgUserId: number, chatId: number) {
-  await queueFollowup(tgUserId, chatId);
 }
 
 async function sendMySubs(chatId: number, userId: number, locale: BotLocale = "pt") {
