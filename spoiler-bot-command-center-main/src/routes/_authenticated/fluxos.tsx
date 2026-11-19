@@ -114,7 +114,6 @@ function FluxosPage() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const { data: flows = [] } = useQuery({ queryKey: ["b8t-flows"], queryFn: () => listFn() });
-  const currentFlow = flows.find((flow: any) => flow.id === flowId);
   const [botId, setBotId] = useState("");
   const [bots, setBots] = useState<any[]>([]);
   const [flowId, setFlowId] = useState<string | null>(null);
@@ -130,6 +129,7 @@ function FluxosPage() {
   const [aiBusy, setAiBusy] = useState(false);
   const [testOpen, setTestOpen] = useState(false);
   const [testStep, setTestStep] = useState(0);
+  const currentFlow = flows.find((flow: any) => flow.id === flowId);
 
   useEffect(() => {
     supabase.from("bots").select("id,name,username").order("created_at").then(({ data }) => {
