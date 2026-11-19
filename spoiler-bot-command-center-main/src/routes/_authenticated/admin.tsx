@@ -1407,7 +1407,7 @@ function AdminPage() {
                       />
                     </div>
                     <p className="text-sm text-muted-foreground md:col-span-2">
-                      As sequências de recuperação são configuradas na aba Funis da conta.
+                      As sequências de recuperação são configuradas na aba Lead Recovery da conta.
                     </p>
                     <div className="flex items-center gap-2">
                       <input

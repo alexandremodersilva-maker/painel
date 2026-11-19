@@ -15,7 +15,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { testRecoveryFunnel } from "@/lib/panel.functions";
 
 export const Route = createFileRoute("/_authenticated/funis")({
-  head: () => ({ meta: [{ title: "Funis — TigerBot" }] }),
+  head: () => ({ meta: [{ title: "Lead Recovery — TigerBot" }] }),
   component: FunisPage,
 });
 
@@ -351,7 +351,7 @@ function FunisPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Funis de recuperação"
+        title="Lead Recovery"
         desc="Crie sequências de mensagens com texto, imagem ou vídeo e vincule-as aos bots."
         actions={
           <Button onClick={createFunnel}>

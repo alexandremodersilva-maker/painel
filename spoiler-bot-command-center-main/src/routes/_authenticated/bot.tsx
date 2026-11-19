@@ -902,9 +902,10 @@ function BotEditor({ bot }: { bot: any }) {
         </div>
       </div>
       <div className="rounded-2xl border bg-card p-4">
-        <p className="font-semibold">Funis de recuperação</p>
+        <p className="font-semibold">Lead Recovery</p>
         <p className="mt-1 text-sm text-muted-foreground">
-          Crie funis, configure as etapas e associe este bot na aba Funis.
+          Crie sequências de recuperação, configure as etapas e associe este bot na aba Lead
+          Recovery.
         </p>
       </div>
       <div className="flex justify-end">

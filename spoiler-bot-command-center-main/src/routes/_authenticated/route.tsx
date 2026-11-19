@@ -89,7 +89,7 @@ const navGroups: readonly NavigationGroup[] = [
   {
     label: "Crescimento",
     items: [
-      { to: "/funis", label: "Funis", icon: GitBranch },
+      { to: "/funis", label: "Lead Recovery", icon: GitBranch },
       { to: "/sincronizacao", label: "Sincronização", icon: RefreshCw },
       { to: "/comunidade", label: "Comunidade", icon: UsersRound },
       { to: "/ranking", label: "Ranking", icon: Crown },
