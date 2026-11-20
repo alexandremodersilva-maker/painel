@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Download, ImagePlus, ShieldAlert, Smartphone, Users } from "lucide-react";
+import { Download, ImagePlus, ShieldAlert, Smartphone, Snowflake, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,7 @@ import { supabase } from "@/integrations/supabase/client";
 import {
   adminSetBrandSettings,
   adminSetAppDownloadSettings,
+  adminSetChristmasDecorationSettings,
   adminSetRegistrationSettings,
   adminSiteSettings,
   type AdminSiteSettings,
@@ -27,6 +28,8 @@ type AppDownloadSettingsDraft = Pick<
 >;
 
 type SiteBrandSettingsDraft = Pick<AdminSiteSettings, "brand_primary" | "brand_accent">;
+
+type ChristmasDecorationSettingsDraft = Pick<AdminSiteSettings, "christmas_decorations_enabled">;
 
 const emptyRegistrationSettings: RegistrationSettingsDraft = {
   registration_enabled: true,
@@ -55,6 +58,7 @@ export function AdminSiteSettings() {
   const saveRegistrationFn = useServerFn(adminSetRegistrationSettings);
   const saveDownloadsFn = useServerFn(adminSetAppDownloadSettings);
   const saveBrandFn = useServerFn(adminSetBrandSettings);
+  const saveChristmasFn = useServerFn(adminSetChristmasDecorationSettings);
   const settings = useQuery({
     queryKey: ["admin-site-settings"],
     queryFn: () => settingsFn(),
@@ -64,11 +68,15 @@ export function AdminSiteSettings() {
   const [downloadsDraft, setDownloadsDraft] =
     useState<AppDownloadSettingsDraft>(emptyAppDownloadSettings);
   const [brandDraft, setBrandDraft] = useState<SiteBrandSettingsDraft>(defaultBrandSettings);
+  const [christmasDraft, setChristmasDraft] = useState<ChristmasDecorationSettingsDraft>({
+    christmas_decorations_enabled: true,
+  });
   const [bannerFile, setBannerFile] = useState<File | null>(null);
   const [bannerPreview, setBannerPreview] = useState<string | null>(null);
   const [savingRegistration, setSavingRegistration] = useState(false);
   const [savingDownloads, setSavingDownloads] = useState(false);
   const [savingBrand, setSavingBrand] = useState(false);
+  const [savingChristmas, setSavingChristmas] = useState(false);
 
   useEffect(() => {
     if (!settings.data) return;
@@ -86,6 +94,9 @@ export function AdminSiteSettings() {
     setBrandDraft({
       brand_primary: settings.data.brand_primary,
       brand_accent: settings.data.brand_accent,
+    });
+    setChristmasDraft({
+      christmas_decorations_enabled: settings.data.christmas_decorations_enabled,
     });
   }, [settings.data]);
 
@@ -180,6 +191,26 @@ export function AdminSiteSettings() {
     }
   }
 
+  async function saveChristmas(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSavingChristmas(true);
+    try {
+      const saved = await saveChristmasFn({ data: christmasDraft });
+      setChristmasDraft(saved);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin-site-settings"] }),
+        queryClient.invalidateQueries({ queryKey: ["public-site-settings"] }),
+      ]);
+      toast.success("Decoração de Natal atualizada.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Não foi possível atualizar a decoração de Natal.",
+      );
+    } finally {
+      setSavingChristmas(false);
+    }
+  }
+
   function chooseBanner(file?: File) {
     if (!file) return;
     if (!allowedImageTypes.includes(file.type)) {
@@ -205,6 +236,46 @@ export function AdminSiteSettings() {
           {settings.error.message}
         </p>
       )}
+      <form
+        onSubmit={saveChristmas}
+        className="space-y-4 rounded-2xl border border-white/10 bg-card p-4 sm:p-5"
+      >
+        <div className="flex items-start gap-3">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <Snowflake className="size-5" />
+          </div>
+          <div>
+            <h2 className="text-lg font-semibold">Decoração de Natal</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Controle a neve em todo o site e os detalhes natalinos na tela de acesso.
+            </p>
+          </div>
+        </div>
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/10 bg-white/[0.025] p-3">
+          <input
+            type="checkbox"
+            className="mt-1 size-4 accent-primary"
+            checked={christmasDraft.christmas_decorations_enabled}
+            onChange={(event) =>
+              setChristmasDraft({
+                christmas_decorations_enabled: event.target.checked,
+              })
+            }
+          />
+          <span>
+            <span className="block text-sm font-medium">Ativar decoração de Natal</span>
+            <span className="mt-1 block text-xs text-muted-foreground">
+              Desative para remover a neve e os detalhes natalinos para todos.
+            </span>
+          </span>
+        </label>
+        <div className="flex justify-end">
+          <Button type="submit" disabled={!settings.data || settings.isLoading || savingChristmas}>
+            <Snowflake className="size-4" />
+            {savingChristmas ? "Salvando…" : "Salvar decoração"}
+          </Button>
+        </div>
+      </form>
       <form
         onSubmit={saveRegistration}
         className="space-y-4 rounded-2xl border border-white/10 bg-card p-4 sm:p-5"

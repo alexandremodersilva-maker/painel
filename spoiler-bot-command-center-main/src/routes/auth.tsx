@@ -12,6 +12,7 @@ import {
   Lock,
   Mail,
   MailCheck,
+  Snowflake,
   ShieldCheck,
   User,
 } from "lucide-react";
@@ -74,6 +75,7 @@ function AuthPage() {
       : siteSettings.data.registration_enabled
         ? "available"
         : "paused";
+  const christmasActive = siteSettings.data?.christmas_decorations_enabled ?? false;
   const authHeading =
     mode === "privacy"
       ? "Privacidade antes de continuar"
@@ -137,7 +139,12 @@ function AuthPage() {
   }, [navigate]);
 
   return (
-    <div className="auth-page relative min-h-dvh overflow-x-hidden text-foreground">
+    <div
+      className={cn(
+        "auth-page relative min-h-dvh overflow-x-hidden text-foreground",
+        christmasActive && "auth-page--christmas",
+      )}
+    >
       <div aria-hidden className="auth-page__texture pointer-events-none absolute inset-0" />
       <main className="auth-layout relative z-10 mx-auto w-full max-w-[1480px]">
         <aside className="auth-aside">
@@ -145,9 +152,17 @@ function AuthPage() {
             <Link to="/" aria-label="Voltar para o início">
               <BrandLogo />
             </Link>
-            <span className="auth-aside__edition">PAINEL DE OPERAÇÕES</span>
+            <span className="auth-aside__edition">
+              {christmasActive ? "EDIÇÃO NATALINA" : "PAINEL DE OPERAÇÕES"}
+            </span>
           </div>
           <div className="auth-aside__body">
+            {christmasActive && (
+              <p className="auth-holiday-badge">
+                <Snowflake aria-hidden className="size-3.5" />
+                ESPECIAL DE NATAL
+              </p>
+            )}
             <p className="auth-eyebrow">
               <span aria-hidden className="auth-eyebrow__rule" />
               GESTÃO DE VENDAS E AUTOMAÇÃO

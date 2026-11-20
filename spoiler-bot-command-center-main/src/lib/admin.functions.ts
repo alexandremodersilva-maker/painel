@@ -102,7 +102,7 @@ export const adminSetMaintenance = createServerFn({ method: "POST" })
   });
 
 const siteSettingsFields =
-  "registration_enabled,registration_message,max_users,community_goal,download_android_url,download_ios_url,download_image_url,brand_primary,brand_accent,updated_at,updated_by" as const;
+  "registration_enabled,registration_message,max_users,community_goal,download_android_url,download_ios_url,download_image_url,brand_primary,brand_accent,christmas_decorations_enabled,updated_at,updated_by" as const;
 
 export type AdminSiteSettings = Pick<
   Database["public"]["Tables"]["site_settings"]["Row"],
@@ -115,6 +115,7 @@ export type AdminSiteSettings = Pick<
   | "download_image_url"
   | "brand_primary"
   | "brand_accent"
+  | "christmas_decorations_enabled"
   | "updated_at"
   | "updated_by"
 >;
@@ -124,7 +125,7 @@ export const publicSiteSettings = createServerFn({ method: "POST" }).handler(asy
   const { data, error } = await db
     .from("site_settings")
     .select(
-      "registration_enabled,registration_message,community_goal,download_android_url,download_ios_url,download_image_url,brand_primary,brand_accent",
+      "registration_enabled,registration_message,community_goal,download_android_url,download_ios_url,download_image_url,brand_primary,brand_accent,christmas_decorations_enabled",
     )
     .eq("id", 1)
     .single();
@@ -220,6 +221,37 @@ export const adminSetBrandSettings = createServerFn({ method: "POST" })
     if (error) throw new Error(`Não foi possível salvar as cores do site: ${error.message}`);
     await audit(db, context.userId, "site_settings.brand.update", "site", "global", data);
     return settings;
+  });
+
+const christmasDecorationSettingsSchema = z.object({
+  christmas_decorations_enabled: z.boolean(),
+});
+
+export const adminSetChristmasDecorationSettings = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: z.infer<typeof christmasDecorationSettingsSchema>) =>
+    christmasDecorationSettingsSchema.parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = await requireAdmin(context);
+    const { error } = await db
+      .from("site_settings")
+      .update({
+        ...data,
+        updated_at: new Date().toISOString(),
+        updated_by: context.userId,
+      })
+      .eq("id", 1);
+    if (error) throw new Error(`Não foi possível salvar a decoração de Natal: ${error.message}`);
+    await audit(
+      db,
+      context.userId,
+      "site_settings.christmas_decorations.update",
+      "site",
+      "global",
+      data,
+    );
+    return data;
   });
 
 export const adminSetAppDownloadSettings = createServerFn({ method: "POST" })
