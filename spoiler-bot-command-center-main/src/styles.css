@@ -267,8 +267,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .christmas-snowfall {
-    display: none;
+  .christmas-snowfall__flake,
+  .christmas-snowfall__glint {
+    animation: none;
   }
 }
 

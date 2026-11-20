@@ -250,6 +250,7 @@ function ChristmasSnowfall() {
           className="christmas-snowfall__flake"
           style={{
             left: `${(index * 47) % 100}%`,
+            top: `${(index * 53) % 100}%`,
             animationDelay: `${-((index * 13) % 17)}s`,
             animationDuration: `${9 + ((index * 7) % 9)}s`,
             opacity: 0.35 + ((index * 11) % 6) / 10,
