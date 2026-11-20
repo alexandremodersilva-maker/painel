@@ -250,7 +250,7 @@
     transform: translate3d(0, -5vh, 0);
   }
   to {
-    transform: translate3d(2.5rem, 110vh, 0);
+    transform: translate3d(0, 110vh, 0);
   }
 }
 
@@ -263,13 +263,6 @@
   50% {
     opacity: 1;
     transform: rotate(45deg) scale(1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .christmas-snowfall__flake,
-  .christmas-snowfall__glint {
-    animation: none;
   }
 }
 
