@@ -17,7 +17,7 @@ import appCss from "../styles.css?url";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { initializeNativeApp, registerNativePushNotifications } from "@/lib/native-app";
-import { ShieldAlert, Wrench } from "lucide-react";
+import { ShieldAlert, Snowflake, Wrench } from "lucide-react";
 import { publicSiteSettings } from "@/lib/admin.functions";
 
 function NotFoundComponent() {
@@ -238,7 +238,29 @@ function SiteBranding() {
     );
   }, [settings.data]);
 
-  return null;
+  return settings.data?.christmas_decorations_enabled ? <ChristmasSnowfall /> : null;
+}
+
+function ChristmasSnowfall() {
+  return (
+    <div aria-hidden className="christmas-snowfall">
+      {Array.from({ length: 36 }, (_, index) => (
+        <span
+          key={index}
+          className="christmas-snowfall__flake"
+          style={{
+            left: `${(index * 47) % 100}%`,
+            animationDelay: `${-((index * 13) % 17)}s`,
+            animationDuration: `${9 + ((index * 7) % 9)}s`,
+            opacity: 0.35 + ((index * 11) % 6) / 10,
+            width: `${3 + ((index * 5) % 4)}px`,
+            height: `${3 + ((index * 5) % 4)}px`,
+          }}
+        />
+      ))}
+      <Snowflake className="christmas-snowfall__glint" />
+    </div>
+  );
 }
 
 function MaintenanceScreen({ message }: { message: string }) {
