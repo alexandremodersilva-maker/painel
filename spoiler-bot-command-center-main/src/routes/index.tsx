@@ -79,11 +79,11 @@ function LandingPage() {
     <main className="relative min-h-dvh overflow-hidden bg-background text-foreground">
       <div
         aria-hidden
-        className="pointer-events-none absolute -left-48 -top-56 size-[34rem] rounded-full bg-primary/15 blur-[120px]"
+        className="pointer-events-none absolute -left-48 -top-56 size-[34rem] rounded-full bg-primary/15 blur-[120px] animate-blob"
       />
       <div
         aria-hidden
-        className="pointer-events-none absolute -right-52 top-56 size-[32rem] rounded-full bg-aurora-2/10 blur-[130px]"
+        className="pointer-events-none absolute -right-52 top-56 size-[32rem] rounded-full bg-aurora-2/10 blur-[130px] animate-blob [animation-delay:-5s]"
       />
 
       <header className="relative z-10 mx-auto flex max-w-7xl items-center justify-between gap-5 px-5 py-5 sm:px-8 lg:px-10">
@@ -117,7 +117,7 @@ function LandingPage() {
       </header>
 
       <section className="relative z-10 mx-auto grid max-w-7xl items-center gap-14 px-5 pb-20 pt-12 sm:px-8 sm:pt-20 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16 lg:px-10 lg:pb-28 lg:pt-24">
-        <div>
+        <div className="animate-rise">
           <div className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/[0.08] px-3.5 py-2 text-xs font-medium text-primary">
             <span className="relative flex size-2">
               <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-50" />
@@ -159,7 +159,10 @@ function LandingPage() {
           </div>
         </div>
 
-        <div className="relative mx-auto w-full max-w-[34rem]">
+        <div
+          className="relative mx-auto w-full max-w-[34rem] animate-rise"
+          style={{ animationDelay: "120ms" }}
+        >
           <div aria-hidden className="absolute inset-10 rounded-[2rem] bg-primary/20 blur-[80px]" />
           <div className="relative overflow-hidden rounded-[1.75rem] border border-white/10 bg-card/90 p-4 shadow-2xl shadow-black/30 backdrop-blur-xl sm:p-6">
             <div className="flex items-center justify-between gap-4 border-b border-border/70 pb-4">
@@ -180,6 +183,58 @@ function LandingPage() {
             <div className="mt-5 grid grid-cols-2 gap-3">
               <PreviewCard icon={Bot} title="Seus bots" detail="Configuração centralizada" />
               <PreviewCard icon={CreditCard} title="Pagamentos" detail="Pix integrado à operação" />
+            </div>
+
+            <div className="landing-chart mt-3 overflow-hidden rounded-2xl p-4 sm:p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[10px] font-semibold tracking-[0.16em] text-muted-foreground">
+                    PRÉVIA ILUSTRATIVA
+                  </p>
+                  <p className="mt-1 text-sm font-semibold">Atividade ao longo do tempo</p>
+                </div>
+                <span className="rounded-full border border-primary/20 bg-primary/[0.08] px-2.5 py-1 text-[10px] font-medium text-primary">
+                  Painel
+                </span>
+              </div>
+              <svg
+                aria-label="Gráfico ilustrativo de atividade"
+                role="img"
+                viewBox="0 0 520 132"
+                className="mt-3 h-28 w-full overflow-visible sm:h-32"
+                preserveAspectRatio="none"
+              >
+                <defs>
+                  <linearGradient id="landing-chart-fill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="var(--primary)" stopOpacity="0.28" />
+                    <stop offset="100%" stopColor="var(--primary)" stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+                <path
+                  d="M0 22H520M0 62H520M0 102H520"
+                  stroke="var(--border)"
+                  strokeDasharray="3 7"
+                />
+                <path
+                  d="M0 106C35 99 40 77 78 84S125 94 156 66 203 77 235 59 276 68 309 42 356 55 388 33 434 43 463 22 496 31 520 14V132H0Z"
+                  fill="url(#landing-chart-fill)"
+                />
+                <path
+                  className="landing-chart__line"
+                  d="M0 106C35 99 40 77 78 84S125 94 156 66 203 77 235 59 276 68 309 42 356 55 388 33 434 43 463 22 496 31 520 14"
+                  fill="none"
+                  stroke="var(--primary)"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                />
+                <circle
+                  className="landing-chart__dot"
+                  cx="520"
+                  cy="14"
+                  r="5"
+                  fill="var(--primary)"
+                />
+              </svg>
             </div>
 
             <div className="mt-3 rounded-2xl border border-border/70 bg-background/60 p-4 sm:p-5">
@@ -279,7 +334,7 @@ function LandingPage() {
             {features.map(({ icon: Icon, title, description }, index) => (
               <article
                 key={title}
-                className="group rounded-2xl border border-border/70 bg-card/70 p-5 transition duration-200 hover:-translate-y-1 hover:border-primary/30 hover:bg-card sm:p-6"
+                className="group rounded-2xl border border-border/70 bg-card/70 p-5 transition duration-300 hover:-translate-y-1 hover:border-primary/30 hover:bg-card hover:shadow-xl hover:shadow-primary/[0.06] sm:p-6"
               >
                 <div className="flex items-center justify-between">
                   <div className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary transition group-hover:bg-primary group-hover:text-primary-foreground">
