@@ -57,14 +57,6 @@ const periods = [
   { k: "total", l: "Total" },
 ] as const;
 type Period = (typeof periods)[number]["k"];
-const COLORS = [
-  "var(--primary)",
-  "var(--chart-2)",
-  "var(--chart-3)",
-  "var(--chart-4)",
-  "var(--chart-5)",
-];
-
 type DashboardTransaction = Pick<
   Database["public"]["Tables"]["transactions"]["Row"],
   | "id"
@@ -296,7 +288,12 @@ function Dashboard() {
     { name: "Pagas", value: visiblePaid.length },
     { name: "Pendentes", value: pending.length },
     { name: "Expiradas/falhas", value: failed.length },
-  ];
+  ] as const;
+  const chargeStatusColors = {
+    Pagas: "var(--success)",
+    Pendentes: "var(--warning)",
+    "Expiradas/falhas": "var(--destructive)",
+  };
   const chargeCount = chargeStatusData.reduce((total, item) => total + item.value, 0);
   const conversionRate = startEvents.length
     ? Math.round((visiblePaid.length / startEvents.length) * 1000) / 10
@@ -514,21 +511,21 @@ function Dashboard() {
               label="Vendas pagas"
               value={paid.length}
               hint={`${conversionRate}% de conversão`}
-              tone="blue"
+              tone="accent"
             />
             <Metric
               icon={Wallet}
               label="Saldo conectado"
               value={brl(gatewayBalance)}
               hint={`${data?.gateways.length ?? 0} gateway(s)`}
-              tone="pink"
+              tone="mint"
             />
             <Metric
               icon={CircleDollarSign}
               label="Vendas em USD"
               value={formatInternational(usdRevenue, "USD")}
               hint={`${paidUsd.length} venda(s)`}
-              tone="blue"
+              tone="accent"
             />
             <Metric
               icon={CircleDollarSign}
@@ -568,7 +565,7 @@ function Dashboard() {
                           {chartStatusData.map((item, index) => (
                             <Cell
                               key={item.name}
-                              fill={hasStatusData ? COLORS[index] : "var(--muted)"}
+                              fill={hasStatusData ? chargeStatusColors[item.name] : "var(--muted)"}
                             />
                           ))}
                         </Pie>
@@ -580,14 +577,14 @@ function Dashboard() {
                       <span className="text-[11px] text-muted-foreground">no período</span>
                     </div>
                     <div className="absolute inset-x-0 bottom-0 flex flex-wrap justify-center gap-3 text-xs">
-                      {statusData.map((item, index) => (
+                      {statusData.map((item) => (
                         <span
                           key={item.name}
                           className="flex items-center gap-1.5 text-muted-foreground"
                         >
                           <span
                             className="size-2 rounded-full"
-                            style={{ backgroundColor: COLORS[index] }}
+                            style={{ backgroundColor: chargeStatusColors[item.name] }}
                           />
                           {item.name} ({item.value})
                         </span>
@@ -650,7 +647,8 @@ function Dashboard() {
                           strokeLinecap="round"
                           fill="url(#revenue-fill)"
                           activeDot={{ r: 5, strokeWidth: 3, stroke: "var(--card)" }}
-                          animationDuration={700}
+                          animationBegin={100}
+                          animationDuration={900}
                           animationEasing="ease-out"
                         />
                       </AreaChart>
@@ -740,7 +738,7 @@ function Dashboard() {
               label="Bots ativos"
               value={`${activeBots}/${data?.bots.length ?? 0}`}
               hint={`${data?.gateways.length ?? 0} gateways conectados`}
-              tone="pink"
+              tone="mint"
             />
             <Mini icon={TrendingUp} label="Ticket médio" value={brl(ticket)} />
             <Mini icon={QrCode} label="Cobranças no período" value={chargeCount} />
@@ -833,7 +831,8 @@ function Dashboard() {
                       name="Starts"
                       fill="url(#starts-fill)"
                       radius={[7, 7, 0, 0]}
-                      animationDuration={600}
+                      animationBegin={80}
+                      animationDuration={800}
                       animationEasing="ease-out"
                     />
                     <Bar
@@ -841,7 +840,8 @@ function Dashboard() {
                       name="Vendas pagas"
                       fill="url(#sales-fill)"
                       radius={[7, 7, 0, 0]}
-                      animationDuration={600}
+                      animationBegin={160}
+                      animationDuration={800}
                       animationEasing="ease-out"
                     />
                   </BarChart>
@@ -859,7 +859,7 @@ const tooltipStyle = {
   background: "var(--popover)",
   border: "1px solid var(--glass-border)",
   borderRadius: 14,
-  boxShadow: "0 16px 40px -20px oklch(0.06 0.035 12 / 0.9)",
+  boxShadow: "0 16px 40px -20px oklch(0.06 0.035 255 / 0.9)",
   color: "var(--foreground)",
   padding: "8px 12px",
 };
@@ -875,12 +875,12 @@ function Metric({
   label: string;
   value: string | number;
   hint: string;
-  tone: "primary" | "blue" | "pink" | "amber";
+  tone: "primary" | "accent" | "mint" | "amber";
 }) {
   const tones = {
     primary: "bg-primary/12 text-primary",
-    blue: "bg-chart-2/15 text-chart-2",
-    pink: "bg-chart-3/15 text-chart-3",
+    accent: "bg-chart-2/15 text-chart-2",
+    mint: "bg-chart-3/15 text-chart-3",
     amber: "bg-chart-4/20 text-chart-4",
   };
   return (
@@ -941,7 +941,7 @@ function Panel({
   children: React.ReactNode;
 }) {
   return (
-    <section className="glass min-w-0 rounded-2xl p-4 sm:p-5">
+    <section className="glass min-w-0 rounded-2xl p-4 transition-colors duration-300 hover:border-primary/20 sm:p-5">
       <div className="mb-4 flex items-center gap-3">
         <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
           <Icon className="size-4" />

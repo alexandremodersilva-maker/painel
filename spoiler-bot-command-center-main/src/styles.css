@@ -6,7 +6,7 @@
 @custom-variant dark (&:is(.dark *));
 
 * {
-  scrollbar-color: oklch(0.62 0.13 180) oklch(0.18 0.035 255);
+  scrollbar-color: oklch(0.72 0.16 150) oklch(0.18 0.035 255);
   scrollbar-width: thin;
 }
 
@@ -22,7 +22,7 @@
 *::-webkit-scrollbar-thumb {
   border: 2px solid oklch(0.18 0.035 255);
   border-radius: 999px;
-  background: oklch(0.62 0.13 180);
+  background: oklch(0.72 0.16 150);
 }
 
 /*
@@ -101,7 +101,7 @@
   --card-foreground: oklch(0.95 0.015 230);
   --popover: oklch(0.19 0.035 255 / 0.96);
   --popover-foreground: oklch(0.95 0.015 230);
-  --primary: var(--site-primary, oklch(0.76 0.14 180));
+  --primary: var(--site-primary, oklch(0.8 0.19 150));
   --primary-foreground: var(--site-primary-foreground, oklch(0.16 0.035 255));
   --secondary: oklch(0.26 0.035 255 / 0.86);
   --secondary-foreground: oklch(0.91 0.02 230);
@@ -115,29 +115,29 @@
   --warning: oklch(0.78 0.15 72);
   --border: oklch(0.48 0.035 255 / 0.5);
   --input: oklch(0.25 0.035 255 / 0.82);
-  --ring: var(--site-primary, oklch(0.76 0.14 180));
-  --chart-1: var(--site-primary, oklch(0.76 0.14 180));
-  --chart-2: oklch(0.72 0.13 230);
-  --chart-3: oklch(0.72 0.13 285);
+  --ring: var(--site-primary, oklch(0.8 0.19 150));
+  --chart-1: var(--site-primary, oklch(0.8 0.19 150));
+  --chart-2: var(--site-accent, oklch(0.86 0.13 150));
+  --chart-3: oklch(0.72 0.15 165);
   --chart-4: oklch(0.8 0.14 83);
   --chart-5: oklch(0.72 0.15 155);
   --sidebar: oklch(0.17 0.035 255 / 0.94);
   --sidebar-foreground: oklch(0.9 0.02 230);
-  --sidebar-primary: var(--site-primary, oklch(0.76 0.14 180));
+  --sidebar-primary: var(--site-primary, oklch(0.8 0.19 150));
   --sidebar-primary-foreground: var(--site-primary-foreground, oklch(0.16 0.035 255));
   --sidebar-accent: oklch(0.28 0.045 255 / 0.9);
   --sidebar-accent-foreground: oklch(0.95 0.015 230);
   --sidebar-border: oklch(0.42 0.04 255 / 0.48);
-  --sidebar-ring: var(--site-primary, oklch(0.76 0.14 180));
-  --primary-glow: var(--site-accent, oklch(0.7 0.15 285));
+  --sidebar-ring: var(--site-primary, oklch(0.8 0.19 150));
+  --primary-glow: var(--site-accent, oklch(0.86 0.13 150));
   --gradient-primary: linear-gradient(135deg, var(--primary), var(--primary-glow));
   --shadow-glow: 0 14px 34px -16px color-mix(in oklab, var(--primary) 58%, transparent);
 
-  --aurora-1: var(--site-primary, oklch(0.76 0.14 180));
-  --aurora-2: var(--site-accent, oklch(0.7 0.15 285));
-  --aurora-3: var(--site-accent, oklch(0.7 0.15 285));
+  --aurora-1: var(--site-primary, oklch(0.8 0.19 150));
+  --aurora-2: var(--site-accent, oklch(0.86 0.13 150));
+  --aurora-3: var(--site-accent, oklch(0.86 0.13 150));
   --glass: oklch(0.22 0.045 255 / 0.82);
-  --glass-border: oklch(0.72 0.08 200 / 0.2);
+  --glass-border: oklch(0.72 0.08 150 / 0.2);
   --gradient-aurora: linear-gradient(120deg, var(--primary), var(--primary-glow));
   --gradient-cover:
     radial-gradient(
@@ -880,10 +880,6 @@
     }
   }
 
-  .brand-logo__image {
-    filter: hue-rotate(150deg) saturate(1.12);
-  }
-
   @media (prefers-reduced-motion: reduce) {
     .storefront-heart {
       animation: none;
@@ -920,6 +916,11 @@
     background: color-mix(in oklab, var(--primary) 34%, transparent);
     color: var(--primary-foreground);
   }
+}
+
+.brand-logo__image,
+img[src="/tigerbot-logo.png"] {
+  filter: hue-rotate(var(--site-logo-hue, 117deg)) saturate(1.12);
 }
 
 @utility bg-gradient-primary {

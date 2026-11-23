@@ -89,8 +89,8 @@ type Charge = {
 
 const themes: Record<string, { page: string; accent: string }> = {
   tiger: {
-    page: "from-amber-50 via-orange-50 to-white",
-    accent: "bg-amber-600 hover:bg-amber-700",
+    page: "from-emerald-50 via-green-50 to-white",
+    accent: "bg-emerald-600 hover:bg-emerald-700",
   },
   rose: {
     page: "from-rose-50 via-pink-50 to-white",
@@ -107,8 +107,8 @@ const themes: Record<string, { page: string; accent: string }> = {
   },
 };
 const defaultTheme = {
-  page: "from-amber-50 via-orange-50 to-white",
-  accent: "bg-amber-600 hover:bg-amber-700",
+  page: "from-emerald-50 via-green-50 to-white",
+  accent: "bg-emerald-600 hover:bg-emerald-700",
 };
 
 const localeOptions: { value: StoreLocale; flag: string; short: string; label: StoreMessageKey }[] =
@@ -453,7 +453,7 @@ function PublicStore() {
 
   return (
     <main
-      className={`storefront-page relative min-h-screen overflow-hidden bg-gradient-to-br ${theme.page} text-rose-950`}
+      className={`storefront-page relative min-h-screen overflow-hidden bg-gradient-to-br ${theme.page} text-slate-950`}
       style={pageStyle}
     >
       <div className="storefront-hearts" aria-hidden="true">
@@ -477,7 +477,7 @@ function PublicStore() {
             {store.store.name}
           </h1>
           <div
-            className="inline-flex shrink-0 items-center rounded-full border border-rose-200/70 bg-white/55 p-1 backdrop-blur"
+            className="inline-flex shrink-0 items-center rounded-full border border-slate-200/70 bg-white/55 p-1 backdrop-blur"
             role="group"
             aria-label={t("language")}
           >
@@ -491,8 +491,8 @@ function PublicStore() {
                 onClick={() => chooseLocale(option.value)}
                 className={`inline-flex h-8 min-w-10 items-center justify-center gap-1 rounded-full px-2 text-xs font-semibold transition-colors ${
                   activeLocale === option.value
-                    ? "bg-white text-rose-950 shadow-sm"
-                    : "text-rose-950/65 hover:bg-white/60"
+                    ? "bg-white text-slate-950 shadow-sm"
+                    : "text-slate-700/65 hover:bg-white/60"
                 }`}
               >
                 <span aria-hidden="true">{option.flag}</span>
@@ -504,7 +504,7 @@ function PublicStore() {
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 variant="outline"
-                className="border-rose-200/70 bg-white/55 backdrop-blur"
+                className="border-slate-200/70 bg-white/55 backdrop-blur"
                 onClick={() => {
                   void reloadAccount();
                   document.getElementById("minha-conta")?.scrollIntoView({ behavior: "smooth" });
@@ -528,7 +528,7 @@ function PublicStore() {
             <div className="flex gap-2">
               <Button
                 variant="outline"
-                className="border-rose-200/70 bg-white/55 backdrop-blur"
+                className="border-slate-200/70 bg-white/55 backdrop-blur"
                 onClick={() => {
                   setMode("login");
                   setAuthOpen(true);
@@ -559,14 +559,14 @@ function PublicStore() {
         </header>
 
         {!store.store.enabled && (
-          <p className="mx-auto mt-8 max-w-3xl rounded-2xl border border-rose-200 bg-white/85 p-4 text-center text-rose-900 shadow-sm">
+          <p className="mx-auto mt-8 max-w-3xl rounded-2xl border border-emerald-200 bg-white/85 p-4 text-center text-emerald-900 shadow-sm">
             {t("closedNotice")}
           </p>
         )}
 
         {store.store.previewVideo && (
           <section className="mx-auto mt-2 max-w-xl">
-            <h2 className="mb-2 text-center text-sm font-semibold tracking-wide text-rose-900/75">
+            <h2 className="mb-2 text-center text-sm font-semibold tracking-wide text-slate-700">
               {t("previewTitle")}
             </h2>
             <video
@@ -580,12 +580,12 @@ function PublicStore() {
         )}
 
         <header className="mx-auto mt-6 max-w-3xl text-center sm:mt-8">
-          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-rose-700/70">
+          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-emerald-700/70">
             {t("exclusiveContent")}
           </p>
           <h2 className="mt-2 text-3xl font-bold tracking-tight sm:text-5xl">{t("choosePlan")}</h2>
         </header>
-        <p className="mx-auto mt-3 max-w-3xl text-center text-xs text-rose-950/65">
+        <p className="mx-auto mt-3 max-w-3xl text-center text-xs text-slate-700/65">
           {t("priceCurrencyNotice")}
         </p>
 
@@ -594,9 +594,9 @@ function PublicStore() {
             <article
               key={plan.id}
               style={{ animationDelay: `${index * 90}ms` }}
-              className={`group relative min-w-0 animate-rise overflow-hidden rounded-3xl border border-white/60 bg-white/20 shadow-xl shadow-rose-950/10 backdrop-blur-sm transition duration-500 hover:-translate-y-1 hover:border-white/90 hover:shadow-2xl hover:shadow-rose-950/15 ${index === 1 ? "lg:-translate-y-1" : ""}`}
+              className={`group relative min-w-0 animate-rise overflow-hidden rounded-3xl border border-white/60 bg-white/20 shadow-xl shadow-slate-950/10 backdrop-blur-sm transition duration-500 hover:-translate-y-1 hover:border-white/90 hover:shadow-2xl hover:shadow-slate-950/15 ${index === 1 ? "lg:-translate-y-1" : ""}`}
             >
-              <div className="relative aspect-[4/5] overflow-hidden bg-rose-100/25">
+              <div className="relative aspect-[4/5] overflow-hidden bg-emerald-100/25">
                 {plan.image_url ? (
                   <img
                     src={plan.image_url}
@@ -605,23 +605,25 @@ function PublicStore() {
                     loading="lazy"
                   />
                 ) : (
-                  <div className="flex h-full items-center justify-center bg-gradient-to-br from-rose-200/55 via-pink-100/60 to-white/25">
-                    <Heart className="size-16 text-rose-400/80" fill="currentColor" />
+                  <div className="flex h-full items-center justify-center bg-gradient-to-br from-emerald-200/55 via-green-100/60 to-white/25">
+                    <Heart className="size-16 text-emerald-500/80" fill="currentColor" />
                   </div>
                 )}
                 {index === store.plans.length - 1 && store.plans.length > 1 && (
-                  <span className="absolute right-3 top-3 rounded-full bg-rose-500/95 px-3 py-1 text-xs font-bold text-white shadow-lg">
+                  <span className="absolute right-3 top-3 rounded-full bg-emerald-600/95 px-3 py-1 text-xs font-bold text-white shadow-lg">
                     {t("mostComplete")}
                   </span>
                 )}
               </div>
               <div className="border-t border-white/80 bg-white/90 p-4 text-center shadow-[0_-8px_24px_rgba(70,20,40,0.08)] backdrop-blur-md sm:p-5">
-                <h3 className="truncate text-lg font-bold text-rose-950 sm:text-xl">{plan.name}</h3>
+                <h3 className="truncate text-lg font-bold text-slate-950 sm:text-xl">
+                  {plan.name}
+                </h3>
                 {plan.description && (
-                  <p className="mt-1 line-clamp-2 text-sm text-rose-950/70">{plan.description}</p>
+                  <p className="mt-1 line-clamp-2 text-sm text-slate-700">{plan.description}</p>
                 )}
                 {!!plan.benefits?.length && (
-                  <ul className="mt-2 space-y-1 text-left text-xs text-rose-950/70">
+                  <ul className="mt-2 space-y-1 text-left text-xs text-slate-700">
                     {plan.benefits.slice(0, 3).map((benefit) => (
                       <li key={benefit} className="truncate">
                         <span className="mr-1.5 text-emerald-700">✓</span>
@@ -630,14 +632,14 @@ function PublicStore() {
                     ))}
                   </ul>
                 )}
-                <p className="mt-1 text-2xl font-black tracking-tight text-rose-950 sm:text-3xl">
+                <p className="mt-1 text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">
                   {money.format(Number(plan.price_cents) / 100)}
                 </p>
-                <p className="text-xs font-medium text-rose-900/60">BRL</p>
+                <p className="text-xs font-medium text-slate-600">BRL</p>
                 {(plan.lustify_price_cents ||
                   plan.lustify_price_eur_cents ||
                   plan.fanvue_price_cents) && (
-                  <div className="mt-2 space-y-0.5 text-xs font-semibold text-rose-800">
+                  <div className="mt-2 space-y-0.5 text-xs font-semibold text-slate-700">
                     {plan.lustify_price_cents ? (
                       <p>
                         Lustify · USD{" "}
@@ -671,13 +673,13 @@ function PublicStore() {
             </article>
           ))}
           {!store.plans.length && (
-            <div className="rounded-3xl border border-dashed border-white/80 bg-white/75 p-10 text-center text-rose-900">
+            <div className="rounded-3xl border border-dashed border-white/80 bg-white/75 p-10 text-center text-slate-800">
               {t("noPlans")}
             </div>
           )}
         </section>
         {store.store.fanvueEnabled && store.plans.length === 0 && (
-          <p className="mx-auto mt-8 max-w-3xl rounded-2xl border border-rose-200 bg-white/85 p-4 text-center text-rose-900 shadow-sm">
+          <p className="mx-auto mt-8 max-w-3xl rounded-2xl border border-emerald-200 bg-white/85 p-4 text-center text-emerald-900 shadow-sm">
             {t("fanvuePricesMissing")}
           </p>
         )}
@@ -797,7 +799,7 @@ function PublicStore() {
           </section>
         )}
 
-        <footer className="mx-auto mt-12 flex max-w-6xl items-center justify-center gap-2 pb-6 text-xs text-rose-950/55">
+        <footer className="mx-auto mt-12 flex max-w-6xl items-center justify-center gap-2 pb-6 text-xs text-slate-600">
           <span>{t("secureCheckout")}</span>
           <span aria-hidden="true">·</span>
           <span>{store.store.name}</span>
@@ -809,8 +811,8 @@ function PublicStore() {
             if (!open) finishLanguageIntro();
           }}
         >
-          <DialogContent className="overflow-hidden border-rose-100 bg-white p-0 shadow-2xl sm:rounded-2xl">
-            <div className="relative overflow-hidden bg-gradient-to-br from-rose-600 via-pink-600 to-orange-500 px-6 py-7 text-white">
+          <DialogContent className="overflow-hidden border-emerald-100 bg-white p-0 shadow-2xl sm:rounded-2xl">
+            <div className="relative overflow-hidden bg-gradient-to-br from-emerald-700 via-green-600 to-lime-500 px-6 py-7 text-white">
               <Globe className="absolute -right-4 -top-5 size-32 rotate-12 text-white/10" />
               <div className="relative flex items-center gap-3">
                 <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/15">
@@ -837,7 +839,7 @@ function PublicStore() {
                     onClick={() => chooseLocale(option.value)}
                     className={`flex min-w-0 flex-col items-center gap-2 rounded-xl border px-2 py-3 text-center transition-colors ${
                       activeLocale === option.value
-                        ? "border-rose-500 bg-rose-50 text-rose-950 shadow-sm"
+                        ? "border-emerald-600 bg-emerald-50 text-emerald-950 shadow-sm"
                         : "border-border bg-background text-muted-foreground hover:bg-accent"
                     }`}
                   >
@@ -1092,7 +1094,7 @@ function PublicStore() {
 
         {authOpen && !sessionUser && (
           <div
-            className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-rose-950/40 p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/40 p-4 backdrop-blur-sm"
             onMouseDown={(event) => {
               if (event.target === event.currentTarget) setAuthOpen(false);
             }}

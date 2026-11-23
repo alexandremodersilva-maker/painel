@@ -45,8 +45,8 @@ const emptyAppDownloadSettings: AppDownloadSettingsDraft = {
 };
 
 const defaultBrandSettings: SiteBrandSettingsDraft = {
-  brand_primary: "#46D6C7",
-  brand_accent: "#8B7CFF",
+  brand_primary: "#4ADE80",
+  brand_accent: "#86EFAC",
 };
 
 const maximumImageSize = 2 * 1024 * 1024;
@@ -398,8 +398,8 @@ export function AdminSiteSettings() {
         <div>
           <h2 className="text-lg font-semibold">Identidade visual do site</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            As cores são aplicadas à navegação, botões, destaques e gráficos em toda a versão web e
-            no APK.
+            Escolha a cor principal e o destaque. Elas atualizam o logo, a navegação, os botões e os
+            gráficos na versão web e no APK.
           </p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
