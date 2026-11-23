@@ -863,9 +863,9 @@
   .storefront-heart {
     position: absolute;
     top: -2rem;
-    color: #fb7185;
+    color: var(--primary);
     opacity: 0.44;
-    filter: drop-shadow(0 2px 6px rgb(190 24 93 / 20%));
+    filter: drop-shadow(0 2px 6px color-mix(in oklab, var(--primary) 25%, transparent));
     animation-name: storefront-heart-fall;
     animation-timing-function: linear;
     animation-iteration-count: infinite;
@@ -878,6 +878,10 @@
     to {
       transform: translate3d(32px, 110vh, 0) rotate(24deg);
     }
+  }
+
+  .brand-logo__image {
+    filter: hue-rotate(150deg) saturate(1.12);
   }
 
   @media (prefers-reduced-motion: reduce) {

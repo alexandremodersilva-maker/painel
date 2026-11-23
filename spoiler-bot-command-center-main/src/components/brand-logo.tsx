@@ -23,8 +23,8 @@ export function BrandLogo({
         aria-hidden="true"
         className={
           markOnly
-            ? "size-full max-h-24 max-w-24 shrink-0 object-contain mix-blend-screen"
-            : "size-11 shrink-0 object-contain mix-blend-screen"
+            ? "brand-logo__image size-full max-h-24 max-w-24 shrink-0 object-contain mix-blend-screen"
+            : "brand-logo__image size-11 shrink-0 object-contain mix-blend-screen"
         }
       />
       {!markOnly && (
