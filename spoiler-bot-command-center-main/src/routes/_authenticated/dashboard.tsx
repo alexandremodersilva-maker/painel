@@ -548,7 +548,7 @@ function Dashboard() {
 
           <section className="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(18rem,0.8fr)]">
             <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(16rem,0.9fr)]">
-              <div className="order-1 min-w-0 lg:order-2">
+              <div className="order-2 min-w-0 lg:order-2">
                 <Panel title="Cobranças" subtitle="Situação no período" icon={Receipt}>
                   <div className="relative h-56 sm:h-64">
                     <ResponsiveContainer>
@@ -597,7 +597,7 @@ function Dashboard() {
                 </Panel>
               </div>
 
-              <div className="order-2 min-w-0 lg:order-1">
+              <div className="order-1 min-w-0 lg:order-1">
                 <Panel
                   title="Faturamento ao longo do tempo"
                   subtitle="Vendas pagas · últimos 14 dias"
@@ -897,12 +897,12 @@ function Metric({
         </div>
       </div>
       <p
-        className="num mt-2 truncate text-base font-bold tracking-tight sm:text-xl 2xl:text-2xl"
+        className="num mt-2 break-words text-sm font-bold tracking-tight sm:truncate sm:text-xl 2xl:text-2xl"
         title={String(value)}
       >
         {value}
       </p>
-      <p className="mt-0.5 truncate text-[10px] text-muted-foreground sm:text-xs">{hint}</p>
+      <p className="mt-0.5 text-[10px] text-muted-foreground sm:truncate sm:text-xs">{hint}</p>
     </div>
   );
 }

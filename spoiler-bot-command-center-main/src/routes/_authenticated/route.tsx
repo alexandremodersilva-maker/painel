@@ -167,11 +167,15 @@ function Layout() {
 
   return (
     <div className="app-shell flex min-h-screen bg-background text-foreground">
-      <aside className="sticky top-0 z-40 hidden h-dvh w-64 shrink-0 lg:block">
-        <div className="flex h-dvh w-64 flex-col border-r border-sidebar-border bg-sidebar px-4 py-5">
-          <Link to="/dashboard" className="mb-7 flex shrink-0 items-center gap-3 rounded-xl px-2">
+      <aside className="group/sidebar relative sticky top-0 z-40 hidden h-dvh w-16 shrink-0 lg:block">
+        <div className="absolute inset-y-0 left-0 flex h-dvh w-16 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar px-2 py-5 transition-[width] duration-200 ease-in-out group-hover/sidebar:w-64 group-focus-within/sidebar:w-64 group-hover/sidebar:shadow-xl group-focus-within/sidebar:shadow-xl">
+          <Link
+            to="/dashboard"
+            title="TigerBot"
+            className="mb-7 flex shrink-0 items-center justify-center gap-3 rounded-xl px-1 group-hover/sidebar:justify-start group-hover/sidebar:px-2 group-focus-within/sidebar:justify-start group-focus-within/sidebar:px-2"
+          >
             <BrandLogo markOnly className="size-10 shrink-0" />
-            <div className="min-w-0">
+            <div className="hidden min-w-0 group-hover/sidebar:block group-focus-within/sidebar:block">
               <p className="truncate text-base font-bold tracking-tight text-foreground">
                 TigerBot
               </p>
@@ -190,7 +194,7 @@ function Layout() {
                 key={group.label}
                 className={index ? "border-t border-sidebar-border pt-3" : undefined}
               >
-                <p className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+                <p className="mb-0 max-h-0 overflow-hidden px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground opacity-0 transition-all duration-200 group-hover/sidebar:mb-1.5 group-hover/sidebar:max-h-6 group-hover/sidebar:opacity-100 group-focus-within/sidebar:mb-1.5 group-focus-within/sidebar:max-h-6 group-focus-within/sidebar:opacity-100">
                   {group.label}
                 </p>
                 {group.items.map((n) => (
@@ -198,13 +202,15 @@ function Layout() {
                     key={n.to}
                     to={n.to}
                     title={n.label}
-                    className="flex items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 text-[13px] font-medium text-sidebar-foreground transition-all duration-200 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                    className="flex items-center justify-center gap-3 rounded-xl border border-transparent px-2 py-2.5 text-[13px] font-medium text-sidebar-foreground transition-all duration-200 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground group-hover/sidebar:justify-start group-hover/sidebar:px-3 group-focus-within/sidebar:justify-start group-focus-within/sidebar:px-3"
                     activeProps={{
                       className: "border-primary/15 bg-primary/10 text-primary shadow-sm",
                     }}
                   >
                     <n.icon className="size-[17px] shrink-0" />
-                    <span className="truncate">{n.label}</span>
+                    <span className="hidden truncate group-hover/sidebar:block group-focus-within/sidebar:block">
+                      {n.label}
+                    </span>
                   </Link>
                 ))}
               </section>
@@ -213,13 +219,15 @@ function Layout() {
               <Link
                 to="/admin"
                 title="Administração"
-                className="mt-3 flex items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 text-[13px] font-medium text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                className="mt-3 flex items-center justify-center gap-3 rounded-xl border border-transparent px-2 py-2.5 text-[13px] font-medium text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground group-hover/sidebar:justify-start group-hover/sidebar:px-3 group-focus-within/sidebar:justify-start group-focus-within/sidebar:px-3"
                 activeProps={{
                   className: "border-primary/15 bg-primary/10 text-primary shadow-sm",
                 }}
               >
                 <ShieldCheck className="size-[17px] shrink-0" />
-                <span>Administração</span>
+                <span className="hidden group-hover/sidebar:block group-focus-within/sidebar:block">
+                  Administração
+                </span>
               </Link>
             )}
           </nav>
@@ -228,20 +236,23 @@ function Layout() {
             <Link
               to="/perfil"
               title="Meu perfil"
-              className="flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-sidebar-accent"
+              className="flex items-center justify-center gap-3 rounded-xl p-1 transition-colors hover:bg-sidebar-accent group-hover/sidebar:justify-start group-hover/sidebar:p-2 group-focus-within/sidebar:justify-start group-focus-within/sidebar:p-2"
             >
               <UserAvatar profile={profile} ring className="size-9 shrink-0" />
-              <span className="min-w-0 flex-1 truncate text-sm font-medium text-sidebar-foreground">
+              <span className="hidden min-w-0 flex-1 truncate text-sm font-medium text-sidebar-foreground group-hover/sidebar:block group-focus-within/sidebar:block">
                 {profile.username ? `@${profile.username}` : "Minha conta"}
               </span>
-              <UserRound className="size-4 text-muted-foreground" />
+              <UserRound className="hidden size-4 text-muted-foreground group-hover/sidebar:block group-focus-within/sidebar:block" />
             </Link>
             <button
               onClick={signOut}
-              className="mt-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-destructive/8 hover:text-destructive"
+              title="Sair da conta"
+              className="mt-1 flex w-full items-center justify-center gap-3 rounded-xl px-2 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-destructive/8 hover:text-destructive group-hover/sidebar:justify-start group-hover/sidebar:px-3 group-focus-within/sidebar:justify-start group-focus-within/sidebar:px-3"
             >
               <LogOut className="size-4 shrink-0" />
-              <span>Sair da conta</span>
+              <span className="hidden group-hover/sidebar:block group-focus-within/sidebar:block">
+                Sair da conta
+              </span>
             </button>
           </div>
         </div>
