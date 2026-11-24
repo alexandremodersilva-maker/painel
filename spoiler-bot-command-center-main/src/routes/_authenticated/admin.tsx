@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, type ErrorComponentProps } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type FormEvent } from "react";
@@ -63,7 +63,34 @@ import {
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({ meta: [{ title: "Administração — TigerBot" }] }),
   component: AdminPage,
+  errorComponent: AdminRouteError,
 });
+
+function AdminRouteError({ error, reset }: ErrorComponentProps) {
+  console.error("Não foi possível carregar o painel administrativo.", error);
+
+  return (
+    <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4 px-4 text-center">
+      <div>
+        <h1 className="text-xl font-semibold">Falha ao carregar o painel administrativo</h1>
+        <p className="mt-2 max-w-xl break-words text-sm text-muted-foreground" role="alert">
+          {error.message || "Ocorreu um erro inesperado."}
+        </p>
+      </div>
+      <div className="flex gap-2">
+        <Button type="button" onClick={reset}>
+          Tentar novamente
+        </Button>
+        <a
+          href="/dashboard"
+          className="inline-flex items-center rounded-md border border-input px-4 py-2 text-sm font-medium hover:bg-accent"
+        >
+          Início
+        </a>
+      </div>
+    </div>
+  );
+}
 
 type AdminUser = {
   id: string;
@@ -525,7 +552,8 @@ function AdminPage() {
   if (access.error || !access.data) {
     return (
       <p role="alert" className="text-sm text-destructive">
-        {access.error?.message ?? "Acesso administrativo indisponível."}
+        {access.error?.message ??
+          `A conta ${adminUser.email || "atual"} não tem acesso administrativo. Confirme a role admin de tigerbot.info@gmail.com em user_roles.`}
       </p>
     );
   }
