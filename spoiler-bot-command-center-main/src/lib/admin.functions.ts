@@ -47,8 +47,7 @@ async function audit(
 export const adminAccess = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const db = await adminDb();
-    const { data, error } = await db
+    const { data, error } = await context.supabase
       .from("user_roles")
       .select("user_id")
       .eq("user_id", context.userId)
