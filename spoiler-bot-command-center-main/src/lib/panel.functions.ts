@@ -632,7 +632,7 @@ export const syncRecoveryFunnelMedia = createServerFn({ method: "POST" })
 
 const gatewaySchema = z.object({
   id: z.string().uuid().optional(),
-  provider: z.enum(["nxgate", "lustify"]),
+  provider: z.enum(["nxgate", "nexuspag", "lustify"]),
   name: z.string().min(1).max(80),
   environment: z.enum(["production", "sandbox"]),
   cashin_enabled: z.boolean(),

@@ -7,7 +7,6 @@ import {
   Copy,
   Pause,
   Play,
-  Plus,
   Plug,
   Trash2,
   Settings,
@@ -144,6 +143,25 @@ function Gateways() {
   const refresh = () => qc.invalidateQueries({ queryKey: ["gateways"] });
   const visible = (data?.gw ?? []).filter((g: any) => g.status !== "removed");
   const pixGateways = visible.filter((gateway: any) => gateway.provider !== "lustify");
+  const gatewayCards = PROVIDERS.flatMap((provider) => {
+    const configured = visible.filter((gateway: any) => gateway.provider === provider.id);
+    return configured.length
+      ? configured
+      : [
+          {
+            id: `setup-${provider.id}`,
+            provider: provider.id,
+            name: provider.label,
+            isSetup: true,
+          },
+        ];
+  });
+  gatewayCards.push(
+    ...visible.filter(
+      (gateway: any) => !PROVIDERS.some((provider) => provider.id === gateway.provider),
+    ),
+  );
+  const scrollGatewayCards = gatewayCards.length > 10;
 
   async function act(fn: () => Promise<any>) {
     setBusy(true);
@@ -205,7 +223,7 @@ function Gateways() {
       setFanvueBusy(false);
     }
   }
-  async function openEdit(g?: any) {
+  async function openEdit(g?: any, provider = "nxgate") {
     if (g) {
       setFilled(await credFn({ data: { id: g.id } }).catch(() => ({})));
       setForm({
@@ -219,12 +237,13 @@ function Gateways() {
       });
     } else {
       setFilled({});
+      const newProvider = providerMeta(provider);
       setForm({
-        provider: "nxgate",
-        name: "NXGate",
+        provider,
+        name: newProvider?.label ?? provider,
         environment: "production",
-        cashin_enabled: true,
-        cashout_enabled: true,
+        cashin_enabled: Boolean(newProvider?.capabilities.cashin),
+        cashout_enabled: Boolean(newProvider?.capabilities.cashout),
         weight_cashin: 50,
         weight_cashout: 50,
         priority: visible.length + 1,
@@ -318,17 +337,7 @@ function Gateways() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Gateways"
-        desc="Configure Pix e checkout internacional."
-        actions={
-          <>
-            <Button onClick={() => openEdit()}>
-              <Plus className="size-4" /> Adicionar
-            </Button>
-          </>
-        }
-      />
+      <PageHeader title="Gateways" desc="Configure Pix e checkout internacional." />
 
       {fanvue.data?.allowed && (
         <section className="space-y-4 rounded-2xl border border-[#00c98d]/25 bg-card p-5">
@@ -426,41 +435,12 @@ function Gateways() {
         </section>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2">
-        {!visible.some((gateway: any) => gateway.provider === "nxgate") && (
-          <div className="relative overflow-hidden rounded-2xl border border-primary/40 bg-card p-5 ring-1 ring-primary/15">
-            <div className="flex items-center gap-4">
-              <img
-                src={nxgateLogo}
-                alt="NXGate logo"
-                className="size-16 rounded-2xl object-cover"
-              />
-              <div>
-                <p className="text-lg font-semibold">NXGate</p>
-                <p className="mt-1 inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
-                  <ShieldCheck className="size-3.5" /> Recomendada
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">Ainda não configurada</p>
-              </div>
-            </div>
-            <div className="mt-4 grid grid-cols-3 gap-2">
-              <Button variant="outline" onClick={() => openEdit()}>
-                <Settings className="size-4" /> Config
-              </Button>
-              <Button variant="outline" disabled>
-                <Power className="size-4" /> Desligar
-              </Button>
-              <Button disabled>
-                <Play className="size-4" /> Start
-              </Button>
-            </div>
-          </div>
-        )}
-        {[
-          ...visible.filter((gateway: any) => gateway.provider === "nxgate"),
-          ...visible.filter((gateway: any) => gateway.provider !== "nxgate"),
-        ].map((g: any) => {
+      <div
+        className={`grid gap-4 md:grid-cols-2 ${scrollGatewayCards ? "max-h-[70vh] overscroll-contain overflow-y-auto pr-2" : ""}`}
+      >
+        {gatewayCards.map((g: any) => {
           const m = providerMeta(g.provider);
+          const isSetup = g.isSetup === true;
           const on = g.status === "active";
           return (
             <div
@@ -500,7 +480,7 @@ function Gateways() {
                     <span
                       className={`size-1.5 rounded-full ${on ? "animate-pulse bg-success" : "bg-muted-foreground"}`}
                     />
-                    {on ? "ONLINE" : "DESLIGADA"}
+                    {isSetup ? "DISPONÍVEL" : on ? "ONLINE" : "DESLIGADA"}
                   </span>
                 </div>
                 {m?.capabilities.balance && (
@@ -510,26 +490,38 @@ function Gateways() {
                   </div>
                 )}
               </div>
-              {g.last_test_at && !g.last_test_ok && (
+              {isSetup ? (
+                <p className="mt-3 text-xs text-muted-foreground">
+                  Ainda não configurado. Configure as credenciais para poder ativar este gateway.
+                </p>
+              ) : g.last_test_at && !g.last_test_ok ? (
                 <p className="mt-3 text-xs text-destructive">Último teste: {g.last_test_message}</p>
-              )}
-              <div className="mt-4 grid grid-cols-3 gap-2">
-                <Button variant="outline" onClick={() => openEdit(g)}>
-                  <Settings className="size-4" /> Config
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={busy || !on}
-                  onClick={() => act(() => actFn({ data: { id: g.id, action: "pause" } }))}
-                >
-                  <Power className="size-4" /> Desligar
-                </Button>
-                <Button
-                  disabled={busy || on}
-                  onClick={() => act(() => actFn({ data: { id: g.id, action: "start" } }))}
-                >
-                  <Play className="size-4" /> Start
-                </Button>
+              ) : null}
+              <div className={`mt-4 grid gap-2 ${isSetup ? "grid-cols-1" : "grid-cols-3"}`}>
+                {isSetup ? (
+                  <Button variant="outline" onClick={() => openEdit(undefined, g.provider)}>
+                    <Settings className="size-4" /> Configurar
+                  </Button>
+                ) : (
+                  <>
+                    <Button variant="outline" onClick={() => openEdit(g)}>
+                      <Settings className="size-4" /> Config
+                    </Button>
+                    <Button
+                      variant="outline"
+                      disabled={busy || !on}
+                      onClick={() => act(() => actFn({ data: { id: g.id, action: "pause" } }))}
+                    >
+                      <Power className="size-4" /> Desligar
+                    </Button>
+                    <Button
+                      disabled={busy || on}
+                      onClick={() => act(() => actFn({ data: { id: g.id, action: "start" } }))}
+                    >
+                      <Play className="size-4" /> Start
+                    </Button>
+                  </>
+                )}
               </div>
             </div>
           );
@@ -588,39 +580,12 @@ function Gateways() {
       <Dialog open={!!form} onOpenChange={(o) => !o && setForm(null)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{form?.id ? "Editar gateway" : "Adicionar gateway"}</DialogTitle>
+            <DialogTitle>
+              {form?.id ? "Editar gateway" : `Configurar ${meta?.label ?? "gateway"}`}
+            </DialogTitle>
           </DialogHeader>
           {form && meta && (
             <div className="space-y-3">
-              {!form.id && (
-                <div>
-                  <Label>Provedor</Label>
-                  <select
-                    className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm"
-                    value={form.provider}
-                    onChange={(e) => {
-                      const nextMeta = providerMeta(e.target.value);
-                      setForm({
-                        ...form,
-                        provider: e.target.value,
-                        environment:
-                          e.target.value === "nexuspag" ? "production" : form.environment,
-                        name: nextMeta?.label ?? "",
-                        config: {},
-                        credentials: {},
-                        cashin_enabled: Boolean(nextMeta?.capabilities.cashin),
-                        cashout_enabled: Boolean(nextMeta?.capabilities.cashout),
-                      });
-                    }}
-                  >
-                    {PROVIDERS.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
               <a
                 href={meta.docs}
                 target="_blank"
