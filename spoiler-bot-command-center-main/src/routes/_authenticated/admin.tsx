@@ -9,6 +9,7 @@ import {
   Bot,
   ChevronLeft,
   ChevronRight,
+  CreditCard,
   ExternalLink,
   GitFork,
   Globe2,
