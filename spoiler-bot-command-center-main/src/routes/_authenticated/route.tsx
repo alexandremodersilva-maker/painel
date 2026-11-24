@@ -21,7 +21,7 @@ import {
   Send,
   Workflow,
   Menu,
-  X,
+  ChevronDown,
   Receipt,
   UserRound,
   ShieldCheck,
@@ -35,6 +35,13 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 import { BrandLogo } from "@/components/brand-logo";
 import { UserAvatar } from "@/components/user-avatar";
 import { VerifiedBadge } from "@/components/verified-badge";
@@ -129,7 +136,8 @@ function Layout() {
     queryKey: ["admin-access", user.id],
     queryFn: () => adminAccessFn(),
   });
-  const [more, setMore] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [openGroups, setOpenGroups] = useState<string[]>(["Principal"]);
   const currentPage = nav.find(
     (item) => pathname === item.to || pathname.startsWith(`${item.to}/`),
   );
@@ -169,22 +177,6 @@ function Layout() {
     <div className="app-shell flex min-h-screen bg-background text-foreground">
       <aside className="group/sidebar relative sticky top-0 z-40 hidden h-dvh w-16 shrink-0 lg:block">
         <div className="absolute inset-y-0 left-0 flex h-dvh w-16 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar px-2 py-5 transition-[width] duration-200 ease-in-out group-hover/sidebar:w-64 group-focus-within/sidebar:w-64 group-hover/sidebar:shadow-xl group-focus-within/sidebar:shadow-xl">
-          <Link
-            to="/dashboard"
-            title="TigerBot"
-            className="mb-7 flex shrink-0 items-center justify-center gap-3 rounded-xl px-1 group-hover/sidebar:justify-start group-hover/sidebar:px-2 group-focus-within/sidebar:justify-start group-focus-within/sidebar:px-2"
-          >
-            <BrandLogo markOnly className="size-10 shrink-0" />
-            <div className="hidden min-w-0 group-hover/sidebar:block group-focus-within/sidebar:block">
-              <p className="truncate text-base font-bold tracking-tight text-foreground">
-                TigerBot
-              </p>
-              <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                Command center
-              </p>
-            </div>
-          </Link>
-
           <nav
             aria-label="Navegação principal"
             className="sidebar-nav min-h-0 flex-1 space-y-4 overflow-y-auto pr-1"
@@ -263,7 +255,7 @@ function Layout() {
           <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
               <BrandLogo markOnly className="size-8 shrink-0 lg:hidden" />
-              <div className="min-w-0">
+              <div className="min-w-0 lg:hidden">
                 <p className="truncate text-[10px] font-bold uppercase tracking-[0.15em] text-muted-foreground">
                   Painel de controle
                 </p>
@@ -299,88 +291,125 @@ function Layout() {
         </main>
       </div>
 
-      {more && (
-        <div
-          className="fixed inset-0 z-40 bg-background/70 backdrop-blur-sm lg:hidden"
-          onClick={() => setMore(false)}
+      <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+        <SheetContent
+          side="right"
+          className="mobile-menu-drawer w-[min(88vw,26rem)] max-w-none border-l border-primary/20 bg-background/95 p-5 text-foreground backdrop-blur-2xl sm:max-w-none lg:hidden"
         >
-          <div
-            className="glass absolute inset-x-3 bottom-24 max-h-[min(70dvh,36rem)] overflow-y-auto overscroll-contain rounded-2xl bg-card/90 p-2 shadow-float"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {navGroups.map((group, groupIndex) => {
-              const items = group.items.filter((item) => nav.indexOf(item) >= 4);
-              if (!items.length) return null;
-              return (
-                <section
-                  key={group.label}
-                  className={groupIndex ? "mt-2 border-t border-white/10 pt-2" : undefined}
-                >
-                  <p className="px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                    {group.label}
-                  </p>
-                  {items.map((n) => (
-                    <Link
-                      key={n.to}
-                      to={n.to}
-                      onClick={() => setMore(false)}
-                      className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                      activeProps={{
-                        className: "bg-accent font-medium text-primary",
-                      }}
+          <div className="flex h-full min-h-0 flex-col">
+            <div className="border-b border-border/70 pb-4 pr-10 text-left">
+              <SheetTitle className="text-lg font-semibold">Menu</SheetTitle>
+              <SheetDescription className="sr-only">
+                Navegue pelas funções disponíveis na sua conta TigerBot.
+              </SheetDescription>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              {navGroups.map((group) => {
+                const isOpen = openGroups.includes(group.label);
+                const groupId = `mobile-nav-${group.label.toLowerCase().replaceAll(" ", "-")}`;
+                return (
+                  <section key={group.label} className="border-b border-border/60 py-2">
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      aria-controls={groupId}
+                      onClick={() =>
+                        setOpenGroups((groups) =>
+                          isOpen
+                            ? groups.filter((label) => label !== group.label)
+                            : [...groups, group.label],
+                        )
+                      }
+                      className="flex min-h-12 w-full items-center justify-between gap-3 px-2 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground"
                     >
-                      <n.icon className="size-4" /> {n.label}
-                    </Link>
-                  ))}
-                </section>
-              );
-            })}
-            {isAdmin && (
-              <Link
-                to="/admin"
-                onClick={() => setMore(false)}
-                className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                activeProps={{ className: "bg-accent font-medium text-primary" }}
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <span className="truncate">{group.label}</span>
+                        <span className="rounded-full border border-border/80 px-1.5 py-0.5 text-[10px] font-medium tracking-normal">
+                          {group.items.length}
+                        </span>
+                      </span>
+                      <ChevronDown
+                        className={`size-4 shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`}
+                      />
+                    </button>
+                    {isOpen && (
+                      <nav id={groupId} aria-label={group.label} className="space-y-1 pb-2">
+                        {group.items.map((item) => (
+                          <Link
+                            key={item.to}
+                            to={item.to}
+                            onClick={() => setMenuOpen(false)}
+                            className="flex min-h-14 items-center gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-2.5 text-sm text-foreground/90 transition-colors hover:border-primary/20 hover:bg-primary/[0.07]"
+                            activeProps={{
+                              className: "border-primary/25 bg-primary/[0.12] text-foreground",
+                            }}
+                          >
+                            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/[0.1] text-primary">
+                              <item.icon className="size-[18px]" />
+                            </span>
+                            <span className="min-w-0 truncate font-medium">{item.label}</span>
+                          </Link>
+                        ))}
+                      </nav>
+                    )}
+                  </section>
+                );
+              })}
+              {isAdmin && (
+                <Link
+                  to="/admin"
+                  onClick={() => setMenuOpen(false)}
+                  className="mt-3 flex min-h-14 items-center gap-3 rounded-2xl border border-white/[0.06] px-3.5 py-2.5 text-sm text-foreground/90 hover:border-primary/20 hover:bg-primary/[0.07]"
+                  activeProps={{ className: "border-primary/25 bg-primary/[0.12] text-primary" }}
+                >
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/[0.1] text-primary">
+                    <ShieldCheck className="size-[18px]" />
+                  </span>
+                  Administração
+                </Link>
+              )}
+            </div>
+            <div className="border-t border-border/70 pt-3">
+              <button
+                onClick={signOut}
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-destructive/15 bg-destructive/[0.08] px-3 text-sm font-semibold text-destructive transition-colors hover:bg-destructive/[0.14]"
               >
-                <ShieldCheck className="size-4" /> Administração
-              </Link>
-            )}
-            <button
-              onClick={signOut}
-              className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm text-destructive"
-            >
-              <LogOut className="size-4" /> Sair
-            </button>
+                <LogOut className="size-4" /> Sair da conta
+              </button>
+            </div>
           </div>
-        </div>
-      )}
-      <nav
-        aria-label="Navegação principal"
-        className="glass fixed inset-x-3 bottom-[max(env(safe-area-inset-bottom),0.65rem)] z-50 grid grid-cols-5 rounded-2xl border border-border/80 bg-background/90 p-1.5 shadow-xl lg:hidden"
-      >
-        {nav.slice(0, 4).map((n) => (
-          <Link
-            key={n.to}
-            to={n.to}
-            onClick={() => setMore(false)}
-            className="flex min-w-0 flex-col items-center gap-1 rounded-lg py-1.5 text-[10px] text-muted-foreground transition-all duration-500 ease-out"
-            activeProps={{ className: "bg-primary/10 !text-primary" }}
-          >
-            {n.to === "/dashboard" ? (
-              <BrandLogo markOnly className="size-6" />
-            ) : (
-              <n.icon className="size-5" />
-            )}{" "}
-            {n.label}
-          </Link>
-        ))}
-        <button
-          onClick={() => setMore((v) => !v)}
-          className={`flex flex-col items-center gap-1 rounded-lg py-1.5 text-[10px] ${more ? "bg-primary/10 text-primary" : "text-muted-foreground"}`}
+        </SheetContent>
+        <nav
+          aria-label="Navegação principal"
+          className="glass fixed inset-x-3 bottom-[max(env(safe-area-inset-bottom),0.65rem)] z-50 grid grid-cols-5 rounded-2xl border border-border/80 bg-background/90 p-1.5 shadow-xl lg:hidden"
         >
-          {more ? <X className="size-5" /> : <Menu className="size-5" />} Mais
-        </button>
-      </nav>
+          {nav.slice(0, 4).map((n) => (
+            <Link
+              key={n.to}
+              to={n.to}
+              onClick={() => setMenuOpen(false)}
+              className="flex min-w-0 flex-col items-center gap-1 rounded-lg py-1.5 text-[10px] text-muted-foreground transition-all duration-500 ease-out"
+              activeProps={{ className: "bg-primary/10 !text-primary" }}
+            >
+              {n.to === "/dashboard" ? (
+                <BrandLogo markOnly className="size-6" />
+              ) : (
+                <n.icon className="size-5" />
+              )}{" "}
+              {n.label}
+            </Link>
+          ))}
+          <SheetTrigger asChild>
+            <button
+              type="button"
+              aria-label="Abrir menu"
+              className={`flex flex-col items-center gap-1 rounded-lg py-1.5 text-[10px] ${menuOpen ? "bg-primary/10 text-primary" : "text-muted-foreground"}`}
+            >
+              <Menu className="size-5" /> Menu
+            </button>
+          </SheetTrigger>
+        </nav>
+      </Sheet>
     </div>
   );
 }

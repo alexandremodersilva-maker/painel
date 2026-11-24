@@ -30,7 +30,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { PageHeader, fmtDate } from "@/components/admin/ui-bits";
+import { fmtDate } from "@/components/admin/ui-bits";
 import { AppDownloadCard } from "@/components/app-download-card";
 import { Button } from "@/components/ui/button";
 import { brl } from "@/lib/providers-meta";
@@ -448,17 +448,30 @@ function Dashboard() {
     .slice(0, 10);
 
   return (
-    <div className="space-y-4 sm:space-y-6">
-      <PageHeader
-        title="Visão geral"
-        desc="Vendas e desempenho em tempo real."
-        actions={
-          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
-            <Activity className={cn("size-4", isFetching && "animate-pulse")} />
-            {isFetching ? "Atualizando" : "Atualizar"}
-          </Button>
-        }
-      />
+    <div className="dashboard-page space-y-4 sm:space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
+            Espaço de operação
+          </p>
+          <h1 className="text-3xl font-semibold tracking-[-0.035em] text-foreground sm:text-4xl">
+            Visão geral
+          </h1>
+          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground">
+            Acompanhe suas vendas e desempenho em tempo real.
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => refetch()}
+          disabled={isFetching}
+          className="rounded-full border-border/80 bg-card/70"
+        >
+          <Activity className={cn("size-4", isFetching && "animate-pulse")} />
+          {isFetching ? "Atualizando" : "Atualizar"}
+        </Button>
+      </div>
 
       {!Capacitor.isNativePlatform() && <AppDownloadCard />}
 
