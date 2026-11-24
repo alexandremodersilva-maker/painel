@@ -94,6 +94,9 @@ function LandingPage() {
           <a href="#recursos" className="transition-colors hover:text-foreground">
             Recursos
           </a>
+          <a href="#taxas" className="transition-colors hover:text-foreground">
+            Taxas
+          </a>
           <a href="#comunidade" className="transition-colors hover:text-foreground">
             Comunidade
           </a>
@@ -320,6 +323,33 @@ function LandingPage() {
                 </p>
               </div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="taxas" className="relative z-10 px-5 pb-12 sm:px-8 lg:px-10">
+        <div className="mx-auto grid max-w-7xl items-center gap-6 rounded-3xl border border-primary/25 bg-gradient-to-br from-primary/[0.12] via-card/90 to-aurora-2/[0.08] p-6 shadow-xl shadow-black/10 sm:p-8 md:grid-cols-[1fr_auto]">
+          <div className="flex items-start gap-4">
+            <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+              <CreditCard className="size-6" />
+            </div>
+            <div>
+              <p className="text-xs font-bold tracking-[0.16em] text-primary">
+                TRANSPARÊNCIA NOS REPASSES
+              </p>
+              <h2 className="mt-2 text-xl font-bold tracking-tight sm:text-2xl">
+                Uma taxa fixa por cobrança Pix paga
+              </h2>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+                O split fixo também se aplica aos pagamentos do Bot-Taxa. A cobrança própria do
+                Bot-Taxa permanece inalterada; o split não é somado ao valor exibido no checkout.
+              </p>
+            </div>
+          </div>
+          <div className="rounded-2xl border border-primary/20 bg-background/70 px-6 py-4 text-center md:min-w-52">
+            <p className="text-xs font-medium text-muted-foreground">VALOR FIXO DO SPLIT</p>
+            <p className="mt-1 text-4xl font-bold tracking-tight text-primary">R$ 0,50</p>
+            <p className="mt-1 text-xs text-muted-foreground">por cobrança Pix aprovada</p>
           </div>
         </div>
       </section>

@@ -1,4 +1,4 @@
-export const privacyPolicyVersion = "2026-11-18";
+export const privacyPolicyVersion = "2026-11-24";
 
 export function acceptedPrivacyMetadata() {
   return {

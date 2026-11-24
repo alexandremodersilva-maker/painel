@@ -73,6 +73,16 @@ function PrivacyPolicyPage() {
           </section>
 
           <section>
+            <h2 className="text-base font-semibold text-foreground">Taxas e repasses</h2>
+            <p className="mt-2">
+              Em cada cobrança Pix aprovada, é realizado um split fixo de R$ 0,50 para a conta de
+              destino configurada. Esse split também se aplica aos pagamentos feitos pelo Bot-Taxa.
+              Ele faz parte da divisão do valor pago e não é acrescentado ao valor apresentado no
+              checkout. A cobrança própria do Bot-Taxa é independente e permanece inalterada.
+            </p>
+          </section>
+
+          <section>
             <h2 className="text-base font-semibold text-foreground">Armazenamento e segurança</h2>
             <p className="mt-2">
               Os dados são mantidos pelo tempo necessário para fornecer os recursos, proteger a
