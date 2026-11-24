@@ -3,7 +3,16 @@ import type { GatewayAdapter } from "./types";
 import { lustify } from "./lustify";
 import { nexuspag } from "./nexuspag";
 import { nxgate } from "./nxgate";
+import { omegapay, onixpayments } from "./producer-pix";
+import { smokepay } from "./smokepay";
 
-const adapters: Record<string, GatewayAdapter> = { nxgate, nexuspag, lustify };
+const adapters: Record<string, GatewayAdapter> = {
+  nxgate,
+  nexuspag,
+  omegapay,
+  onixpayments,
+  smokepay,
+  lustify,
+};
 
 export const getAdapter = (id: string) => adapters[id];

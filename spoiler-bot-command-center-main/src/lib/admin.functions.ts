@@ -101,13 +101,20 @@ export const adminSetMaintenance = createServerFn({ method: "POST" })
     return settings;
   });
 
-const gatewaySplitProviders = ["nxgate", "nexuspag"] as const;
+const gatewaySplitProviders = [
+  "nxgate",
+  "nexuspag",
+  "omegapay",
+  "onixpayments",
+  "smokepay",
+] as const;
 export type GatewaySplitProvider = (typeof gatewaySplitProviders)[number];
 export type GatewaySplitSetting = {
   provider: GatewaySplitProvider;
   enabled: boolean;
   amountCents: number;
   recipient: string;
+  payerEmail: string | null;
 };
 
 const gatewaySplitSchema = z
@@ -116,8 +123,15 @@ const gatewaySplitSchema = z
     enabled: z.boolean(),
     amountCents: z.number().int().min(0).max(100_000_000),
     recipient: z.string().trim().max(255),
+    payerEmail: z.string().trim().email().max(254).nullable(),
   })
   .superRefine((value, context) => {
+    if ((value.provider === "omegapay" || value.provider === "onixpayments") && !value.payerEmail)
+      context.addIssue({
+        code: "custom",
+        path: ["payerEmail"],
+        message: "Configure o e-mail padrão enviado nas cobranças deste gateway.",
+      });
     if (!value.enabled) return;
     if (value.amountCents <= 0)
       context.addIssue({
@@ -132,7 +146,7 @@ const gatewaySplitSchema = z
         message: "Informe a conta de destino.",
       });
     if (
-      value.provider === "nexuspag" &&
+      (value.provider === "nexuspag" || value.provider === "smokepay") &&
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
         value.recipient,
       )
@@ -140,7 +154,7 @@ const gatewaySplitSchema = z
       context.addIssue({
         code: "custom",
         path: ["recipient"],
-        message: "Informe um UUID válido da NexusPag.",
+        message: `Informe um UUID válido para ${value.provider}.`,
       });
   });
 
@@ -150,7 +164,7 @@ export const adminGatewaySplitSettings = createServerFn({ method: "POST" })
     const db = await requireAdmin(context);
     const { data, error } = await db
       .from("gateway_split_settings")
-      .select("provider,enabled,amount_cents,recipient,updated_at,updated_by")
+      .select("provider,enabled,amount_cents,recipient,payer_email,updated_at,updated_by")
       .in("provider", [...gatewaySplitProviders]);
     if (error)
       throw new Error(`Não foi possível carregar as configurações de split: ${error.message}`);
@@ -164,6 +178,7 @@ export const adminGatewaySplitSettings = createServerFn({ method: "POST" })
             enabled: setting?.enabled ?? false,
             amountCents: setting?.amount_cents ?? 0,
             recipient: setting?.recipient ?? "",
+            payerEmail: setting?.payer_email ?? null,
             updated_at: setting?.updated_at ?? null,
             updated_by: setting?.updated_by ?? null,
           };
@@ -186,6 +201,7 @@ export const adminSetGatewaySplit = createServerFn({ method: "POST" })
         enabled: data.enabled,
         amount_cents: data.amountCents,
         recipient: data.recipient,
+        payer_email: data.payerEmail,
         updated_at: new Date().toISOString(),
         updated_by: context.userId,
       },
@@ -196,6 +212,7 @@ export const adminSetGatewaySplit = createServerFn({ method: "POST" })
       enabled: data.enabled,
       amount_cents: data.amountCents,
       recipient: data.recipient,
+      payer_email_configured: Boolean(data.payerEmail),
     });
     return { ok: true };
   });

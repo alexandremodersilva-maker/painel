@@ -879,6 +879,7 @@ export type Database = {
           amount_cents: number;
           enabled: boolean;
           percent: number;
+          payer_email: string | null;
           provider: string;
           recipient: string;
           updated_at: string;
@@ -888,6 +889,7 @@ export type Database = {
           amount_cents?: number;
           enabled?: boolean;
           percent?: number;
+          payer_email?: string | null;
           provider: string;
           recipient?: string;
           updated_at?: string;
@@ -897,6 +899,7 @@ export type Database = {
           amount_cents?: number;
           enabled?: boolean;
           percent?: number;
+          payer_email?: string | null;
           provider?: string;
           recipient?: string;
           updated_at?: string;

@@ -81,6 +81,91 @@ export const PROVIDERS: ProviderMeta[] = [
       "A URL de webhook é enviada automaticamente. Configure o webhook secret na NexusPag; a assinatura HMAC e a validade de 5 minutos são verificadas.",
   },
   {
+    id: "omegapay",
+    label: "OmegaPay",
+    docs: "https://app.omegapayments.com.br/docs/v1",
+    color: "chart-4",
+    capabilities: { cashin: true, cashout: false, balance: false, split: true, subaccounts: false },
+    credentialFields: [
+      {
+        key: "public_key",
+        label: "Chave pública da API",
+        type: "password",
+        required: true,
+      },
+      {
+        key: "secret_key",
+        label: "Chave secreta da API",
+        type: "password",
+        required: true,
+      },
+    ],
+    configFields: [],
+    requirements: [
+      "Use as chaves pública e secreta de Produção; a documentação não informa sandbox.",
+      "Configure no Admin o e-mail padrão enviado como contato do pagador.",
+    ],
+    webhookHelp:
+      "A URL de callback segura do TigerBot é enviada automaticamente em cada Pix; o status é confirmado pela API.",
+  },
+  {
+    id: "onixpayments",
+    label: "OnixPayments",
+    docs: "https://app.onixpayments.com.br/docs/v1",
+    color: "chart-5",
+    capabilities: { cashin: true, cashout: false, balance: false, split: true, subaccounts: false },
+    credentialFields: [
+      {
+        key: "public_key",
+        label: "Chave pública da API",
+        type: "password",
+        required: true,
+      },
+      {
+        key: "secret_key",
+        label: "Chave secreta da API",
+        type: "password",
+        required: true,
+      },
+    ],
+    configFields: [],
+    requirements: [
+      "Use as chaves pública e secreta de Produção; a documentação não informa sandbox.",
+      "Configure no Admin o e-mail padrão enviado como contato do pagador.",
+    ],
+    webhookHelp:
+      "A URL de callback segura do TigerBot é enviada automaticamente em cada Pix; o status é confirmado pela API.",
+  },
+  {
+    id: "smokepay",
+    label: "SmokePay",
+    docs: "https://smokepay.com.br/docs",
+    color: "chart-1",
+    capabilities: { cashin: true, cashout: false, balance: false, split: true, subaccounts: false },
+    credentialFields: [
+      {
+        key: "api_key",
+        label: "Chave de API",
+        type: "password",
+        required: true,
+      },
+      {
+        key: "webhook_secret",
+        label: "Segredo HMAC do webhook",
+        type: "password",
+        required: true,
+        help: "Cadastre o segredo em Dashboard → Integrações → Webhooks para que as notificações sejam assinadas.",
+      },
+    ],
+    configFields: [],
+    requirements: [
+      "A documentação consultada não informa sandbox; use a chave de Produção.",
+      "O destino do split SmokePay deve ser um UUID de usuário da plataforma.",
+    ],
+    webhookHelp:
+      "A URL e o prazo de expiração são enviados em cada cobrança. Webhooks são validados com HMAC-SHA256.",
+  },
+  {
     id: "lustify",
     label: "Lustify (Internacional)",
     docs: "https://docs.lustify.dev/payments/",

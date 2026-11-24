@@ -6,6 +6,7 @@ type Creds = {
   client_id: string;
   client_secret: string;
   certificate_b64: string;
+  public_key: string;
   secret_key: string;
   hmac_secret: string;
 };
@@ -20,6 +21,12 @@ type Conf = {
   customer_phone: string;
   split_json: string;
 };
+export type GatewayPaymentSettings = {
+  splitEnabled: boolean;
+  splitAmountCents: number;
+  splitRecipientId: string;
+  payerEmail: string | null;
+};
 export type GatewayCtx = {
   id: string;
   environment: "production" | "sandbox";
@@ -31,6 +38,7 @@ export type GatewayCtx = {
     amountCents: number;
     recipient: string;
   };
+  paymentSettings?: GatewayPaymentSettings;
 };
 
 export type ChargeInput = {

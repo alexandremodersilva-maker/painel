@@ -632,7 +632,7 @@ export const syncRecoveryFunnelMedia = createServerFn({ method: "POST" })
 
 const gatewaySchema = z.object({
   id: z.string().uuid().optional(),
-  provider: z.enum(["nxgate", "nexuspag", "lustify"]),
+  provider: z.enum(["nxgate", "nexuspag", "omegapay", "onixpayments", "smokepay", "lustify"]),
   name: z.string().min(1).max(80),
   environment: z.enum(["production", "sandbox"]),
   cashin_enabled: z.boolean(),
@@ -724,7 +724,7 @@ export const gatewayAction = createServerFn({ method: "POST" })
       let ok = false,
         message = "";
       try {
-        message = await adapter!.test(await gatewayCtx(g));
+        message = await adapter!.test(await gatewayCtx(g, undefined, true));
         ok = true;
         if (adapter!.getBalance) {
           try {
@@ -758,10 +758,13 @@ export const gatewayAction = createServerFn({ method: "POST" })
         .eq("owner_id", context.userId)
         .single();
       if (gatewayError) throw new Error(gatewayError.message);
-      if (gateway.provider === "lustify") {
+      if (
+        gateway.provider === "lustify" ||
+        ["omegapay", "onixpayments", "smokepay"].includes(gateway.provider)
+      ) {
         const adapter = getAdapter(gateway.provider);
-        if (!adapter) throw new Error("O adapter Lustify não está disponível.");
-        await adapter.test(await gatewayCtx(gateway));
+        if (!adapter) throw new Error(`O adapter ${gateway.provider} não está disponível.`);
+        await adapter.test(await gatewayCtx(gateway, undefined, true));
       }
     }
     const status =

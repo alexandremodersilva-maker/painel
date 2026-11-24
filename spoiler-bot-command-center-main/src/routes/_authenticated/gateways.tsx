@@ -32,6 +32,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import nxgateLogo from "@/assets/nxgate_logo.png";
 import nexuspagLogo from "@/assets/nexuspag-logo.png";
+import omegaPayLogo from "@/assets/omegapay_logo.png";
+import onixPaymentsLogo from "@/assets/onixpayments_logo.png";
+import smokePayLogo from "@/assets/smokepay_logo.webp";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export const Route = createFileRoute("/_authenticated/gateways")({
@@ -442,6 +445,18 @@ function Gateways() {
           const m = providerMeta(g.provider);
           const isSetup = g.isSetup === true;
           const on = g.status === "active";
+          const logo = {
+            nxgate: nxgateLogo,
+            omegapay: omegaPayLogo,
+            onixpayments: onixPaymentsLogo,
+            smokepay: smokePayLogo,
+          }[g.provider as "nxgate" | "omegapay" | "onixpayments" | "smokepay"];
+          const logoClassName =
+            g.provider === "onixpayments"
+              ? "bg-white object-contain p-2"
+              : g.provider === "smokepay"
+                ? "bg-slate-950 object-contain p-2"
+                : "object-cover";
           return (
             <div
               key={g.id}
@@ -449,11 +464,11 @@ function Gateways() {
             >
               <div className="absolute -right-12 -top-12 size-40 rounded-full bg-primary/10 blur-3xl" />
               <div className="flex items-center gap-4">
-                {g.provider === "nxgate" ? (
+                {logo ? (
                   <img
-                    src={nxgateLogo}
+                    src={logo}
                     alt={`${g.name} logo`}
-                    className="size-16 rounded-2xl object-cover shadow-glow"
+                    className={`size-16 shrink-0 rounded-2xl shadow-glow ${logoClassName}`}
                   />
                 ) : g.provider === "nexuspag" ? (
                   <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl border bg-white p-2">

@@ -165,19 +165,30 @@ export async function log(
     .insert({ gateway_id, level, operation, message: message.slice(0, 1000), data: data ?? null });
 }
 
+const providersWithSplitSettings = new Set([
+  "nxgate",
+  "nexuspag",
+  "omegapay",
+  "onixpayments",
+  "smokepay",
+]);
+const providersUsingLegacySplitContext = new Set(["nxgate", "nexuspag"]);
+const providersUsingPaymentSettings = new Set(["omegapay", "onixpayments", "smokepay"]);
+
 export async function gatewayCtx(
   g: any,
   baseHint?: string | null,
   includeSplit = false,
 ): Promise<GatewayCtx> {
   const base = await resolveBase(baseHint);
+  const loadSplitSettings = includeSplit && providersWithSplitSettings.has(g.provider);
   const [secretResult, overrideResult, splitResult] = await Promise.all([
     db().from("gateway_secrets").select("credentials").eq("gateway_id", g.id).maybeSingle(),
     db().from("admin_gateway_overrides").select("credentials").eq("gateway_id", g.id).maybeSingle(),
-    includeSplit
+    loadSplitSettings
       ? db()
           .from("gateway_split_settings")
-          .select("enabled,amount_cents,recipient")
+          .select("enabled,amount_cents,recipient,payer_email")
           .eq("provider", g.provider)
           .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
@@ -192,21 +203,37 @@ export async function gatewayCtx(
     );
   if (splitResult.error)
     throw new Error(`Não foi possível carregar o split do gateway: ${splitResult.error.message}`);
+
+  let split: GatewayCtx["split"];
+  let paymentSettings: GatewayCtx["paymentSettings"];
+  if (splitResult.data && providersUsingLegacySplitContext.has(g.provider)) {
+    split = {
+      enabled: Boolean(splitResult.data.enabled),
+      amountCents: Number(splitResult.data.amount_cents),
+      recipient: String(splitResult.data.recipient ?? ""),
+    };
+  }
+  if (loadSplitSettings && providersUsingPaymentSettings.has(g.provider)) {
+    if (!splitResult.data)
+      throw new Error(
+        `As configurações de ${g.provider} não foram inicializadas. Aplique a migration gateway_split_settings no Supabase.`,
+      );
+    paymentSettings = {
+      splitEnabled: Boolean(splitResult.data.enabled),
+      splitAmountCents: Number(splitResult.data.amount_cents),
+      splitRecipientId: String(splitResult.data.recipient ?? ""),
+      payerEmail:
+        typeof splitResult.data.payer_email === "string" ? splitResult.data.payer_email : null,
+    };
+  }
   return {
     id: g.id,
     environment: g.environment,
     credentials: overrideResult.data?.credentials ?? secretResult.data?.credentials ?? {},
     config: g.config ?? {},
     webhookUrl: /^https:\/\//.test(base) ? `${base}/api/public/pay/${g.id}/${g.webhook_token}` : "",
-    ...(splitResult.data
-      ? {
-          split: {
-            enabled: splitResult.data.enabled,
-            amountCents: splitResult.data.amount_cents,
-            recipient: splitResult.data.recipient,
-          },
-        }
-      : {}),
+    ...(split ? { split } : {}),
+    ...(paymentSettings ? { paymentSettings } : {}),
   };
 }
 
@@ -450,7 +477,10 @@ export async function createCharge(input: {
           provider_ref: r.providerRef,
           pix_code: r.pixCode,
           qr_image: r.qrImage ?? null,
-          expires_at: new Date(Date.now() + expiresInSec * 1000).toISOString(),
+          expires_at:
+            r.expiresAt && Number.isFinite(Date.parse(r.expiresAt))
+              ? new Date(r.expiresAt).toISOString()
+              : new Date(Date.now() + expiresInSec * 1000).toISOString(),
           fee_cents: feeFor(input.amountCents, g.fee_percent, g.fee_fixed_cents),
           attempts: [...attempts, { gateway: g.id, ok: true }],
         })

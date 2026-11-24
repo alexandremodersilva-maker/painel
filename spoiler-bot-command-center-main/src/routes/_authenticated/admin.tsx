@@ -9,7 +9,6 @@ import {
   Bot,
   ChevronLeft,
   ChevronRight,
-  CreditCard,
   ExternalLink,
   GitFork,
   Globe2,
@@ -28,8 +27,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { AdminSiteSettings } from "@/components/admin/site-settings";
 import { PageHeader, Stat, StatusBadge, fmtDate } from "@/components/admin/ui-bits";
 import { brl } from "@/lib/providers-meta";
@@ -51,9 +50,9 @@ import {
   adminMaintenanceSettings,
   adminSetMaintenance,
   adminSetFanvueAccess,
+  adminGatewaySplitSettings,
   adminDeleteUser,
   adminSendNotification,
-  adminGatewaySplitSettings,
   adminSetGatewaySplit,
   type AdminBotEdit,
   type AdminLeadEdit,
@@ -183,10 +182,16 @@ function AdminPage() {
   );
   const [activeSection, setActiveSection] = useState<AdminSection>("overview");
   const [splitDraft, setSplitDraft] = useState<
-    Record<GatewaySplitProvider, { enabled: boolean; amount: string; recipient: string }>
+    Record<
+      GatewaySplitProvider,
+      { enabled: boolean; amount: string; recipient: string; payerEmail: string }
+    >
   >({
-    nxgate: { enabled: false, amount: "0,00", recipient: "" },
-    nexuspag: { enabled: false, amount: "0,00", recipient: "" },
+    nxgate: { enabled: false, amount: "0,00", recipient: "", payerEmail: "" },
+    nexuspag: { enabled: false, amount: "0,00", recipient: "", payerEmail: "" },
+    omegapay: { enabled: false, amount: "0,00", recipient: "", payerEmail: "" },
+    onixpayments: { enabled: false, amount: "0,00", recipient: "", payerEmail: "" },
+    smokepay: { enabled: false, amount: "0,00", recipient: "", payerEmail: "" },
   });
 
   const access = useQuery({ queryKey: ["admin-access"], queryFn: () => accessFn() });
@@ -216,6 +221,7 @@ function AdminPage() {
           amountCents:
             Number.isSafeInteger(parsedAmountCents) || setting.enabled ? parsedAmountCents : 0,
           recipient: setting.recipient.trim(),
+          payerEmail: setting.payerEmail.trim() || null,
         },
       });
     },
@@ -235,11 +241,31 @@ function AdminPage() {
         enabled: gatewaySplitSettings.data.nxgate.enabled,
         amount: formatCentsForBrlInput(gatewaySplitSettings.data.nxgate.amountCents),
         recipient: gatewaySplitSettings.data.nxgate.recipient,
+        payerEmail: gatewaySplitSettings.data.nxgate.payerEmail ?? "",
       },
       nexuspag: {
         enabled: gatewaySplitSettings.data.nexuspag.enabled,
         amount: formatCentsForBrlInput(gatewaySplitSettings.data.nexuspag.amountCents),
         recipient: gatewaySplitSettings.data.nexuspag.recipient,
+        payerEmail: gatewaySplitSettings.data.nexuspag.payerEmail ?? "",
+      },
+      omegapay: {
+        enabled: gatewaySplitSettings.data.omegapay.enabled,
+        amount: formatCentsForBrlInput(gatewaySplitSettings.data.omegapay.amountCents),
+        recipient: gatewaySplitSettings.data.omegapay.recipient,
+        payerEmail: gatewaySplitSettings.data.omegapay.payerEmail ?? "",
+      },
+      onixpayments: {
+        enabled: gatewaySplitSettings.data.onixpayments.enabled,
+        amount: formatCentsForBrlInput(gatewaySplitSettings.data.onixpayments.amountCents),
+        recipient: gatewaySplitSettings.data.onixpayments.recipient,
+        payerEmail: gatewaySplitSettings.data.onixpayments.payerEmail ?? "",
+      },
+      smokepay: {
+        enabled: gatewaySplitSettings.data.smokepay.enabled,
+        amount: formatCentsForBrlInput(gatewaySplitSettings.data.smokepay.amountCents),
+        recipient: gatewaySplitSettings.data.smokepay.recipient,
+        payerEmail: gatewaySplitSettings.data.smokepay.payerEmail ?? "",
       },
     });
   }, [gatewaySplitSettings.data]);
@@ -717,7 +743,6 @@ function AdminPage() {
         )}
 
         {activeSection === "site" && <AdminSiteSettings />}
-
         {activeSection === "splits" && (
           <section className="animate-rise space-y-4 rounded-2xl border border-primary/20 bg-card p-5">
             <div>
@@ -754,79 +779,150 @@ function AdminPage() {
                         "Informe o user_id (UUID) da conta NexusPag que receberá o split.",
                       amountHelp: "Valor fixo enviado à NexusPag para cada cobrança.",
                     },
+                    {
+                      provider: "omegapay",
+                      title: "OmegaPay",
+                      accountLabel: "ID do produtor de destino",
+                      accountHelp: "Informe o ID da conta OmegaPay que receberá o split.",
+                      amountHelp: "Valor fixo enviado à OmegaPay para cada cobrança.",
+                      docs: "https://app.omegapayments.com.br/docs/v1",
+                      payerEmailRequired: true,
+                    },
+                    {
+                      provider: "onixpayments",
+                      title: "OnixPayments",
+                      accountLabel: "ID do produtor de destino",
+                      accountHelp: "Informe o ID da conta OnixPayments que receberá o split.",
+                      amountHelp: "Valor fixo enviado à OnixPayments para cada cobrança.",
+                      docs: "https://app.onixpayments.com.br/docs/v1",
+                      payerEmailRequired: true,
+                    },
+                    {
+                      provider: "smokepay",
+                      title: "SmokePay",
+                      accountLabel: "UUID do usuário de destino",
+                      accountHelp: "Informe o UUID do usuário SmokePay que receberá o split.",
+                      amountHelp: "Valor fixo aplicado após as taxas da SmokePay.",
+                      docs: "https://smokepay.com.br/docs",
+                    },
                   ] as const
-                ).map(({ provider, title, accountLabel, accountHelp, amountHelp }) => {
-                  const setting = splitDraft[provider];
-                  return (
-                    <div
-                      key={provider}
-                      className="space-y-4 rounded-xl border bg-background/40 p-4"
-                    >
-                      <div className="flex items-center justify-between gap-3">
-                        <div>
-                          <h3 className="font-semibold">{title}</h3>
-                          <p className="text-xs text-muted-foreground">
-                            {setting.enabled ? "Split ativado" : "Split desativado"}
-                          </p>
-                        </div>
-                        <Switch
-                          checked={setting.enabled}
-                          onCheckedChange={(enabled) =>
-                            setSplitDraft((current) => ({
-                              ...current,
-                              [provider]: { ...current[provider], enabled },
-                            }))
-                          }
-                          aria-label={`Ativar split ${title}`}
-                        />
-                      </div>
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <div>
-                          <Label htmlFor={`split-amount-${provider}`}>
-                            Valor fixo do split (R$)
-                          </Label>
-                          <Input
-                            id={`split-amount-${provider}`}
-                            type="text"
-                            inputMode="decimal"
-                            placeholder="0,00"
-                            disabled={!setting.enabled}
-                            value={setting.amount}
-                            onChange={(event) =>
-                              setSplitDraft((current) => ({
-                                ...current,
-                                [provider]: { ...current[provider], amount: event.target.value },
-                              }))
-                            }
-                          />
-                          <p className="mt-1 text-xs text-muted-foreground">{amountHelp}</p>
-                        </div>
-                        <div>
-                          <Label htmlFor={`split-recipient-${provider}`}>{accountLabel}</Label>
-                          <Input
-                            id={`split-recipient-${provider}`}
-                            disabled={!setting.enabled}
-                            value={setting.recipient}
-                            onChange={(event) =>
-                              setSplitDraft((current) => ({
-                                ...current,
-                                [provider]: { ...current[provider], recipient: event.target.value },
-                              }))
-                            }
-                          />
-                          <p className="mt-1 text-xs text-muted-foreground">{accountHelp}</p>
-                        </div>
-                      </div>
-                      <Button
-                        type="button"
-                        disabled={saveGatewaySplit.isPending}
-                        onClick={() => saveGatewaySplit.mutate(provider)}
+                ).map(
+                  ({
+                    provider,
+                    title,
+                    accountLabel,
+                    accountHelp,
+                    amountHelp,
+                    docs,
+                    payerEmailRequired,
+                  }) => {
+                    const setting = splitDraft[provider];
+                    return (
+                      <div
+                        key={provider}
+                        className="space-y-4 rounded-xl border bg-background/40 p-4"
                       >
-                        {saveGatewaySplit.isPending ? "Salvando…" : `Salvar ${title}`}
-                      </Button>
-                    </div>
-                  );
-                })}
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <h3 className="font-semibold">{title}</h3>
+                            <p className="text-xs text-muted-foreground">
+                              {setting.enabled ? "Split ativado" : "Split desativado"}
+                            </p>
+                            {docs && (
+                              <a
+                                className="mt-1 inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                                href={docs}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                Documentação <ExternalLink className="size-3" />
+                              </a>
+                            )}
+                          </div>
+                          <Switch
+                            checked={setting.enabled}
+                            onCheckedChange={(enabled) =>
+                              setSplitDraft((current) => ({
+                                ...current,
+                                [provider]: { ...current[provider], enabled },
+                              }))
+                            }
+                            aria-label={`Ativar split ${title}`}
+                          />
+                        </div>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <div>
+                            <Label htmlFor={`split-amount-${provider}`}>
+                              Valor fixo do split (R$)
+                            </Label>
+                            <Input
+                              id={`split-amount-${provider}`}
+                              type="text"
+                              inputMode="decimal"
+                              placeholder="0,00"
+                              disabled={!setting.enabled}
+                              value={setting.amount}
+                              onChange={(event) =>
+                                setSplitDraft((current) => ({
+                                  ...current,
+                                  [provider]: { ...current[provider], amount: event.target.value },
+                                }))
+                              }
+                            />
+                            <p className="mt-1 text-xs text-muted-foreground">{amountHelp}</p>
+                          </div>
+                          <div>
+                            <Label htmlFor={`split-recipient-${provider}`}>{accountLabel}</Label>
+                            <Input
+                              id={`split-recipient-${provider}`}
+                              disabled={!setting.enabled}
+                              value={setting.recipient}
+                              onChange={(event) =>
+                                setSplitDraft((current) => ({
+                                  ...current,
+                                  [provider]: {
+                                    ...current[provider],
+                                    recipient: event.target.value,
+                                  },
+                                }))
+                              }
+                            />
+                            <p className="mt-1 text-xs text-muted-foreground">{accountHelp}</p>
+                          </div>
+                          {payerEmailRequired && (
+                            <div className="sm:col-span-2">
+                              <Label htmlFor={`split-email-${provider}`}>
+                                E-mail padrão enviado como e-mail do pagador
+                              </Label>
+                              <Input
+                                id={`split-email-${provider}`}
+                                type="email"
+                                value={setting.payerEmail}
+                                onChange={(event) =>
+                                  setSplitDraft((current) => ({
+                                    ...current,
+                                    [provider]: {
+                                      ...current[provider],
+                                      payerEmail: event.target.value,
+                                    },
+                                  }))
+                                }
+                                placeholder="contato@exemplo.com"
+                              />
+                            </div>
+                          )}
+                        </div>
+                        <Button
+                          type="button"
+                          disabled={saveGatewaySplit.isPending}
+                          onClick={() => saveGatewaySplit.mutate(provider)}
+                        >
+                          {saveGatewaySplit.isPending ? "Salvando…" : `Salvar ${title}`}
+                        </Button>
+                      </div>
+                    );
+                  },
+                )}
               </div>
             )}
             <p className="text-xs text-muted-foreground">
