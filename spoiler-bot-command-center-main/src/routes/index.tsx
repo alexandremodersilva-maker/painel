@@ -76,7 +76,7 @@ function LandingPage() {
   });
 
   return (
-    <main className="relative min-h-dvh overflow-hidden bg-background text-foreground">
+    <main className="landing-page relative min-h-dvh overflow-hidden text-foreground">
       <div
         aria-hidden
         className="pointer-events-none absolute -left-48 -top-56 size-[34rem] rounded-full bg-primary/15 blur-[120px] animate-blob"
@@ -86,11 +86,11 @@ function LandingPage() {
         className="pointer-events-none absolute -right-52 top-56 size-[32rem] rounded-full bg-aurora-2/10 blur-[130px] animate-blob [animation-delay:-5s]"
       />
 
-      <header className="relative z-10 mx-auto flex max-w-7xl items-center justify-between gap-5 px-5 py-5 sm:px-8 lg:px-10">
-        <Link to="/" aria-label="TigerBot — início" className="rounded-xl">
+      <header className="landing-header relative z-10 mx-auto flex max-w-7xl items-center justify-between gap-5 px-5 py-5 sm:px-8 lg:px-10">
+        <Link to="/" aria-label="TigerBot — início" className="landing-brand rounded-xl">
           <BrandLogo />
         </Link>
-        <nav className="hidden items-center gap-8 text-sm text-muted-foreground md:flex">
+        <nav className="ml-auto hidden items-center gap-8 text-sm text-muted-foreground md:flex">
           <a href="#recursos" className="transition-colors hover:text-foreground">
             Recursos
           </a>
@@ -123,17 +123,17 @@ function LandingPage() {
               <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-50" />
               <span className="relative inline-flex size-2 rounded-full bg-primary" />
             </span>
-            SUA OPERAÇÃO, EM OUTRO NÍVEL
+            AUTOMAÇÃO DE VENDAS PARA TELEGRAM
           </div>
           <h1 className="mt-7 max-w-3xl text-5xl font-bold leading-[0.98] tracking-[-0.06em] sm:text-6xl lg:text-7xl">
-            Seu negócio no Telegram.
+            Venda no Telegram.
             <span className="mt-3 block bg-gradient-to-r from-primary via-aurora-2 to-primary bg-clip-text pb-2 text-transparent">
-              No piloto automático.
+              Sem virar refém da operação.
             </span>
           </h1>
           <p className="mt-6 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8">
-            Automatize suas vendas, pagamentos via Pix e entrega de acesso VIP. Você cuida do
-            crescimento; o TigerBot cuida da operação.
+            Bots, planos, Pix e entrega de acesso VIP em um só painel. Você cuida do crescimento; o
+            TigerBot mantém a operação em movimento.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <Link
@@ -147,11 +147,11 @@ function LandingPage() {
               href="#recursos"
               className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-border bg-card/60 px-6 text-sm font-medium transition hover:border-primary/40 hover:bg-card"
             >
-              Conhecer recursos <ArrowDownRight className="size-4" />
+              Explorar recursos <ArrowDownRight className="size-4" />
             </a>
           </div>
           <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
-            {["Configuração simples", "Pix automático", "Acompanhe suas vendas"].map((item) => (
+            {["Bots em um só lugar", "Pix automatizado", "Vendas em tempo real"].map((item) => (
               <span key={item} className="inline-flex items-center gap-1.5">
                 <Check className="size-3.5 text-primary" /> {item}
               </span>
@@ -175,14 +175,22 @@ function LandingPage() {
                   <p className="mt-0.5 text-xs text-muted-foreground">Tudo conectado em um lugar</p>
                 </div>
               </div>
-              <span className="rounded-full border border-success/20 bg-success/10 px-2.5 py-1 text-[10px] font-semibold text-success">
-                PAINEL TIGERBOT
+              <span className="rounded-full border border-primary/25 bg-primary/[0.08] px-2.5 py-1 text-[10px] font-semibold text-primary">
+                TIGERBOT · AO VIVO
               </span>
             </div>
 
             <div className="mt-5 grid grid-cols-2 gap-3">
-              <PreviewCard icon={Bot} title="Seus bots" detail="Configuração centralizada" />
-              <PreviewCard icon={CreditCard} title="Pagamentos" detail="Pix integrado à operação" />
+              <PreviewCard
+                icon={Bot}
+                title="Bots conectados"
+                detail="Configuração em um só lugar"
+              />
+              <PreviewCard
+                icon={CreditCard}
+                title="Cobranças"
+                detail="Pix e acesso automatizados"
+              />
             </div>
 
             <div className="landing-chart mt-3 overflow-hidden rounded-2xl p-4 sm:p-5">

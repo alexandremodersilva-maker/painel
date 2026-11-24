@@ -125,6 +125,12 @@ const navGroups: readonly NavigationGroup[] = [
   },
 ];
 const nav: NavigationItem[] = navGroups.flatMap((group) => group.items);
+const mobileNav: readonly NavigationItem[] = [
+  { to: "/dashboard", label: "Início", icon: Home },
+  { to: "/bot", label: "Bots", icon: Send },
+  { to: "/gateways", label: "Gateway", icon: Landmark },
+  { to: "/planos", label: "Planos", icon: Workflow },
+];
 
 function Layout() {
   const { user } = Route.useRouteContext();
@@ -251,7 +257,7 @@ function Layout() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b border-border/70 bg-background/85 backdrop-blur-xl">
+        <header className="sticky top-0 z-30 border-b border-transparent bg-background/30 backdrop-blur-md">
           <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
               <BrandLogo markOnly className="size-8 shrink-0 lg:hidden" />
@@ -383,22 +389,31 @@ function Layout() {
           aria-label="Navegação principal"
           className="glass fixed inset-x-3 bottom-[max(env(safe-area-inset-bottom),0.65rem)] z-50 grid grid-cols-5 rounded-2xl border border-border/80 bg-background/90 p-1.5 shadow-xl lg:hidden"
         >
-          {nav.slice(0, 4).map((n) => (
-            <Link
-              key={n.to}
-              to={n.to}
-              onClick={() => setMenuOpen(false)}
-              className="flex min-w-0 flex-col items-center gap-1 rounded-lg py-1.5 text-[10px] text-muted-foreground transition-all duration-500 ease-out"
-              activeProps={{ className: "bg-primary/10 !text-primary" }}
-            >
-              {n.to === "/dashboard" ? (
-                <BrandLogo markOnly className="size-6" />
-              ) : (
-                <n.icon className="size-5" />
-              )}{" "}
-              {n.label}
-            </Link>
-          ))}
+          {mobileNav.map((n) => {
+            const isGateway = n.to === "/gateways";
+            return (
+              <Link
+                key={n.to}
+                to={n.to}
+                onClick={() => setMenuOpen(false)}
+                className={`flex min-w-0 flex-col items-center rounded-lg py-1.5 text-[10px] text-muted-foreground transition-all duration-300 ${
+                  isGateway ? "-mt-5 gap-1 text-primary" : "gap-1"
+                }`}
+                activeProps={{ className: "bg-primary/10 !text-primary" }}
+              >
+                {n.to === "/dashboard" ? (
+                  <BrandLogo markOnly className="size-6" />
+                ) : isGateway ? (
+                  <span className="flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/35 ring-4 ring-background/90">
+                    <n.icon className="size-5" />
+                  </span>
+                ) : (
+                  <n.icon className="size-5" />
+                )}
+                {n.label}
+              </Link>
+            );
+          })}
           <SheetTrigger asChild>
             <button
               type="button"
