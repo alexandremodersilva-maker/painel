@@ -65,6 +65,16 @@ const BOT_COPY = {
     upsellUnavailable:
       "Essa oferta não está mais disponível. Escolha um plano para tentar novamente.",
     testAccount: "🧪 Conta de teste: nenhuma cobrança ou QR Code real será gerado.",
+    pixBuyerDataPrompt:
+      "Para gerar este Pix, o gateway exige os dados do pagador. Envie CPF/CNPJ e telefone com DDD separados por ponto e vírgula.\nExemplo: 529.982.247-25; (11) 98765-4321\nEles serão enviados ao gateway apenas para esta cobrança e não serão gravados pelo TigerBot. O bot tentará apagar sua mensagem depois de processá-la, mas o Telegram pode manter registros conforme suas políticas. Você pode cancelar com /cancelar.",
+    pixBuyerDataInvalid:
+      "Não consegui validar os dados. Envie um CPF/CNPJ válido e um telefone com DDD separados por ponto e vírgula, ou use /cancelar.",
+    pixBuyerDataCancelled:
+      "Solicitação cancelada. Nenhuma cobrança foi criada. Escolha um plano quando quiser tentar novamente.",
+    pixBuyerDataUnavailable:
+      "Essa solicitação de pagamento não está mais disponível. Escolha o plano novamente.",
+    pixBuyerDataDeleteWarning:
+      "Não consegui apagar sua mensagem automaticamente. Apague-a manualmente para remover seus dados da conversa.",
     finishPayment: "💠 Finalize seu pagamento",
     pixInstructions: "Realize o pagamento utilizando o código Pix abaixo.",
     alreadyPaid: "✅ Já paguei",
@@ -98,6 +108,16 @@ const BOT_COPY = {
     planUnavailable: "This plan is no longer available.",
     upsellUnavailable: "This offer is no longer available. Choose a plan to try again.",
     testAccount: "🧪 Test account: no real charge or QR code will be created.",
+    pixBuyerDataPrompt:
+      "To create this Pix, the payment gateway requires the payer's details. Send your CPF/CNPJ and phone number with area code separated by a semicolon.\nExample: 529.982.247-25; (11) 98765-4321\nThey will only be sent to the gateway for this payment and will not be stored by TigerBot. The bot will try to delete your message after processing it, but Telegram may retain records under its policies. Send /cancel to cancel.",
+    pixBuyerDataInvalid:
+      "I couldn't validate those details. Send a valid CPF/CNPJ and phone number with area code separated by a semicolon, or send /cancel.",
+    pixBuyerDataCancelled:
+      "Request cancelled. No charge was created. Choose a plan whenever you want to try again.",
+    pixBuyerDataUnavailable:
+      "This payment request is no longer available. Please choose the plan again.",
+    pixBuyerDataDeleteWarning:
+      "I couldn't delete your message automatically. Please delete it manually to remove your details from the chat.",
     finishPayment: "💠 Complete your payment",
     pixInstructions: "Pay using the Pix code below.",
     alreadyPaid: "✅ I've paid",
@@ -131,6 +151,16 @@ const BOT_COPY = {
     planUnavailable: "Este plan ya no está disponible.",
     upsellUnavailable: "Esta oferta ya no está disponible. Elige un plan para intentarlo de nuevo.",
     testAccount: "🧪 Cuenta de prueba: no se generará ningún cobro ni código QR real.",
+    pixBuyerDataPrompt:
+      "Para crear este Pix, la pasarela de pago necesita los datos del pagador. Envía tu CPF/CNPJ y teléfono con código de área separados por punto y coma.\nEjemplo: 529.982.247-25; (11) 98765-4321\nSolo se enviarán a la pasarela para este pago y TigerBot no los guardará. El bot intentará borrar tu mensaje después de procesarlo, pero Telegram puede conservar registros según sus políticas. Envía /cancel para cancelar.",
+    pixBuyerDataInvalid:
+      "No pude validar los datos. Envía un CPF/CNPJ válido y un teléfono con código de área separados por punto y coma, o envía /cancel.",
+    pixBuyerDataCancelled:
+      "Solicitud cancelada. No se creó ningún cobro. Elige un plan cuando quieras volver a intentarlo.",
+    pixBuyerDataUnavailable:
+      "Esta solicitud de pago ya no está disponible. Elige el plan nuevamente.",
+    pixBuyerDataDeleteWarning:
+      "No pude borrar tu mensaje automáticamente. Bórralo manualmente para quitar tus datos de la conversación.",
     finishPayment: "💠 Finaliza tu pago",
     pixInstructions: "Realiza el pago con el código Pix que aparece abajo.",
     alreadyPaid: "✅ Ya pagué",

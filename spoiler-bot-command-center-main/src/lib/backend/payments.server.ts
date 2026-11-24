@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { getAdapter } from "./gateways/registry";
-import { ProviderError, type GatewayCtx } from "./gateways/types";
+import { ProviderError, redactBuyerData, type GatewayCtx } from "./gateways/types";
 import {
   orderGateways,
   feeFor,
@@ -300,6 +300,26 @@ async function candidates(op: Op, ownerId: string): Promise<{ list: Candidate[];
   return { list, rows: rows ?? [] };
 }
 
+export async function gatewayRequiringPixBuyerDetails(ownerId: string, amountCents: number) {
+  const settings = await getOwnerSettings(ownerId);
+  const { list, rows } = await candidates("cashin", ownerId);
+  const ordered = orderGateways(
+    list,
+    "cashin",
+    amountCents,
+    settings.cashin_mode as SelectMode,
+    settings.cashin_manual_gateway,
+  ).filter(
+    (candidate) =>
+      rows.find((gateway: { id: string; provider: string }) => gateway.id === candidate.id)
+        ?.provider !== "lustify",
+  );
+  const firstGateway = rows.find(
+    (gateway: { id: string; provider: string }) => gateway.id === ordered[0]?.id,
+  );
+  return firstGateway?.provider === "omegapay" ? firstGateway.id : null;
+}
+
 /* ---------------------------------- CASH-IN ---------------------------------- */
 
 export async function createCharge(input: {
@@ -329,6 +349,8 @@ export async function createCharge(input: {
   originalTransactionId?: string;
   forceGatewayId?: string | undefined;
   baseHint?: string | null;
+  payerPhone?: string;
+  payerDocument?: string;
 }) {
   if (
     input.kind === "tax" &&
@@ -466,6 +488,8 @@ export async function createCharge(input: {
         description: input.description,
         expiresInSec,
         payerName,
+        payerPhone: input.payerPhone,
+        payerDocument: input.payerDocument,
       });
       providerChargeCreated = true;
       providerRef = r.providerRef;
@@ -500,13 +524,14 @@ export async function createCharge(input: {
       });
       return done;
     } catch (e: any) {
+      const safeError = redactBuyerData(String(e?.message ?? e));
       if (providerChargeCreated) {
         if (!transactionPersisted) {
           await log(
             g.id,
             "error",
             "cashin.persist",
-            `O gateway criou a cobrança, mas ela não foi salva no banco: ${e.message}`,
+            `O gateway criou a cobrança, mas ela não foi salva no banco: ${safeError}`,
             { tx: tx.id, ref: providerRef },
           );
           throw new Error(
@@ -518,10 +543,10 @@ export async function createCharge(input: {
       attempts.push({
         gateway: g.id,
         ok: false,
-        error: e.message,
+        error: safeError,
         safeToRetry: e instanceof ProviderError ? e.safeToRetry : false,
       });
-      await log(g.id, "error", "cashin.create", `Falha ao criar cobrança: ${e.message}`, {
+      await log(g.id, "error", "cashin.create", `Falha ao criar cobrança: ${safeError}`, {
         tx: tx.id,
       });
       // The Pix code of a failed attempt is never shown to the buyer, so trying the next gateway can't double charge.

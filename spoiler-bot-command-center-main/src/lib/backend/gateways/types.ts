@@ -47,6 +47,8 @@ export type ChargeInput = {
   description: string;
   expiresInSec: number;
   payerName?: string | undefined;
+  payerPhone?: string | undefined;
+  payerDocument?: string | undefined;
   checkoutAmountMinor?: number;
   checkoutCurrency?: "USD" | "EUR";
   previewUrl?: string;
@@ -127,7 +129,7 @@ export async function http(url: string, init: RequestInit & { timeoutMs?: number
       text.slice(0, 300);
     const details = providerErrorDetails(json?.details);
     throw new ProviderError(
-      `[${res.status}] ${typeof msg === "string" ? msg : JSON.stringify(msg)}${
+      `[${res.status}] ${redactBuyerData(typeof msg === "string" ? msg : JSON.stringify(msg))}${
         details ? `; detalhes: ${details}` : ""
       }`,
       res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 409,
@@ -144,7 +146,17 @@ function providerErrorDetails(value: unknown) {
   if (value === undefined || value === null) return null;
   const serialized = typeof value === "string" ? value : JSON.stringify(value);
   if (!serialized || serialized === "{}" || serialized === "[]") return null;
-  return serialized
+  return redactBuyerData(serialized).slice(0, 500);
+}
+
+export function redactBuyerData(value: string) {
+  return value
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[email ocultado]")
-    .slice(0, 500);
+    .replace(
+      /(?<!\d)(?:\+?55[\s.-]?)?(?:\(?\d{2}\)?[\s.-]?)?\d{4,5}[\s.-]?\d{4}(?!\d)/g,
+      "[telefone ocultado]",
+    )
+    .replace(/\b\d{3}[.\s-]?\d{3}[.\s-]?\d{3}[-\s]?\d{2}\b/g, "[documento ocultado]")
+    .replace(/\b\d{2}[.\s-]?\d{3}[.\s-]?\d{3}[/\s-]?\d{4}[-\s]?\d{2}\b/g, "[documento ocultado]")
+    .replace(/\b\d{10,11}\b/g, "[dado ocultado]");
 }

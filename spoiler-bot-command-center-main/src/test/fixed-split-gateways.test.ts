@@ -130,6 +130,54 @@ describe.each([
     });
   });
 
+  it("uses a provider-valid fallback when the Telegram name is too short", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        transactionId: "txn-123",
+        transactionStatus: "PENDING",
+        order: { pix: { code: "000201-pix-code" } },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await adapter.createCharge(context(provider), {
+      amountCents: 5000,
+      correlationId: "transaction-123",
+      description: "Plano VIP",
+      expiresInSec: 1800,
+      payerName: "Jo",
+    });
+
+    const payload = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(payload.client.name).toBe("Cliente");
+  });
+
+  it("passes buyer phone and document when provided", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        transactionId: "txn-123",
+        transactionStatus: "PENDING",
+        order: { pix: { code: "000201-pix-code" } },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await adapter.createCharge(context(provider), {
+      amountCents: 5000,
+      correlationId: "transaction-123",
+      description: "Plano VIP",
+      expiresInSec: 1800,
+      payerPhone: "11987654321",
+      payerDocument: "52998224725",
+    });
+
+    const payload = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(payload.client).toMatchObject({
+      phone: "11987654321",
+      document: "52998224725",
+    });
+  });
+
   it("does not submit a split equal to the full charge", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);

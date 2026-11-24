@@ -4,6 +4,7 @@ import {
   createCharge,
   createFanvueCharge,
   createLustifyCheckout,
+  gatewayRequiringPixBuyerDetails,
   syncCharge,
 } from "./payments.server";
 import { fanvueSalesEnabled } from "./fanvue.server";
@@ -23,9 +24,25 @@ import {
   type OfferTemplate,
   type TelegramButtonStyle,
 } from "@/lib/bot-offer";
+import { parsePixBuyerIdentity, type PixBuyerIdentity } from "@/lib/pix-buyer-identity";
 
 const db = () => supabaseAdmin as any;
 const texts = () => currentBot().row;
+type PendingPixCustomerData = {
+  locale: unknown;
+  awaiting_pix_customer_data: boolean;
+  pending_plan_id: string | null;
+  pending_currency: unknown;
+  pending_upsell_id: string | null;
+  pending_pix_gateway_id: string | null;
+  pending_pix_upsell_selected: boolean;
+};
+type PrivateTelegramMessage = {
+  message_id?: number;
+  chat: { id: number };
+  from: { id: number };
+  text?: string;
+};
 /** The account that owns the bot handling this update: its plans, spoilers and gateways are the only ones used. */
 const ownerId = () => currentBot().row.owner_id as string;
 async function taxFeeEnabled() {
@@ -298,6 +315,9 @@ async function sendCurrencyPrompt(chatId: number, locale: BotLocale, userId: num
     pending_plan_id: null,
     pending_currency: null,
     pending_upsell_id: null,
+    pending_pix_gateway_id: null,
+    pending_pix_upsell_selected: false,
+    awaiting_pix_customer_data: false,
   });
   return message;
 }
@@ -536,6 +556,8 @@ async function createPlanCheckout(
   currency: BotCurrency,
   plan: any,
   upsell: any | null,
+  buyerIdentity?: PixBuyerIdentity,
+  forceGatewayId?: string,
 ) {
   const plans = await botPlans();
   const provider = await providerForCurrency(currency, plans);
@@ -566,6 +588,22 @@ async function createPlanCheckout(
         (locale === "pt" ? upsell.content : upsell[`content_${locale}`]) || upsell.content || "",
       )
     : null;
+  if (provider === "pix" && !buyerIdentity && !forceGatewayId) {
+    const gatewayId = await gatewayRequiringPixBuyerDetails(ownerId(), totalBrlCents);
+    if (gatewayId) {
+      await saveUserPreferences(tgUserId, chatId, {
+        pending_checkout_token: null,
+        pending_plan_id: plan.id,
+        pending_currency: currency,
+        pending_upsell_id: upsell?.id ?? null,
+        pending_pix_gateway_id: gatewayId,
+        pending_pix_upsell_selected: Boolean(upsell),
+        awaiting_pix_customer_data: true,
+      });
+      await tg("sendMessage", { chat_id: chatId, text: botCopy(locale, "pixBuyerDataPrompt") });
+      return;
+    }
+  }
   let tx: any;
   let paymentProvider: ForeignCheckoutProvider | null = null;
   if (provider === "pix") {
@@ -580,6 +618,13 @@ async function createPlanCheckout(
       tgUserId,
       botId: currentBot().id,
       baseHint: currentBot().row.webhook_url,
+      ...(buyerIdentity
+        ? {
+            payerPhone: buyerIdentity.payerPhone,
+            payerDocument: buyerIdentity.payerDocument,
+          }
+        : {}),
+      ...(forceGatewayId ? { forceGatewayId } : {}),
       ...(upsell
         ? {
             upsell: {
@@ -660,6 +705,88 @@ async function createPlanCheckout(
     throw new Error(
       `O pagamento foi enviado, mas não foi possível registrar a mensagem para a recuperação: ${runError.message}`,
     );
+}
+
+async function clearPixBuyerDataState(tgUserId: number, chatId: number) {
+  await saveUserPreferences(tgUserId, chatId, {
+    pending_checkout_token: null,
+    pending_plan_id: null,
+    pending_currency: null,
+    pending_upsell_id: null,
+    pending_pix_gateway_id: null,
+    pending_pix_upsell_selected: false,
+    awaiting_pix_customer_data: false,
+  });
+}
+
+async function deletePixBuyerDataMessage(message: PrivateTelegramMessage, locale: BotLocale) {
+  if (typeof message.message_id !== "number") return;
+  try {
+    await tg("deleteMessage", { chat_id: message.chat.id, message_id: message.message_id });
+  } catch {
+    await tg("sendMessage", {
+      chat_id: message.chat.id,
+      text: botCopy(locale, "pixBuyerDataDeleteWarning"),
+    });
+  }
+}
+
+async function handlePixBuyerDataReply(
+  message: PrivateTelegramMessage,
+  pending: PendingPixCustomerData,
+) {
+  const tgUserId = message.from.id;
+  const chatId = message.chat.id;
+  const locale = localeValue(pending.locale);
+  const command =
+    String(message.text ?? "")
+      .trim()
+      .split(/\s|@/)[0]
+      ?.toLowerCase() ?? "";
+
+  if (command === "/cancelar" || command === "/cancel") {
+    await clearPixBuyerDataState(tgUserId, chatId);
+    await tg("sendMessage", { chat_id: chatId, text: botCopy(locale, "pixBuyerDataCancelled") });
+    return;
+  }
+
+  const buyerIdentity =
+    typeof message.text === "string" ? parsePixBuyerIdentity(message.text) : null;
+  if (!buyerIdentity) {
+    await deletePixBuyerDataMessage(message, locale);
+    await tg("sendMessage", { chat_id: chatId, text: botCopy(locale, "pixBuyerDataInvalid") });
+    return;
+  }
+
+  const currency = currencyValue(pending.pending_currency);
+  const plans = await botPlans();
+  const plan = plans.find((candidate: any) => candidate.id === pending.pending_plan_id);
+  const activeUpsell = pending.pending_pix_upsell_selected ? await activeBotUpsell() : null;
+  if (
+    !currency ||
+    !pending.pending_pix_gateway_id ||
+    !plan ||
+    (pending.pending_pix_upsell_selected &&
+      (!pending.pending_upsell_id || activeUpsell?.id !== pending.pending_upsell_id))
+  ) {
+    await deletePixBuyerDataMessage(message, locale);
+    await clearPixBuyerDataState(tgUserId, chatId);
+    await tg("sendMessage", { chat_id: chatId, text: botCopy(locale, "pixBuyerDataUnavailable") });
+    return;
+  }
+
+  await deletePixBuyerDataMessage(message, locale);
+  await clearPixBuyerDataState(tgUserId, chatId);
+  await createPlanCheckout(
+    chatId,
+    tgUserId,
+    locale,
+    currency,
+    plan,
+    activeUpsell,
+    buyerIdentity,
+    pending.pending_pix_gateway_id,
+  );
 }
 
 async function sendPreview(chatId: number, locale: BotLocale) {
@@ -975,6 +1102,9 @@ export async function handleUpdate(update: any) {
           pending_plan_id: null,
           pending_currency: null,
           pending_upsell_id: null,
+          pending_pix_gateway_id: null,
+          pending_pix_upsell_selected: false,
+          awaiting_pix_customer_data: false,
         }),
       ]);
       await sendStart(chatId, locale);
@@ -1001,6 +1131,9 @@ export async function handleUpdate(update: any) {
           pending_plan_id: null,
           pending_currency: null,
           pending_upsell_id: null,
+          pending_pix_gateway_id: null,
+          pending_pix_upsell_selected: false,
+          awaiting_pix_customer_data: false,
         }),
       ]);
       await sendOffer(chatId, Promise.resolve(plans), "plans", locale, currency);
@@ -1045,6 +1178,9 @@ export async function handleUpdate(update: any) {
           pending_plan_id: null,
           pending_currency: null,
           pending_upsell_id: null,
+          pending_pix_gateway_id: null,
+          pending_pix_upsell_selected: false,
+          awaiting_pix_customer_data: false,
         }),
       ]);
       try {
@@ -1218,6 +1354,9 @@ export async function handleUpdate(update: any) {
           pending_plan_id: null,
           pending_currency: null,
           pending_upsell_id: null,
+          pending_pix_gateway_id: null,
+          pending_pix_upsell_selected: false,
+          awaiting_pix_customer_data: false,
         });
       if (/^\/(start|planos|comprovantes|meusplanos|status)\b/.test(text)) {
         const { data: existing } = await db()
@@ -1232,8 +1371,30 @@ export async function handleUpdate(update: any) {
       return db().from("telegram_users").upsert(userData, { onConflict: "bot_id,tg_user_id" });
     };
     const testAccount = await isTestAccount(from.id);
-    const response =
-      text === "/start"
+    let pendingPixCustomerData: PendingPixCustomerData | null = null;
+    if (!testAccount && text !== "/start") {
+      const { data, error } = await db()
+        .from("telegram_users")
+        .select(
+          "locale, awaiting_pix_customer_data, pending_plan_id, pending_currency, pending_upsell_id, pending_pix_gateway_id, pending_pix_upsell_selected",
+        )
+        .eq("bot_id", currentBot().id)
+        .eq("tg_user_id", from.id)
+        .maybeSingle();
+      if (error)
+        throw new Error(`Não foi possível verificar os dados pendentes do Pix: ${error.message}`);
+      if (data?.awaiting_pix_customer_data) pendingPixCustomerData = data;
+    }
+    const response = pendingPixCustomerData
+      ? (async () => {
+          try {
+            await handlePixBuyerDataReply(msg, pendingPixCustomerData);
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            await tg("sendMessage", { chat_id: msg.chat.id, text: `⚠️ ${message}` });
+          }
+        })()
+      : text === "/start"
         ? testAccount
           ? sendLanguagePrompt(msg.chat.id)
           : Promise.all([sendLanguagePrompt(msg.chat.id), queueFollowup(from.id, msg.chat.id)])
@@ -1269,6 +1430,10 @@ export async function handleUpdate(update: any) {
           })()
         : Promise.resolve();
     // Persist the lead and send the response concurrently, but await both before acknowledging the webhook.
-    await Promise.all([testAccount ? Promise.resolve() : saveUser(), response, saveStartEvent]);
+    await Promise.all([
+      testAccount || pendingPixCustomerData ? Promise.resolve() : saveUser(),
+      response,
+      saveStartEvent,
+    ]);
   }
 }

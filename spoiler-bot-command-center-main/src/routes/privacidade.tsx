@@ -56,8 +56,9 @@ function PrivacyPolicyPage() {
             <p className="mt-2">
               Dados de cadastro e perfil, como nome e e-mail; identificadores e informações
               necessárias para conectar seus bots do Telegram; dados de uso, suporte e segurança;
-              informações de cobranças, pagamentos e transações; e, quando você habilita o recurso,
-              tokens de dispositivo para notificações.
+              informações de cobranças, pagamentos e transações; e, quando o gateway exige para uma
+              cobrança, CPF/CNPJ e telefone do comprador; e, quando você habilita o recurso, tokens
+              de dispositivo para notificações.
             </p>
           </section>
 
@@ -68,7 +69,8 @@ function PrivacyPolicyPage() {
               consultar pagamentos, mostrar resultados no painel, prestar suporte e cumprir
               obrigações legais. Dados necessários a uma integração podem ser compartilhados com o
               provedor escolhido por você, como Telegram, Supabase e gateways de pagamento, para
-              executar a função solicitada.
+              executar a função solicitada. CPF/CNPJ e telefone do comprador são enviados ao gateway
+              apenas quando necessários para criar a cobrança.
             </p>
           </section>
 
@@ -87,7 +89,10 @@ function PrivacyPolicyPage() {
             <p className="mt-2">
               Os dados são mantidos pelo tempo necessário para fornecer os recursos, proteger a
               plataforma e atender obrigações legais. São aplicadas medidas técnicas e operacionais
-              de segurança; nenhum serviço conectado à internet pode garantir risco zero.
+              de segurança; nenhum serviço conectado à internet pode garantir risco zero. Os dados
+              de CPF/CNPJ e telefone informados no bot são usados durante a solicitação e não são
+              gravados nas tabelas do TigerBot; o gateway e o Telegram podem manter seus próprios
+              registros conforme as políticas deles.
             </p>
           </section>
 

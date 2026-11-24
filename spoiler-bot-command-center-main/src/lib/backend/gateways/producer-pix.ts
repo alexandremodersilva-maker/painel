@@ -65,6 +65,11 @@ function payerEmail(ctx: GatewayCtx, providerName: string) {
   return email;
 }
 
+function payerName(name?: string) {
+  const trimmed = name?.trim();
+  return trimmed && trimmed.length >= 3 ? trimmed : "Cliente";
+}
+
 function splitPayload(ctx: GatewayCtx, amountCents: number) {
   const settings = ctx.paymentSettings;
   if (!settings?.splitEnabled) return undefined;
@@ -126,8 +131,10 @@ export function createProducerPixAdapter(
           identifier: input.correlationId,
           amount: Number(reais(input.amountCents)),
           client: {
-            name: input.payerName?.trim() || "Cliente",
+            name: payerName(input.payerName),
             email,
+            ...(input.payerPhone ? { phone: input.payerPhone } : {}),
+            ...(input.payerDocument ? { document: input.payerDocument } : {}),
           },
           callbackUrl: ctx.webhookUrl,
           ...(split ? { splits: [split] } : {}),
