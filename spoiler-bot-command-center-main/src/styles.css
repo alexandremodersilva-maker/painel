@@ -1237,8 +1237,8 @@ img[src="/tigerbot-logo.png"] {
 
 .landing-header {
   min-height: 5.5rem;
-  border-bottom: 1px solid oklch(0.7 0.08 25 / 0.12);
-  background: var(--background);
+  border-bottom: 1px solid transparent;
+  background: transparent;
 }
 
 .auth-aside {
@@ -1327,6 +1327,5 @@ img[src="/tigerbot-logo.png"] {
 
   .landing-header {
     min-height: 4.5rem;
-    border-bottom-color: transparent;
   }
 }
