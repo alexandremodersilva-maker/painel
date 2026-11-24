@@ -11,6 +11,7 @@ import {
   ChevronRight,
   CreditCard,
   ExternalLink,
+  GitFork,
   Globe2,
   KeyRound,
   MessageCircle,
@@ -28,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 import { AdminSiteSettings } from "@/components/admin/site-settings";
 import { PageHeader, Stat, StatusBadge, fmtDate } from "@/components/admin/ui-bits";
 import { brl } from "@/lib/providers-meta";
@@ -51,9 +53,12 @@ import {
   adminSetFanvueAccess,
   adminDeleteUser,
   adminSendNotification,
+  adminGatewaySplitSettings,
+  adminSetGatewaySplit,
   type AdminBotEdit,
   type AdminLeadEdit,
   type GatewayOverrideInput,
+  type GatewaySplitProvider,
 } from "@/lib/admin.functions";
 
 export const Route = createFileRoute("/_authenticated/admin")({
@@ -120,6 +125,7 @@ const adminSections = [
   { id: "site", label: "Acesso e app", icon: Smartphone },
   { id: "accounts", label: "Contas", icon: Users },
   { id: "community", label: "Comunidade", icon: MessageCircle },
+  { id: "splits", label: "Split Pix", icon: GitFork },
   { id: "notifications", label: "Notificações", icon: Bell },
 ] as const;
 type AdminSection = (typeof adminSections)[number]["id"];
@@ -144,6 +150,8 @@ function AdminPage() {
   const setFanvueAccessFn = useServerFn(adminSetFanvueAccess);
   const deleteUserFn = useServerFn(adminDeleteUser);
   const sendNotificationFn = useServerFn(adminSendNotification);
+  const gatewaySplitSettingsFn = useServerFn(adminGatewaySplitSettings);
+  const setGatewaySplitFn = useServerFn(adminSetGatewaySplit);
   const [query, setQuery] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
   const [userPage, setUserPage] = useState(1);
@@ -163,6 +171,12 @@ function AdminPage() {
       : "/tigerbot-logo.png",
   );
   const [activeSection, setActiveSection] = useState<AdminSection>("overview");
+  const [splitDraft, setSplitDraft] = useState<
+    Record<GatewaySplitProvider, { enabled: boolean; percent: string; recipient: string }>
+  >({
+    nxgate: { enabled: false, percent: "0", recipient: "" },
+    nexuspag: { enabled: false, percent: "0", recipient: "" },
+  });
 
   const access = useQuery({ queryKey: ["admin-access"], queryFn: () => accessFn() });
   const overview = useQuery({
@@ -175,9 +189,47 @@ function AdminPage() {
     queryFn: () => maintenanceSettingsFn(),
     enabled: access.data === true,
   });
+  const gatewaySplitSettings = useQuery({
+    queryKey: ["admin-gateway-split-settings"],
+    queryFn: () => gatewaySplitSettingsFn(),
+    enabled: access.data === true,
+  });
+  const saveGatewaySplit = useMutation({
+    mutationFn: (provider: GatewaySplitProvider) => {
+      const setting = splitDraft[provider];
+      return setGatewaySplitFn({
+        data: {
+          provider,
+          enabled: setting.enabled,
+          percent: Number(setting.percent),
+          recipient: setting.recipient.trim(),
+        },
+      });
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["admin-gateway-split-settings"] });
+      toast.success("Configuração de split salva.");
+    },
+    onError: (error) => toast.error(error.message),
+  });
   useEffect(() => {
     if (maintenance.data) setMaintenanceMessage(maintenance.data.maintenance_message);
   }, [maintenance.data]);
+  useEffect(() => {
+    if (!gatewaySplitSettings.data) return;
+    setSplitDraft({
+      nxgate: {
+        enabled: gatewaySplitSettings.data.nxgate.enabled,
+        percent: String(gatewaySplitSettings.data.nxgate.percent),
+        recipient: gatewaySplitSettings.data.nxgate.recipient,
+      },
+      nexuspag: {
+        enabled: gatewaySplitSettings.data.nexuspag.enabled,
+        percent: String(gatewaySplitSettings.data.nexuspag.percent),
+        recipient: gatewaySplitSettings.data.nexuspag.recipient,
+      },
+    });
+  }, [gatewaySplitSettings.data]);
   const userList = useQuery({
     queryKey: ["admin-users", userPage, submittedQuery],
     queryFn: () =>
@@ -472,7 +524,7 @@ function AdminPage() {
 
       <nav
         aria-label="Seções administrativas"
-        className="grid shrink-0 grid-cols-2 gap-1 rounded-xl border border-white/10 bg-white/[0.025] p-1 sm:grid-cols-3 xl:grid-cols-5"
+        className="grid shrink-0 grid-cols-2 gap-1 rounded-xl border border-white/10 bg-white/[0.025] p-1 sm:grid-cols-3 xl:grid-cols-6"
       >
         {adminSections.map(({ id, label, icon: Icon }) => (
           <button
@@ -652,6 +704,123 @@ function AdminPage() {
         )}
 
         {activeSection === "site" && <AdminSiteSettings />}
+
+        {activeSection === "splits" && (
+          <section className="animate-rise space-y-4 rounded-2xl border border-primary/20 bg-card p-5">
+            <div>
+              <h2 className="text-lg font-semibold">Split global de pagamentos Pix</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Aplica-se a todas as cobranças Pix, incluindo vendas, depósitos e Bot-Taxa. O
+                repasse só é contabilizado após a confirmação do pagamento.
+              </p>
+            </div>
+            {gatewaySplitSettings.error && (
+              <p role="alert" className="text-sm text-destructive">
+                {gatewaySplitSettings.error.message}
+              </p>
+            )}
+            {gatewaySplitSettings.isLoading ? (
+              <p className="text-sm text-muted-foreground">Carregando configurações de split…</p>
+            ) : (
+              <div className="grid gap-4 lg:grid-cols-2">
+                {(
+                  [
+                    {
+                      provider: "nxgate",
+                      title: "NXGate",
+                      accountLabel: "Usuário da conta de destino",
+                      accountHelp: "Informe o username da conta NXGate que receberá o split.",
+                      percentHelp: "Percentual definido pela NXGate para esta cobrança.",
+                    },
+                    {
+                      provider: "nexuspag",
+                      title: "NexusPag",
+                      accountLabel: "UUID da conta de destino",
+                      accountHelp:
+                        "Informe o user_id (UUID) da conta NexusPag que receberá o split.",
+                      percentHelp:
+                        "Percentual calculado sobre o valor líquido após a taxa NexusPag.",
+                    },
+                  ] as const
+                ).map(({ provider, title, accountLabel, accountHelp, percentHelp }) => {
+                  const setting = splitDraft[provider];
+                  return (
+                    <div
+                      key={provider}
+                      className="space-y-4 rounded-xl border bg-background/40 p-4"
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <h3 className="font-semibold">{title}</h3>
+                          <p className="text-xs text-muted-foreground">
+                            {setting.enabled ? "Split ativado" : "Split desativado"}
+                          </p>
+                        </div>
+                        <Switch
+                          checked={setting.enabled}
+                          onCheckedChange={(enabled) =>
+                            setSplitDraft((current) => ({
+                              ...current,
+                              [provider]: { ...current[provider], enabled },
+                            }))
+                          }
+                          aria-label={`Ativar split ${title}`}
+                        />
+                      </div>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div>
+                          <Label htmlFor={`split-percent-${provider}`}>Percentual (%)</Label>
+                          <Input
+                            id={`split-percent-${provider}`}
+                            type="number"
+                            min="0.01"
+                            max="99.99"
+                            step="0.01"
+                            disabled={!setting.enabled}
+                            value={setting.percent}
+                            onChange={(event) =>
+                              setSplitDraft((current) => ({
+                                ...current,
+                                [provider]: { ...current[provider], percent: event.target.value },
+                              }))
+                            }
+                          />
+                          <p className="mt-1 text-xs text-muted-foreground">{percentHelp}</p>
+                        </div>
+                        <div>
+                          <Label htmlFor={`split-recipient-${provider}`}>{accountLabel}</Label>
+                          <Input
+                            id={`split-recipient-${provider}`}
+                            disabled={!setting.enabled}
+                            value={setting.recipient}
+                            onChange={(event) =>
+                              setSplitDraft((current) => ({
+                                ...current,
+                                [provider]: { ...current[provider], recipient: event.target.value },
+                              }))
+                            }
+                          />
+                          <p className="mt-1 text-xs text-muted-foreground">{accountHelp}</p>
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        disabled={saveGatewaySplit.isPending}
+                        onClick={() => saveGatewaySplit.mutate(provider)}
+                      >
+                        {saveGatewaySplit.isPending ? "Salvando…" : `Salvar ${title}`}
+                      </Button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Se um split estiver ativo sem percentual ou destino válidos, a criação da cobrança
+              será bloqueada para evitar um pagamento sem o repasse configurado.
+            </p>
+          </section>
+        )}
 
         {activeSection === "community" && (
           <section className="animate-rise space-y-4 rounded-2xl border bg-card p-5">

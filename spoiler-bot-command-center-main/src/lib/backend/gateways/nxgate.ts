@@ -88,6 +88,21 @@ export const nxgate: GatewayAdapter = {
     return `Conectado. Saldo disponível R$ ${pickBalance(b).toFixed(2)}.`;
   },
   async createCharge(ctx, i) {
+    const splitUsers = ctx.split?.enabled
+      ? (() => {
+          if (
+            !ctx.split.recipient.trim() ||
+            !Number.isFinite(ctx.split.percent) ||
+            ctx.split.percent <= 0 ||
+            ctx.split.percent >= 100
+          )
+            throw new ProviderError(
+              "Configure uma conta e um percentual de split válidos para NXGate.",
+              true,
+            );
+          return [{ username: ctx.split.recipient.trim(), percentage: ctx.split.percent }];
+        })()
+      : undefined;
     const r = await call(ctx, "POST", "/pix/gerar", {
       valor: Number(reais(i.amountCents)),
       nome_pagador: i.payerName || "Cliente",
@@ -95,6 +110,7 @@ export const nxgate: GatewayAdapter = {
       descricao: i.description,
       webhook: ctx.webhookUrl,
       magic_id: i.correlationId,
+      ...(splitUsers ? { split_users: splitUsers } : {}),
     });
     const d = r?.data ?? r;
     if (!d?.paymentCode || !d?.idTransaction) throw new ProviderError(`NXGate não retornou o Pix: ${r?.message ?? ""}`, false);

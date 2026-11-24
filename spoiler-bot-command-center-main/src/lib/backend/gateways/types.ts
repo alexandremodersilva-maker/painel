@@ -26,6 +26,11 @@ export type GatewayCtx = {
   credentials: Creds;
   config: Conf;
   webhookUrl: string;
+  split?: {
+    enabled: boolean;
+    percent: number;
+    recipient: string;
+  };
 };
 
 export type ChargeInput = {

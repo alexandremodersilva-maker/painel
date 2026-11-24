@@ -874,6 +874,33 @@ export type Database = {
         };
         Relationships: [];
       };
+      gateway_split_settings: {
+        Row: {
+          enabled: boolean;
+          percent: number;
+          provider: string;
+          recipient: string;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          enabled?: boolean;
+          percent?: number;
+          provider: string;
+          recipient?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          enabled?: boolean;
+          percent?: number;
+          provider?: string;
+          recipient?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
       admin_audit_logs: {
         Row: {
           action: string;

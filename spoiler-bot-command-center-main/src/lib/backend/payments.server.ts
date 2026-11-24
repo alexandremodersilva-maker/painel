@@ -165,11 +165,22 @@ export async function log(
     .insert({ gateway_id, level, operation, message: message.slice(0, 1000), data: data ?? null });
 }
 
-export async function gatewayCtx(g: any, baseHint?: string | null): Promise<GatewayCtx> {
+export async function gatewayCtx(
+  g: any,
+  baseHint?: string | null,
+  includeSplit = false,
+): Promise<GatewayCtx> {
   const base = await resolveBase(baseHint);
-  const [secretResult, overrideResult] = await Promise.all([
+  const [secretResult, overrideResult, splitResult] = await Promise.all([
     db().from("gateway_secrets").select("credentials").eq("gateway_id", g.id).maybeSingle(),
     db().from("admin_gateway_overrides").select("credentials").eq("gateway_id", g.id).maybeSingle(),
+    includeSplit
+      ? db()
+          .from("gateway_split_settings")
+          .select("enabled,percent,recipient")
+          .eq("provider", g.provider)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
   ]);
   if (secretResult.error)
     throw new Error(
@@ -179,12 +190,15 @@ export async function gatewayCtx(g: any, baseHint?: string | null): Promise<Gate
     throw new Error(
       `Não foi possível verificar a substituição administrativa do gateway: ${overrideResult.error.message}`,
     );
+  if (splitResult.error)
+    throw new Error(`Não foi possível carregar o split do gateway: ${splitResult.error.message}`);
   return {
     id: g.id,
     environment: g.environment,
     credentials: overrideResult.data?.credentials ?? secretResult.data?.credentials ?? {},
     config: g.config ?? {},
     webhookUrl: /^https:\/\//.test(base) ? `${base}/api/public/pay/${g.id}/${g.webhook_token}` : "",
+    split: splitResult.data ?? undefined,
   };
 }
 
@@ -409,7 +423,7 @@ export async function createCharge(input: {
     let transactionPersisted = false;
     let providerRef: string | null = null;
     try {
-      const ctx = await gatewayCtx(g, input.baseHint);
+      const ctx = await gatewayCtx(g, input.baseHint, true);
       requireWebhook(ctx);
       const r = await adapter.createCharge(ctx, {
         amountCents: input.amountCents,

@@ -14,6 +14,7 @@ import {
   Power,
   Globe2,
   RefreshCw,
+  ShieldCheck,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { gatewayAction, gatewayCredentialStatus, saveGateway } from "@/lib/panel.functions";
@@ -31,15 +32,16 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import nxgateLogo from "@/assets/nxgate_logo.png";
+import nexuspagLogo from "@/assets/nexuspag-logo.png";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export const Route = createFileRoute("/_authenticated/gateways")({
   head: () => ({
     meta: [
       { title: "Gateways — TigerBot" },
-      { name: "description", content: "Pagamentos Pix via NXGate." },
+      { name: "description", content: "Pagamentos Pix via NXGate e NexusPag." },
       { property: "og:title", content: "Gateways — TigerBot" },
-      { property: "og:description", content: "Pagamentos Pix via NXGate." },
+      { property: "og:description", content: "Pagamentos Pix via NXGate e NexusPag." },
     ],
   }),
   component: Gateways,
@@ -243,7 +245,7 @@ function Gateways() {
           id: form.id,
           provider: form.provider,
           name: form.name,
-          environment: form.environment,
+          environment: form.provider === "nexuspag" ? "production" : form.environment,
           cashin_enabled: form.cashin_enabled,
           cashout_enabled: form.cashout_enabled,
           weight_cashin: Number(form.weight_cashin) || 0,
@@ -425,11 +427,46 @@ function Gateways() {
       )}
 
       <div className="grid gap-4 md:grid-cols-2">
-        {visible.map((g: any) => {
+        {!visible.some((gateway: any) => gateway.provider === "nxgate") && (
+          <div className="relative overflow-hidden rounded-2xl border border-primary/40 bg-card p-5 ring-1 ring-primary/15">
+            <div className="flex items-center gap-4">
+              <img
+                src={nxgateLogo}
+                alt="NXGate logo"
+                className="size-16 rounded-2xl object-cover"
+              />
+              <div>
+                <p className="text-lg font-semibold">NXGate</p>
+                <p className="mt-1 inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                  <ShieldCheck className="size-3.5" /> Recomendada
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">Ainda não configurada</p>
+              </div>
+            </div>
+            <div className="mt-4 grid grid-cols-3 gap-2">
+              <Button variant="outline" onClick={() => openEdit()}>
+                <Settings className="size-4" /> Config
+              </Button>
+              <Button variant="outline" disabled>
+                <Power className="size-4" /> Desligar
+              </Button>
+              <Button disabled>
+                <Play className="size-4" /> Start
+              </Button>
+            </div>
+          </div>
+        )}
+        {[
+          ...visible.filter((gateway: any) => gateway.provider === "nxgate"),
+          ...visible.filter((gateway: any) => gateway.provider !== "nxgate"),
+        ].map((g: any) => {
           const m = providerMeta(g.provider);
           const on = g.status === "active";
           return (
-            <div key={g.id} className="relative overflow-hidden rounded-2xl border bg-card p-5">
+            <div
+              key={g.id}
+              className={`relative overflow-hidden rounded-2xl border bg-card p-5 ${g.provider === "nxgate" ? "border-primary/40 ring-1 ring-primary/15" : ""}`}
+            >
               <div className="absolute -right-12 -top-12 size-40 rounded-full bg-primary/10 blur-3xl" />
               <div className="flex items-center gap-4">
                 {g.provider === "nxgate" ? (
@@ -438,6 +475,10 @@ function Gateways() {
                     alt={`${g.name} logo`}
                     className="size-16 rounded-2xl object-cover shadow-glow"
                   />
+                ) : g.provider === "nexuspag" ? (
+                  <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl border bg-white p-2">
+                    <img src={nexuspagLogo} alt="NexusPag logo" className="w-full object-contain" />
+                  </div>
                 ) : (
                   <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl border bg-background text-primary">
                     <Globe2 className="size-7" />
@@ -445,6 +486,11 @@ function Gateways() {
                 )}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-lg font-semibold">{g.name}</p>
+                  {g.provider === "nxgate" && (
+                    <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                      <ShieldCheck className="size-3.5" /> Recomendada
+                    </span>
+                  )}
                   <p className="text-xs text-muted-foreground">
                     {m?.label} · {g.provider === "lustify" ? "USD · Loja internacional" : "PIX"}
                   </p>
@@ -488,32 +534,6 @@ function Gateways() {
             </div>
           );
         })}
-        {visible.length === 0 && (
-          <div className="relative overflow-hidden rounded-2xl border bg-card p-5">
-            <div className="flex items-center gap-4">
-              <img
-                src={nxgateLogo}
-                alt="NXGate logo"
-                className="size-16 rounded-2xl object-cover"
-              />
-              <div>
-                <p className="text-lg font-semibold">NXGate</p>
-                <p className="text-xs text-muted-foreground">Ainda não configurada</p>
-              </div>
-            </div>
-            <div className="mt-4 grid grid-cols-3 gap-2">
-              <Button variant="outline" onClick={() => openEdit()}>
-                <Settings className="size-4" /> Config
-              </Button>
-              <Button variant="outline" disabled>
-                <Power className="size-4" /> Desligar
-              </Button>
-              <Button disabled>
-                <Play className="size-4" /> Start
-              </Button>
-            </div>
-          </div>
-        )}
       </div>
 
       {data?.settings && visible.length > 0 && (
@@ -583,6 +603,8 @@ function Gateways() {
                       setForm({
                         ...form,
                         provider: e.target.value,
+                        environment:
+                          e.target.value === "nexuspag" ? "production" : form.environment,
                         name: nextMeta?.label ?? "",
                         config: {},
                         credentials: {},
@@ -624,14 +646,20 @@ function Gateways() {
                 </div>
                 <div>
                   <Label>Ambiente</Label>
-                  <select
-                    className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm"
-                    value={form.environment}
-                    onChange={(e) => setForm({ ...form, environment: e.target.value })}
-                  >
-                    <option value="production">Produção</option>
-                    <option value="sandbox">Teste (sandbox)</option>
-                  </select>
+                  {form.provider === "nexuspag" ? (
+                    <p className="mt-1 flex h-9 items-center rounded-md border bg-muted/40 px-3 text-sm text-muted-foreground">
+                      Produção
+                    </p>
+                  ) : (
+                    <select
+                      className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm"
+                      value={form.environment}
+                      onChange={(e) => setForm({ ...form, environment: e.target.value })}
+                    >
+                      <option value="production">Produção</option>
+                      <option value="sandbox">Teste (sandbox)</option>
+                    </select>
+                  )}
                 </div>
               </div>
               {meta.credentialFields.map((f) => (

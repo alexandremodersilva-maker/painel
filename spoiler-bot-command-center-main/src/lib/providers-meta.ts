@@ -50,6 +50,37 @@ export const PROVIDERS: ProviderMeta[] = [
       "O endereço abaixo é enviado automaticamente em cada Pix e saque — não precisa cadastrar nada na NXGate.",
   },
   {
+    id: "nexuspag",
+    label: "NexusPag",
+    docs: "https://nexuspag.com/docs",
+    color: "chart-3",
+    capabilities: { cashin: true, cashout: false, balance: false, split: true, subaccounts: false },
+    credentialFields: [
+      {
+        key: "api_key",
+        label: "Chave de API",
+        type: "password",
+        required: true,
+        placeholder: "nxp_live_...",
+        help: "Chave de API da sua conta NexusPag.",
+      },
+      {
+        key: "webhook_secret",
+        label: "Webhook secret",
+        type: "password",
+        required: true,
+        help: "Segredo HMAC cadastrado em Integrações / Webhooks na NexusPag.",
+      },
+    ],
+    configFields: [],
+    requirements: [
+      "Conta NexusPag com acesso à API PIX.",
+      "Use o ambiente de produção; a chave de API e o webhook secret são validados antes do uso.",
+    ],
+    webhookHelp:
+      "A URL de webhook é enviada automaticamente. Configure o webhook secret na NexusPag; a assinatura HMAC e a validade de 5 minutos são verificadas.",
+  },
+  {
     id: "lustify",
     label: "Lustify (Internacional)",
     docs: "https://docs.lustify.dev/payments/",

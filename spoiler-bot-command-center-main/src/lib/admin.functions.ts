@@ -101,6 +101,99 @@ export const adminSetMaintenance = createServerFn({ method: "POST" })
     return settings;
   });
 
+const gatewaySplitProviders = ["nxgate", "nexuspag"] as const;
+export type GatewaySplitProvider = (typeof gatewaySplitProviders)[number];
+export type GatewaySplitSetting = {
+  provider: GatewaySplitProvider;
+  enabled: boolean;
+  percent: number;
+  recipient: string;
+};
+
+const gatewaySplitSchema = z
+  .object({
+    provider: z.enum(gatewaySplitProviders),
+    enabled: z.boolean(),
+    percent: z.number().min(0).max(99.99),
+    recipient: z.string().trim().max(255),
+  })
+  .superRefine((value, context) => {
+    if (!value.enabled) return;
+    if (value.percent <= 0)
+      context.addIssue({
+        code: "custom",
+        path: ["percent"],
+        message: "Informe um percentual maior que zero.",
+      });
+    if (!value.recipient)
+      context.addIssue({
+        code: "custom",
+        path: ["recipient"],
+        message: "Informe a conta de destino.",
+      });
+    if (
+      value.provider === "nexuspag" &&
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        value.recipient,
+      )
+    )
+      context.addIssue({
+        code: "custom",
+        path: ["recipient"],
+        message: "Informe um UUID válido da NexusPag.",
+      });
+  });
+
+export const adminGatewaySplitSettings = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const db = await requireAdmin(context);
+    const { data, error } = await db
+      .from("gateway_split_settings")
+      .select("provider,enabled,percent,recipient,updated_at,updated_by")
+      .in("provider", [...gatewaySplitProviders]);
+    if (error)
+      throw new Error(`Não foi possível carregar as configurações de split: ${error.message}`);
+    return Object.fromEntries(
+      gatewaySplitProviders.map((provider) => [
+        provider,
+        (data ?? []).find((setting) => setting.provider === provider) ?? {
+          provider,
+          enabled: false,
+          percent: 0,
+          recipient: "",
+          updated_at: null,
+          updated_by: null,
+        },
+      ]),
+    ) as Record<
+      GatewaySplitProvider,
+      GatewaySplitSetting & { updated_at: string | null; updated_by: string | null }
+    >;
+  });
+
+export const adminSetGatewaySplit = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: GatewaySplitSetting) => gatewaySplitSchema.parse(input))
+  .handler(async ({ context, data }) => {
+    const db = await requireAdmin(context);
+    const { error } = await db.from("gateway_split_settings").upsert(
+      {
+        ...data,
+        updated_at: new Date().toISOString(),
+        updated_by: context.userId,
+      },
+      { onConflict: "provider" },
+    );
+    if (error) throw new Error(`Não foi possível salvar o split: ${error.message}`);
+    await audit(db, context.userId, "gateway.split.update", "gateway_provider", data.provider, {
+      enabled: data.enabled,
+      percent: data.percent,
+      recipient: data.recipient,
+    });
+    return { ok: true };
+  });
+
 const siteSettingsFields =
   "registration_enabled,registration_message,max_users,community_goal,download_android_url,download_ios_url,download_image_url,brand_primary,brand_accent,christmas_decorations_enabled,updated_at,updated_by" as const;
 
