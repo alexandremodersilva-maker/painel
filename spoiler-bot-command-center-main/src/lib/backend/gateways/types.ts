@@ -125,8 +125,11 @@ export async function http(url: string, init: RequestInit & { timeoutMs?: number
       json?.message ??
       json?.mensagem ??
       text.slice(0, 300);
+    const details = providerErrorDetails(json?.details);
     throw new ProviderError(
-      `[${res.status}] ${typeof msg === "string" ? msg : JSON.stringify(msg)}`,
+      `[${res.status}] ${typeof msg === "string" ? msg : JSON.stringify(msg)}${
+        details ? `; detalhes: ${details}` : ""
+      }`,
       res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 409,
       res.status,
     );
@@ -136,3 +139,12 @@ export async function http(url: string, init: RequestInit & { timeoutMs?: number
 
 export const reais = (cents: number) => (cents / 100).toFixed(2);
 export const toCents = (v: number | string) => Math.round(Number(v) * 100);
+
+function providerErrorDetails(value: unknown) {
+  if (value === undefined || value === null) return null;
+  const serialized = typeof value === "string" ? value : JSON.stringify(value);
+  if (!serialized || serialized === "{}" || serialized === "[]") return null;
+  return serialized
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[email ocultado]")
+    .slice(0, 500);
+}
