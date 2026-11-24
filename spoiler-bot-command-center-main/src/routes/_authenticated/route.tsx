@@ -257,7 +257,7 @@ function Layout() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b border-transparent bg-background/30 backdrop-blur-md">
+        <header className="sticky top-0 z-30 border-b border-transparent bg-background">
           <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
               <BrandLogo markOnly className="size-8 shrink-0 lg:hidden" />
