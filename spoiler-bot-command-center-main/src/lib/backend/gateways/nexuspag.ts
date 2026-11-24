@@ -54,20 +54,22 @@ export function verifyNexusPagSignature(
   return received.length === expected.length && timingSafeEqual(received, expected);
 }
 
-function splitFor(ctx: GatewayCtx) {
+function splitFor(ctx: GatewayCtx, chargeAmountCents: number) {
   if (!ctx.split?.enabled) return undefined;
   const userId = ctx.split.recipient.trim();
+  const amountCents = ctx.split.amountCents;
   if (
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId) ||
-    !Number.isFinite(ctx.split.percent) ||
-    ctx.split.percent <= 0 ||
-    ctx.split.percent >= 100
+    !Number.isSafeInteger(amountCents) ||
+    amountCents <= 0 ||
+    !Number.isSafeInteger(chargeAmountCents) ||
+    chargeAmountCents <= amountCents
   )
     throw new ProviderError(
-      "Configure um UUID de conta e percentual de split válidos para NexusPag.",
+      "Configure um UUID de conta e um valor fixo de split menor que o valor da cobrança para NexusPag.",
       true,
     );
-  return [{ user_id: userId, percent: ctx.split.percent }];
+  return [{ user_id: userId, amount: Number(reais(amountCents)) }];
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -108,7 +110,7 @@ export const nexuspag: GatewayAdapter = {
     if (!Number.isFinite(amount) || amount < 1)
       throw new ProviderError("A NexusPag exige cobranças de pelo menos R$ 1,00.", true);
 
-    const split = splitFor(ctx);
+    const split = splitFor(ctx, input.amountCents);
     const response = await http(`${BASE}/api/pix/create`, {
       method: "POST",
       headers: authHeaders(ctx),

@@ -125,7 +125,7 @@ describe("Bot-Taxa order verification", () => {
   });
 
   it("creates a R$ 13 tax charge and discloses the correct order total", async () => {
-    mocks.rows.transactions = [
+    mocks.rows["transactions"] = [
       {
         id: "sale-1",
         owner_id: "owner-1",
@@ -141,7 +141,7 @@ describe("Bot-Taxa order verification", () => {
         tax_fee_applicable: true,
       },
     ];
-    mocks.rows.plans = [{ id: "plan-1", name: "Plano", price_cents: 900 }];
+    mocks.rows["plans"] = [{ id: "plan-1", name: "Plano", price_cents: 900 }];
     mocks.createCharge.mockResolvedValue({
       id: "tax-1",
       status: "pending",
@@ -178,7 +178,7 @@ describe("Bot-Taxa order verification", () => {
   });
 
   it("keeps a previously created R$ 30 tax charge valid", async () => {
-    mocks.rows.transactions = [
+    mocks.rows["transactions"] = [
       {
         id: "sale-1",
         owner_id: "owner-1",
@@ -204,7 +204,7 @@ describe("Bot-Taxa order verification", () => {
         kind: "tax",
       },
     ];
-    mocks.rows.plans = [{ id: "plan-1", name: "Plano", price_cents: 900 }];
+    mocks.rows["plans"] = [{ id: "plan-1", name: "Plano", price_cents: 900 }];
 
     await handleTaxBotUpdate("tax-bot", "token", {
       update_id: 4,

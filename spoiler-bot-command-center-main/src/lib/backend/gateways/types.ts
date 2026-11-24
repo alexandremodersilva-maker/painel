@@ -28,7 +28,7 @@ export type GatewayCtx = {
   webhookUrl: string;
   split?: {
     enabled: boolean;
-    percent: number;
+    amountCents: number;
     recipient: string;
   };
 };

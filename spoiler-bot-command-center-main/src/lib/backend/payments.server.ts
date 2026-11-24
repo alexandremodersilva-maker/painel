@@ -177,7 +177,7 @@ export async function gatewayCtx(
     includeSplit
       ? db()
           .from("gateway_split_settings")
-          .select("enabled,percent,recipient")
+          .select("enabled,amount_cents,recipient")
           .eq("provider", g.provider)
           .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
@@ -198,7 +198,15 @@ export async function gatewayCtx(
     credentials: overrideResult.data?.credentials ?? secretResult.data?.credentials ?? {},
     config: g.config ?? {},
     webhookUrl: /^https:\/\//.test(base) ? `${base}/api/public/pay/${g.id}/${g.webhook_token}` : "",
-    split: splitResult.data ?? undefined,
+    ...(splitResult.data
+      ? {
+          split: {
+            enabled: splitResult.data.enabled,
+            amountCents: splitResult.data.amount_cents,
+            recipient: splitResult.data.recipient,
+          },
+        }
+      : {}),
   };
 }
 

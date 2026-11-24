@@ -876,6 +876,7 @@ export type Database = {
       };
       gateway_split_settings: {
         Row: {
+          amount_cents: number;
           enabled: boolean;
           percent: number;
           provider: string;
@@ -884,6 +885,7 @@ export type Database = {
           updated_by: string | null;
         };
         Insert: {
+          amount_cents?: number;
           enabled?: boolean;
           percent?: number;
           provider: string;
@@ -892,12 +894,70 @@ export type Database = {
           updated_by?: string | null;
         };
         Update: {
+          amount_cents?: number;
           enabled?: boolean;
           percent?: number;
           provider?: string;
           recipient?: string;
           updated_at?: string;
           updated_by?: string | null;
+        };
+        Relationships: [];
+      };
+      meta_pixel_events: {
+        Row: {
+          created_at: string;
+          event_id: string;
+          event_name: string;
+          events_received: number | null;
+          id: string;
+          message: string | null;
+          owner_id: string;
+          pixel_id: string;
+          status: string;
+        };
+        Insert: {
+          created_at?: string;
+          event_id: string;
+          event_name: string;
+          events_received?: number | null;
+          id?: string;
+          message?: string | null;
+          owner_id: string;
+          pixel_id: string;
+          status: string;
+        };
+        Update: {
+          created_at?: string;
+          event_id?: string;
+          event_name?: string;
+          events_received?: number | null;
+          id?: string;
+          message?: string | null;
+          owner_id?: string;
+          pixel_id?: string;
+          status?: string;
+        };
+        Relationships: [];
+      };
+      meta_pixel_settings: {
+        Row: {
+          access_token: string | null;
+          owner_id: string;
+          pixel_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          access_token?: string | null;
+          owner_id: string;
+          pixel_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          access_token?: string | null;
+          owner_id?: string;
+          pixel_id?: string;
+          updated_at?: string;
         };
         Relationships: [];
       };

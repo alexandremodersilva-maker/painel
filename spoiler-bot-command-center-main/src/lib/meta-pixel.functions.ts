@@ -27,7 +27,12 @@ export const saveMetaPixelSettings = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data }) => {
     const { saveMetaPixelSettings } = await import("@/lib/backend/meta-pixel.server");
-    return saveMetaPixelSettings({ ownerId: context.userId, ...data });
+    return saveMetaPixelSettings({
+      ownerId: context.userId,
+      pixelId: data.pixelId,
+      clearAccessToken: data.clearAccessToken,
+      ...(data.accessToken !== undefined ? { accessToken: data.accessToken } : {}),
+    });
   });
 
 export const disconnectMetaPixel = createServerFn({ method: "POST" })

@@ -289,7 +289,7 @@ function Dashboard() {
     { name: "Pendentes", value: pending.length },
     { name: "Expiradas/falhas", value: failed.length },
   ] as const;
-  const chargeStatusColors = {
+  const chargeStatusColors: Record<string, string> = {
     Pagas: "var(--success)",
     Pendentes: "var(--warning)",
     "Expiradas/falhas": "var(--destructive)",

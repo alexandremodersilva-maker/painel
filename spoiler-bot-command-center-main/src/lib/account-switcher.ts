@@ -26,23 +26,30 @@ export function persistSavedAccounts(accounts: SavedAccount[]) {
   window.localStorage.setItem(ACCOUNT_SWITCH_KEY, JSON.stringify(accounts));
 }
 
-export function upsertSavedAccount(session: {
-  user?: { id?: string; email?: string | null; user_metadata?: { display_name?: string | null } } | null;
-  access_token?: string | null;
-  refresh_token?: string | null;
-} | null) {
-  if (!session?.user?.id || !session.access_token || !session.refresh_token) return [];
+export function upsertSavedAccount(
+  session: {
+    user?: {
+      id?: string;
+      email?: string | null;
+      user_metadata?: { display_name?: string | null };
+    } | null;
+    access_token?: string | null;
+    refresh_token?: string | null;
+  } | null,
+) {
+  const user = session?.user;
+  if (!session || !user?.id || !session.access_token || !session.refresh_token) return [];
   const accounts = readSavedAccounts();
   const next = [
     {
-      id: session.user.id,
-      email: session.user.email ?? "",
-      displayName: session.user.user_metadata?.display_name ?? null,
+      id: user.id,
+      email: user.email ?? "",
+      displayName: user.user_metadata?.display_name ?? null,
       access_token: session.access_token,
       refresh_token: session.refresh_token,
       last_used: new Date().toISOString(),
     },
-    ...accounts.filter((account) => account.id !== session.user.id),
+    ...accounts.filter((account) => account.id !== user.id),
   ].filter((account) => account.email);
   persistSavedAccounts(next);
   return next;

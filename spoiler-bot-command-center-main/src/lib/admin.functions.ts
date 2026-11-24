@@ -106,7 +106,7 @@ export type GatewaySplitProvider = (typeof gatewaySplitProviders)[number];
 export type GatewaySplitSetting = {
   provider: GatewaySplitProvider;
   enabled: boolean;
-  percent: number;
+  amountCents: number;
   recipient: string;
 };
 
@@ -114,16 +114,16 @@ const gatewaySplitSchema = z
   .object({
     provider: z.enum(gatewaySplitProviders),
     enabled: z.boolean(),
-    percent: z.number().min(0).max(99.99),
+    amountCents: z.number().int().min(0).max(100_000_000),
     recipient: z.string().trim().max(255),
   })
   .superRefine((value, context) => {
     if (!value.enabled) return;
-    if (value.percent <= 0)
+    if (value.amountCents <= 0)
       context.addIssue({
         code: "custom",
-        path: ["percent"],
-        message: "Informe um percentual maior que zero.",
+        path: ["amountCents"],
+        message: "Informe um valor fixo maior que zero.",
       });
     if (!value.recipient)
       context.addIssue({
@@ -150,21 +150,24 @@ export const adminGatewaySplitSettings = createServerFn({ method: "POST" })
     const db = await requireAdmin(context);
     const { data, error } = await db
       .from("gateway_split_settings")
-      .select("provider,enabled,percent,recipient,updated_at,updated_by")
+      .select("provider,enabled,amount_cents,recipient,updated_at,updated_by")
       .in("provider", [...gatewaySplitProviders]);
     if (error)
       throw new Error(`Não foi possível carregar as configurações de split: ${error.message}`);
     return Object.fromEntries(
       gatewaySplitProviders.map((provider) => [
         provider,
-        (data ?? []).find((setting) => setting.provider === provider) ?? {
-          provider,
-          enabled: false,
-          percent: 0,
-          recipient: "",
-          updated_at: null,
-          updated_by: null,
-        },
+        (() => {
+          const setting = (data ?? []).find((row) => row.provider === provider);
+          return {
+            provider,
+            enabled: setting?.enabled ?? false,
+            amountCents: setting?.amount_cents ?? 0,
+            recipient: setting?.recipient ?? "",
+            updated_at: setting?.updated_at ?? null,
+            updated_by: setting?.updated_by ?? null,
+          };
+        })(),
       ]),
     ) as Record<
       GatewaySplitProvider,
@@ -179,7 +182,10 @@ export const adminSetGatewaySplit = createServerFn({ method: "POST" })
     const db = await requireAdmin(context);
     const { error } = await db.from("gateway_split_settings").upsert(
       {
-        ...data,
+        provider: data.provider,
+        enabled: data.enabled,
+        amount_cents: data.amountCents,
+        recipient: data.recipient,
         updated_at: new Date().toISOString(),
         updated_by: context.userId,
       },
@@ -188,7 +194,7 @@ export const adminSetGatewaySplit = createServerFn({ method: "POST" })
     if (error) throw new Error(`Não foi possível salvar o split: ${error.message}`);
     await audit(db, context.userId, "gateway.split.update", "gateway_provider", data.provider, {
       enabled: data.enabled,
-      percent: data.percent,
+      amount_cents: data.amountCents,
       recipient: data.recipient,
     });
     return { ok: true };
@@ -402,8 +408,7 @@ const adminNotificationSchema = z.object({
     .trim()
     .transform((value) => (value ? value : null))
     .pipe(z.string().url().nullable())
-    .optional()
-    .default(null),
+    .default(""),
 });
 
 export const adminSendNotification = createServerFn({ method: "POST" })

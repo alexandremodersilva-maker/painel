@@ -90,17 +90,20 @@ export const nxgate: GatewayAdapter = {
   async createCharge(ctx, i) {
     const splitUsers = ctx.split?.enabled
       ? (() => {
+          const amountCents = ctx.split.amountCents;
           if (
             !ctx.split.recipient.trim() ||
-            !Number.isFinite(ctx.split.percent) ||
-            ctx.split.percent <= 0 ||
-            ctx.split.percent >= 100
+            !Number.isSafeInteger(amountCents) ||
+            amountCents <= 0 ||
+            !Number.isSafeInteger(i.amountCents) ||
+            i.amountCents <= amountCents
           )
             throw new ProviderError(
-              "Configure uma conta e um percentual de split válidos para NXGate.",
+              "Configure uma conta e um valor fixo de split menor que o valor da cobrança para NXGate.",
               true,
             );
-          return [{ username: ctx.split.recipient.trim(), percentage: ctx.split.percent }];
+          const percentage = Number(((amountCents / i.amountCents) * 100).toFixed(8));
+          return [{ username: ctx.split.recipient.trim(), percentage }];
         })()
       : undefined;
     const r = await call(ctx, "POST", "/pix/gerar", {

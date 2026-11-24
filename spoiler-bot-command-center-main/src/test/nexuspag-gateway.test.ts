@@ -33,7 +33,7 @@ const ctx: GatewayCtx = {
   webhookUrl: "https://tigerbot.example/api/public/pay/gateway-id/token",
   split: {
     enabled: true,
-    percent: 12.5,
+    amountCents: 500,
     recipient: "550e8400-e29b-41d4-a716-446655440000",
   },
 };
@@ -85,7 +85,7 @@ describe("NexusPag gateway", () => {
     });
   });
 
-  it("sends a NexusPag split using the destination UUID and percentage", async () => {
+  it("sends a fixed NexusPag split using the destination UUID and amount", async () => {
     const fetchMock = vi.fn(
       async (_input: RequestInfo | URL, _init?: RequestInit) =>
         new Response(
@@ -114,7 +114,7 @@ describe("NexusPag gateway", () => {
       split: [
         {
           user_id: "550e8400-e29b-41d4-a716-446655440000",
-          percent: 12.5,
+          amount: 5,
         },
       ],
     });
@@ -130,7 +130,21 @@ describe("NexusPag gateway", () => {
     };
 
     await expect(nexuspag.createCharge(invalidCtx, charge)).rejects.toThrow(
-      "Configure um UUID de conta e percentual de split válidos para NexusPag.",
+      "Configure um UUID de conta e um valor fixo de split menor que o valor da cobrança para NexusPag.",
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("blocks a fixed split equal to or above the charge amount", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const invalidCtx = {
+      ...ctx,
+      split: { ...ctx.split!, amountCents: charge.amountCents },
+    };
+
+    await expect(nexuspag.createCharge(invalidCtx, charge)).rejects.toThrow(
+      "Configure um UUID de conta e um valor fixo de split menor que o valor da cobrança para NexusPag.",
     );
     expect(fetchMock).not.toHaveBeenCalled();
   });

@@ -97,6 +97,17 @@ function formatTransactionAmount(transaction: {
   return brl(transaction.amount_cents);
 }
 
+function parseBrlAmountToCents(value: string) {
+  const normalized = value.trim().replace(",", ".");
+  if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) return Number.NaN;
+  const [reaisValue, centsValue = ""] = normalized.split(".");
+  return Number(reaisValue) * 100 + Number(centsValue.padEnd(2, "0"));
+}
+
+function formatCentsForBrlInput(amountCents: number) {
+  return (amountCents / 100).toFixed(2).replace(".", ",");
+}
+
 type AdminBotDraft = Omit<AdminBotEdit, "botId"> & { botId: string; username: string };
 const adminNotificationIcons = [
   { value: "🐯", label: "Tigre" },
@@ -172,10 +183,10 @@ function AdminPage() {
   );
   const [activeSection, setActiveSection] = useState<AdminSection>("overview");
   const [splitDraft, setSplitDraft] = useState<
-    Record<GatewaySplitProvider, { enabled: boolean; percent: string; recipient: string }>
+    Record<GatewaySplitProvider, { enabled: boolean; amount: string; recipient: string }>
   >({
-    nxgate: { enabled: false, percent: "0", recipient: "" },
-    nexuspag: { enabled: false, percent: "0", recipient: "" },
+    nxgate: { enabled: false, amount: "0,00", recipient: "" },
+    nexuspag: { enabled: false, amount: "0,00", recipient: "" },
   });
 
   const access = useQuery({ queryKey: ["admin-access"], queryFn: () => accessFn() });
@@ -197,11 +208,13 @@ function AdminPage() {
   const saveGatewaySplit = useMutation({
     mutationFn: (provider: GatewaySplitProvider) => {
       const setting = splitDraft[provider];
+      const parsedAmountCents = parseBrlAmountToCents(setting.amount);
       return setGatewaySplitFn({
         data: {
           provider,
           enabled: setting.enabled,
-          percent: Number(setting.percent),
+          amountCents:
+            Number.isSafeInteger(parsedAmountCents) || setting.enabled ? parsedAmountCents : 0,
           recipient: setting.recipient.trim(),
         },
       });
@@ -220,12 +233,12 @@ function AdminPage() {
     setSplitDraft({
       nxgate: {
         enabled: gatewaySplitSettings.data.nxgate.enabled,
-        percent: String(gatewaySplitSettings.data.nxgate.percent),
+        amount: formatCentsForBrlInput(gatewaySplitSettings.data.nxgate.amountCents),
         recipient: gatewaySplitSettings.data.nxgate.recipient,
       },
       nexuspag: {
         enabled: gatewaySplitSettings.data.nexuspag.enabled,
-        percent: String(gatewaySplitSettings.data.nexuspag.percent),
+        amount: formatCentsForBrlInput(gatewaySplitSettings.data.nexuspag.amountCents),
         recipient: gatewaySplitSettings.data.nexuspag.recipient,
       },
     });
@@ -708,10 +721,10 @@ function AdminPage() {
         {activeSection === "splits" && (
           <section className="animate-rise space-y-4 rounded-2xl border border-primary/20 bg-card p-5">
             <div>
-              <h2 className="text-lg font-semibold">Split global de pagamentos Pix</h2>
+              <h2 className="text-lg font-semibold">Split Pix por valor fixo</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Aplica-se a todas as cobranças Pix, incluindo vendas, depósitos e Bot-Taxa. O
-                repasse só é contabilizado após a confirmação do pagamento.
+                Defina separadamente quanto cada gateway repassa por cobrança Pix. Aplica-se a
+                vendas, depósitos e Bot-Taxa; o repasse só é contabilizado após a confirmação.
               </p>
             </div>
             {gatewaySplitSettings.error && (
@@ -730,7 +743,8 @@ function AdminPage() {
                       title: "NXGate",
                       accountLabel: "Usuário da conta de destino",
                       accountHelp: "Informe o username da conta NXGate que receberá o split.",
-                      percentHelp: "Percentual definido pela NXGate para esta cobrança.",
+                      amountHelp:
+                        "A NXGate recebe percentual pela API; o sistema calcula o equivalente a este valor em cada cobrança.",
                     },
                     {
                       provider: "nexuspag",
@@ -738,11 +752,10 @@ function AdminPage() {
                       accountLabel: "UUID da conta de destino",
                       accountHelp:
                         "Informe o user_id (UUID) da conta NexusPag que receberá o split.",
-                      percentHelp:
-                        "Percentual calculado sobre o valor líquido após a taxa NexusPag.",
+                      amountHelp: "Valor fixo enviado à NexusPag para cada cobrança.",
                     },
                   ] as const
-                ).map(({ provider, title, accountLabel, accountHelp, percentHelp }) => {
+                ).map(({ provider, title, accountLabel, accountHelp, amountHelp }) => {
                   const setting = splitDraft[provider];
                   return (
                     <div
@@ -769,23 +782,24 @@ function AdminPage() {
                       </div>
                       <div className="grid gap-3 sm:grid-cols-2">
                         <div>
-                          <Label htmlFor={`split-percent-${provider}`}>Percentual (%)</Label>
+                          <Label htmlFor={`split-amount-${provider}`}>
+                            Valor fixo do split (R$)
+                          </Label>
                           <Input
-                            id={`split-percent-${provider}`}
-                            type="number"
-                            min="0.01"
-                            max="99.99"
-                            step="0.01"
+                            id={`split-amount-${provider}`}
+                            type="text"
+                            inputMode="decimal"
+                            placeholder="0,00"
                             disabled={!setting.enabled}
-                            value={setting.percent}
+                            value={setting.amount}
                             onChange={(event) =>
                               setSplitDraft((current) => ({
                                 ...current,
-                                [provider]: { ...current[provider], percent: event.target.value },
+                                [provider]: { ...current[provider], amount: event.target.value },
                               }))
                             }
                           />
-                          <p className="mt-1 text-xs text-muted-foreground">{percentHelp}</p>
+                          <p className="mt-1 text-xs text-muted-foreground">{amountHelp}</p>
                         </div>
                         <div>
                           <Label htmlFor={`split-recipient-${provider}`}>{accountLabel}</Label>
@@ -816,8 +830,8 @@ function AdminPage() {
               </div>
             )}
             <p className="text-xs text-muted-foreground">
-              Se um split estiver ativo sem percentual ou destino válidos, a criação da cobrança
-              será bloqueada para evitar um pagamento sem o repasse configurado.
+              O valor do split precisa ser menor que o valor da cobrança. Se o split estiver ativo
+              sem valor ou conta de destino válidos, a cobrança será bloqueada.
             </p>
           </section>
         )}
