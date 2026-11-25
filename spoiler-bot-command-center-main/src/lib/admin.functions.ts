@@ -454,6 +454,153 @@ export const adminSendNotification = createServerFn({ method: "POST" })
     return result;
   });
 
+const globalAnnouncementFields =
+  "id,title,body,link_url,published,published_at,created_at,updated_at,created_by" as const;
+export type GlobalAnnouncement = Pick<
+  Database["public"]["Tables"]["site_announcements"]["Row"],
+  | "id"
+  | "title"
+  | "body"
+  | "link_url"
+  | "published"
+  | "published_at"
+  | "created_at"
+  | "updated_at"
+  | "created_by"
+>;
+
+export const publicGlobalAnnouncements = createServerFn({ method: "POST" }).handler(async () => {
+  const db = await adminDb();
+  const { data, error } = await db
+    .from("site_announcements")
+    .select("id,title,body,link_url,published_at,created_at")
+    .eq("published", true)
+    .order("published_at", { ascending: false })
+    .limit(20);
+  if (error) throw new Error(`Não foi possível carregar as atualizações: ${error.message}`);
+  return data ?? [];
+});
+
+export const adminGlobalAnnouncements = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const db = await requireAdmin(context);
+    const { data, error } = await db
+      .from("site_announcements")
+      .select(globalAnnouncementFields)
+      .order("created_at", { ascending: false })
+      .limit(100);
+    if (error) throw new Error(`Não foi possível carregar as notificações: ${error.message}`);
+    return data ?? [];
+  });
+
+const globalAnnouncementInputSchema = z.object({
+  id: z.string().uuid().optional(),
+  title: z.string().trim().min(1).max(100),
+  body: z.string().trim().min(1).max(1000),
+  linkUrl: z
+    .string()
+    .trim()
+    .transform((value) => (value ? value : null))
+    .pipe(z.string().url().nullable())
+    .refine((value) => value === null || /^https?:\/\//i.test(value), {
+      message: "O link precisa começar com http:// ou https://.",
+    })
+    .default(""),
+  published: z.boolean(),
+});
+
+export const adminSaveGlobalAnnouncement = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: z.infer<typeof globalAnnouncementInputSchema>) =>
+    globalAnnouncementInputSchema.parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = await requireAdmin(context);
+    const now = new Date().toISOString();
+    const values = {
+      title: data.title,
+      body: data.body,
+      link_url: data.linkUrl,
+      published: data.published,
+      published_at: data.published ? now : null,
+      updated_at: now,
+    };
+
+    if (data.id) {
+      const { data: current, error: currentError } = await db
+        .from("site_announcements")
+        .select("id,published_at")
+        .eq("id", data.id)
+        .maybeSingle();
+      if (currentError)
+        throw new Error(`Não foi possível verificar a atualização: ${currentError.message}`);
+      if (!current) throw new Error("A atualização selecionada não foi encontrada.");
+      const { data: announcement, error } = await db
+        .from("site_announcements")
+        .update({
+          ...values,
+          published_at: data.published ? (current.published_at ?? now) : null,
+        })
+        .eq("id", data.id)
+        .select(globalAnnouncementFields)
+        .single();
+      if (error) throw new Error(`Não foi possível salvar a atualização: ${error.message}`);
+      await audit(db, context.userId, "site_announcement.update", "site_announcement", data.id, {
+        title: data.title,
+        published: data.published,
+      });
+      return announcement;
+    }
+
+    const { data: announcement, error } = await db
+      .from("site_announcements")
+      .insert({
+        ...values,
+        created_by: context.userId,
+      })
+      .select(globalAnnouncementFields)
+      .single();
+    if (error) throw new Error(`Não foi possível criar a atualização: ${error.message}`);
+    await audit(
+      db,
+      context.userId,
+      "site_announcement.create",
+      "site_announcement",
+      announcement.id,
+      {
+        title: data.title,
+        published: data.published,
+      },
+    );
+    return announcement;
+  });
+
+const globalAnnouncementIdSchema = z.object({ id: z.string().uuid() });
+
+export const adminDeleteGlobalAnnouncement = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: z.infer<typeof globalAnnouncementIdSchema>) =>
+    globalAnnouncementIdSchema.parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = await requireAdmin(context);
+    const { data: current, error: currentError } = await db
+      .from("site_announcements")
+      .select("id,title")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (currentError)
+      throw new Error(`Não foi possível localizar a atualização: ${currentError.message}`);
+    if (!current) throw new Error("A atualização selecionada não foi encontrada.");
+    const { error } = await db.from("site_announcements").delete().eq("id", data.id);
+    if (error) throw new Error(`Não foi possível excluir a atualização: ${error.message}`);
+    await audit(db, context.userId, "site_announcement.delete", "site_announcement", data.id, {
+      title: current.title,
+    });
+    return { success: true };
+  });
+
 export const adminOverview = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
