@@ -4,13 +4,12 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
+  ArrowLeft,
   Bot as BotIcon,
-  Copy,
   Download,
   Eye,
   Link2,
   Plus,
-  Power,
   PowerOff,
   RefreshCw,
   Send,
@@ -68,6 +67,14 @@ export const Route = createFileRoute("/_authenticated/bot")({
 });
 
 const sb = supabase as any;
+
+type BotSummary = {
+  id: string;
+  active: boolean;
+  name?: string | null;
+  username?: string | null;
+  photo_data?: string | null;
+};
 
 function Avatar({ bot, size = 40 }: { bot: any; size?: number }) {
   return bot.photo_data ? (
@@ -436,16 +443,23 @@ function BotPage() {
   const addFn = useServerFn(addBot);
   const { data: bots = [] } = useQuery({
     queryKey: ["bots"],
-    queryFn: async () => (await sb.from("bots").select("*").order("created_at")).data ?? [],
+    queryFn: async () => {
+      const { data, error } = await sb.from("bots").select("*").order("created_at");
+      if (error) throw error;
+      return data ?? [];
+    },
   });
   const [selected, setSelected] = useState<string | null>(null);
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
-  const [cloneOpen, setCloneOpen] = useState(false);
-  const [cloneToken, setCloneToken] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [workspace, setWorkspace] = useState<"overview" | "flow" | "link-bio">("overview");
   useEffect(() => {
     if (!bots.length) setSelected(null);
-    else if (!selected || !bots.some((b: any) => b.id === selected)) setSelected(bots[0].id);
+    else if (!selected || !bots.some((b: BotSummary) => b.id === selected)) {
+      const activeBot = bots.find((b: BotSummary) => b.active);
+      setSelected((activeBot ?? bots[0]).id);
+    }
   }, [bots, selected]);
   const bot = bots.find((b: any) => b.id === selected);
 
@@ -457,6 +471,8 @@ function BotPage() {
       setToken("");
       await qc.invalidateQueries({ queryKey: ["bots"] });
       setSelected(r.id);
+      setCreateOpen(false);
+      setWorkspace("overview");
     } catch (e: any) {
       toast.error(e.message);
     } finally {
@@ -464,315 +480,234 @@ function BotPage() {
     }
   }
 
-  async function clone() {
-    if (!bot) return;
+  return (
+    <div className="space-y-6 py-4">
+      {bot ? (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <BotIcon className="size-5 text-primary" />
+              <h1 className="text-2xl font-bold">Meu bot</h1>
+              {workspace === "overview" && bots.length > 1 && (
+                <select
+                  aria-label="Selecionar bot"
+                  className="h-9 max-w-56 rounded-md border bg-background px-2 text-sm"
+                  value={bot.id}
+                  disabled={workspace !== "overview"}
+                  onChange={(event) => {
+                    setSelected(event.target.value);
+                    setWorkspace("overview");
+                  }}
+                >
+                  {bots.map((item: BotSummary) => (
+                    <option key={item.id} value={item.id}>
+                      @{item.username || item.name || "bot"}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+            {workspace === "overview" && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="outline" onClick={() => setWorkspace("link-bio")}>
+                  <Link2 className="size-4" /> Link Bio
+                </Button>
+                <Button onClick={() => setWorkspace("flow")}>
+                  <Plus className="size-4" /> Criar meu fluxo
+                </Button>
+                {canAddBot(bots.length) && (
+                  <Button variant="ghost" onClick={() => setCreateOpen(true)}>
+                    <Plus className="size-4" /> Criar bot
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+          <BotStatusCard
+            bot={bot}
+            onRemoved={async () => {
+              await qc.invalidateQueries({ queryKey: ["bots"] });
+              setWorkspace("overview");
+            }}
+          />
+          <BotWorkspace
+            key={bot.id}
+            bot={bot}
+            view={workspace}
+            onBack={() => setWorkspace("overview")}
+          />
+        </>
+      ) : (
+        <div className="flex min-h-40 items-center justify-center">
+          <Button onClick={() => setCreateOpen(true)} disabled={!canAddBot(0)}>
+            <Plus className="size-4" /> Criar bot
+          </Button>
+        </div>
+      )}
+
+      <Dialog
+        open={createOpen}
+        onOpenChange={(open) => {
+          if (!busy) setCreateOpen(open);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Conectar bot do Telegram</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Label htmlFor="new-bot-token">Token do bot</Label>
+            <Input
+              id="new-bot-token"
+              type="password"
+              autoComplete="new-password"
+              placeholder="Token fornecido pelo @BotFather"
+              value={token}
+              onChange={(event) => setToken(event.target.value)}
+            />
+            <Button className="w-full" disabled={busy || !token.trim()} onClick={add}>
+              {busy ? "Conectando…" : "Conectar bot"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function BotStatusCard({
+  bot,
+  onRemoved,
+}: {
+  bot: BotSummary;
+  onRemoved: () => void | Promise<void>;
+}) {
+  const qc = useQueryClient();
+  const statusFn = useServerFn(botStatus);
+  const activateFn = useServerFn(activateBot);
+  const deactivateFn = useServerFn(deactivateBot);
+  const status = useQuery({
+    queryKey: ["bot-status", bot.id],
+    queryFn: () => statusFn({ data: { botId: bot.id } }),
+    retry: false,
+  });
+  const [busy, setBusy] = useState(false);
+  const isOnline = Boolean(bot.active && status.data?.webhookUrl);
+
+  async function run(action: () => Promise<unknown>, successMessage: string, removed = false) {
     setBusy(true);
     try {
-      const result = await addFn({
-        data: {
-          token: cloneToken.trim(),
-          origin: window.location.origin,
-          cloneFromBotId: bot.id,
-        },
-      });
-      toast.success(`@${result.username} conectado com as configurações e produtos clonados.`);
-      setCloneToken("");
-      setCloneOpen(false);
-      await qc.invalidateQueries({ queryKey: ["bots"] });
-      setSelected(result.id);
+      await action();
+      toast.success(successMessage);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["bots"] }),
+        qc.invalidateQueries({ queryKey: ["bot-status", bot.id] }),
+      ]);
+      if (removed) await onRemoved();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível clonar o bot.");
+      toast.error(error instanceof Error ? error.message : "Não foi possível atualizar o bot.");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="space-y-6 py-4">
-      <div className="rounded-[28px] border border-border bg-card p-5 shadow-xl shadow-primary/5 sm:p-7">
-        <div className="mb-8 flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex size-16 items-center justify-center rounded-2xl border border-primary/15 bg-primary/10 text-2xl text-primary">
-              $
-            </div>
-            <div>
-              <div className="mb-1 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
-                <span className="inline-flex size-2 rounded-full bg-success" />
-                faturamento
-              </div>
-              <div className="text-4xl font-black tracking-[-0.06em] text-foreground">R$ 0,00</div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            <button className="inline-flex items-center justify-center rounded-xl border border-primary/25 bg-primary/10 px-5 py-3 text-sm font-semibold text-primary transition hover:border-primary/45 hover:bg-primary/15">
-              <Plus className="mr-2 size-4" /> Criar automaticamente
-            </button>
-            <button className="inline-flex items-center justify-center rounded-xl border border-border bg-background px-5 py-3 text-sm font-semibold text-foreground transition hover:border-primary/30 hover:bg-primary/5">
-              Conectar Bot (2/50)
-            </button>
-          </div>
-        </div>
-
-        <div className="mb-8">
-          <h1 className="text-4xl font-black tracking-[-0.06em] text-foreground sm:text-5xl">
-            Meus bots
-          </h1>
-          <p className="mt-2 text-base text-muted-foreground">
-            Gerencie seus bots do Telegram em um só lugar.
-          </p>
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-3">
-          <div className="rounded-2xl border border-border bg-background p-5">
-            <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                <BotIcon className="size-4" />
-              </span>
-              Total bots
-            </div>
-            <div className="text-5xl font-black tracking-[-0.08em] text-foreground">
-              {bots.length}
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-border bg-background p-5">
-            <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              <span className="flex size-8 items-center justify-center rounded-lg bg-success/10 text-success">
-                <Power className="size-4" />
-              </span>
-              Bots ativos
-            </div>
-            <div className="text-5xl font-black tracking-[-0.08em] text-foreground">
-              {bots.filter((b: any) => b.active && b.webhook_url).length}
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-border bg-background p-5">
-            <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              <span className="flex size-8 items-center justify-center rounded-lg bg-warning/15 text-warning">
-                <PowerOff className="size-4" />
-              </span>
-              Bots inativos
-            </div>
-            <div className="text-5xl font-black tracking-[-0.08em] text-foreground">
-              {Math.max(0, bots.length - bots.filter((b: any) => b.active && b.webhook_url).length)}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="grid gap-5 xl:grid-cols-[repeat(2,minmax(0,1fr))]">
-        {bots.map((b: any, index: number) => (
-          <button
-            key={b.id}
-            onClick={() => setSelected(b.id)}
-            className={`group rounded-[22px] border bg-card p-4 text-left transition-all duration-200 hover:-translate-y-1 hover:border-primary/35 hover:shadow-lg hover:shadow-primary/5 ${
-              b.id === selected
-                ? "border-primary/45 shadow-[0_0_0_1px_var(--primary)]"
-                : "border-border"
-            }`}
-          >
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-3">
-                <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-muted">
-                  <Avatar bot={b} size={46} />
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate text-base font-semibold text-foreground">
-                    {b.name || "Bot"}
-                  </p>
-                  <p className="truncate text-sm text-muted-foreground">@{b.username || "bot"}</p>
-                </div>
-              </div>
-              <span className="inline-flex shrink-0 items-center gap-2 rounded-full border border-success/20 bg-success/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-success">
-                <span className="size-1.5 rounded-full bg-success" />
-                Online
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 border-t border-border pt-4 text-sm">
-              <div>
-                <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                  Leads
-                </div>
-                <div className="mt-1 text-2xl font-bold text-foreground">{7 + index}</div>
-              </div>
-              <div>
-                <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                  Vendas
-                </div>
-                <div className="mt-1 text-2xl font-bold text-foreground">{index === 0 ? 0 : 0}</div>
-              </div>
-            </div>
-          </button>
-        ))}
-
-        {canAddBot(bots.length) ? (
-          <div className="flex min-h-[300px] items-center justify-center rounded-[22px] border border-dashed border-border bg-card/60 p-4">
-            <div className="flex flex-col items-center gap-4 text-center">
-              <div className="flex size-16 items-center justify-center rounded-2xl border border-primary/15 bg-primary/8 text-4xl text-primary">
-                +
-              </div>
-              <div>
-                <p className="text-xl font-semibold text-foreground">Conectar novo bot</p>
-              </div>
-              <div className="w-full max-w-xs">
-                <Input
-                  type="password"
-                  placeholder="Token do bot"
-                  value={token}
-                  onChange={(e) => setToken(e.target.value)}
-                  className="rounded-xl border-input bg-background text-foreground"
-                />
-                <Button
-                  className="mt-3 w-full rounded-xl"
-                  disabled={busy || !token.trim()}
-                  onClick={add}
-                >
-                  <Plus className="mr-2 size-4" /> {busy ? "Validando…" : "Adicionar bot"}
-                </Button>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="flex min-h-[300px] items-center justify-center rounded-[22px] border border-dashed border-border bg-card/60 p-4 text-center text-muted-foreground">
-            Limite de bots atingido.
-          </div>
-        )}
-      </div>
-
-      {bot && (
-        <>
-          <BotWorkspace key={bot.id} bot={bot} />
-          <section className="flex flex-col gap-3 rounded-2xl border bg-card p-5 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="font-semibold">Usar esta configuração em outro bot</h2>
-              <p className="text-sm text-muted-foreground">
-                Copia mensagens, produtos, mídias e ofertas. Os dados e as vendas continuam
-                separados.
-              </p>
-            </div>
-            <Button
-              variant="outline"
-              onClick={() => setCloneOpen(true)}
-              disabled={!canAddBot(bots.length)}
+    <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3">
+      <div className="flex min-w-0 items-center gap-3">
+        <Avatar bot={bot} size={44} />
+        <div className="min-w-0">
+          <p className="truncate font-semibold">
+            {bot.name || "Meu bot"}{" "}
+            <a
+              className="text-sm font-normal text-primary"
+              href={`https://t.me/${bot.username}`}
+              target="_blank"
+              rel="noreferrer"
             >
-              <Copy className="size-4" /> Clonar bot
-            </Button>
-          </section>
-          <Dialog
-            open={cloneOpen}
-            onOpenChange={(open) => {
-              if (!busy) setCloneOpen(open);
-            }}
+              @{bot.username}
+            </a>
+          </p>
+          <p className={`text-sm ${isOnline ? "text-success" : "text-muted-foreground"}`}>
+            {status.isLoading ? "Verificando status…" : isOnline ? "Online" : "Offline"}
+            {status.data?.lastError ? ` · ${status.data.lastError}` : ""}
+          </p>
+          {status.error && (
+            <p className="text-xs text-destructive">
+              Não foi possível consultar o status: {(status.error as Error).message}
+            </p>
+          )}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          onClick={() =>
+            run(
+              () => activateFn({ data: { botId: bot.id, origin: window.location.origin } }),
+              bot.active ? "Bot reiniciado." : "Bot ligado.",
+            )
+          }
+        >
+          <RefreshCw className="size-4" /> {bot.active ? "Reiniciar" : "Ligar"}
+        </Button>
+        {bot.active && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => run(() => deactivateFn({ data: { botId: bot.id } }), "Bot desligado.")}
           >
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Clonar @{bot.username}</DialogTitle>
-              </DialogHeader>
-              <div className="space-y-3">
-                <p className="text-sm text-muted-foreground">
-                  Cole o token de um bot novo criado pelo @BotFather. Ele receberá uma cópia
-                  independente dos produtos e das configurações deste bot.
-                </p>
-                <Label htmlFor="clone-bot-token">Token do novo bot</Label>
-                <Input
-                  id="clone-bot-token"
-                  type="password"
-                  autoComplete="new-password"
-                  value={cloneToken}
-                  onChange={(event) => setCloneToken(event.target.value)}
-                  placeholder="123456789:ABC..."
-                />
-                <Button className="w-full" disabled={busy || !cloneToken.trim()} onClick={clone}>
-                  {busy ? "Validando e clonando..." : "Validar token e clonar"}
-                </Button>
-              </div>
-            </DialogContent>
-          </Dialog>
-        </>
-      )}
-    </div>
+            <PowerOff className="size-4" /> Desligar
+          </Button>
+        )}
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={busy}
+          aria-label="Excluir bot"
+          onClick={() => {
+            if (confirm(`Excluir @${bot.username} do painel?`)) {
+              void run(
+                () => deactivateFn({ data: { botId: bot.id, remove: true } }),
+                "Bot excluído.",
+                true,
+              );
+            }
+          }}
+        >
+          <Trash2 className="size-4" /> Excluir
+        </Button>
+      </div>
+    </section>
   );
 }
 
-function BotWorkspace({ bot }: { bot: any }) {
-  const [tab, setTab] = useState<"settings" | "link-bio">("settings");
+function BotWorkspace({
+  bot,
+  view,
+  onBack,
+}: {
+  bot: any;
+  view: "overview" | "flow" | "link-bio";
+  onBack: () => void;
+}) {
+  if (view === "overview") return null;
   return (
     <div className="space-y-4">
-      <div
-        role="tablist"
-        aria-label={`Configuração de @${bot.username}`}
-        className="inline-flex rounded-xl border bg-card p-1"
-      >
-        <button
-          id="bot-settings-tab"
-          type="button"
-          role="tab"
-          aria-selected={tab === "settings"}
-          aria-controls="bot-settings-panel"
-          tabIndex={tab === "settings" ? 0 : -1}
-          onClick={() => setTab("settings")}
-          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition ${
-            tab === "settings"
-              ? "bg-primary text-primary-foreground shadow-sm"
-              : "text-muted-foreground"
-          }`}
-        >
-          <BotIcon className="size-4" />
-          Configuração do bot
-        </button>
-        <button
-          id="bot-link-bio-tab"
-          type="button"
-          role="tab"
-          aria-selected={tab === "link-bio"}
-          aria-controls="bot-link-bio-panel"
-          tabIndex={tab === "link-bio" ? 0 : -1}
-          onClick={() => setTab("link-bio")}
-          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition ${
-            tab === "link-bio"
-              ? "bg-primary text-primary-foreground shadow-sm"
-              : "text-muted-foreground"
-          }`}
-        >
-          <Link2 className="size-4" />
-          Link Bio
-        </button>
-      </div>
-      <div
-        id="bot-settings-panel"
-        role="tabpanel"
-        aria-labelledby="bot-settings-tab"
-        hidden={tab !== "settings"}
-      >
-        <BotEditor bot={bot} />
-      </div>
-      <div
-        id="bot-link-bio-panel"
-        role="tabpanel"
-        aria-labelledby="bot-link-bio-tab"
-        hidden={tab !== "link-bio"}
-      >
-        <LinkBioManager bot={bot} />
-      </div>
+      <Button variant="ghost" size="sm" onClick={onBack}>
+        <ArrowLeft className="size-4" /> Voltar
+      </Button>
+      {view === "flow" ? <BotEditor key={bot.id} bot={bot} /> : <LinkBioManager bot={bot} />}
     </div>
   );
 }
 
 function BotEditor({ bot }: { bot: any }) {
   const qc = useQueryClient();
-  const statusFn = useServerFn(botStatus);
-  const activateFn = useServerFn(activateBot);
-  const deactivateFn = useServerFn(deactivateBot);
   const refreshFn = useServerFn(refreshChat);
   const testFn = useServerFn(sendTestStart);
-  const status = useQuery({
-    queryKey: ["bot-status", bot.id],
-    queryFn: () => statusFn({ data: { botId: bot.id } }),
-    retry: false,
-  });
   const { data: chats = [] } = useQuery({
     queryKey: ["bot-chats", bot.id],
     queryFn: async () =>
@@ -857,7 +792,10 @@ function BotEditor({ bot }: { bot: any }) {
     try {
       await fn();
       toast.success(ok);
-      qc.invalidateQueries();
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["bot-chats", bot.id] }),
+        qc.invalidateQueries({ queryKey: ["bots"] }),
+      ]);
     } catch (e: any) {
       toast.error(e.message);
     } finally {
@@ -1014,414 +952,384 @@ function BotEditor({ bot }: { bot: any }) {
       setExporting(false);
     }
   }
-  const on = bot.active && !!status.data?.webhookUrl;
+  const [activeStep, setActiveStep] = useState("setup");
+  const steps = [
+    ["setup", "1. Conexão"],
+    ["welcome", "2. Mensagens"],
+    ["plans", "3. Planos"],
+    ["payment", "4. Pagamento"],
+    ["recovery", "5. Recuperação"],
+    ["automation", "6. Automações"],
+  ] as const;
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border bg-card p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <Avatar bot={bot} size={56} />
-            <div>
-              <p className="font-semibold">
-                {bot.name}{" "}
-                <a
-                  className="text-sm font-normal text-primary"
-                  href={`https://t.me/${bot.username}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  @{bot.username}
-                </a>
-              </p>
-              <p className={`text-sm ${on ? "text-success" : "text-warning"}`}>
-                {status.isLoading
-                  ? "Verificando…"
-                  : on
-                    ? "● Ligado — recebendo mensagens"
-                    : "● Desligado"}
-              </p>
-              {status.data?.lastError && (
-                <p className="text-xs text-destructive">
-                  Último erro do Telegram: {status.data.lastError}
-                </p>
-              )}
-              {status.data?.webhookUrl && (
-                <p className="max-w-2xl break-all text-xs text-muted-foreground">
-                  Webhook: {status.data.webhookUrl}
-                </p>
-              )}
-              {status.error && (
-                <p className="text-xs text-destructive">{(status.error as Error).message}</p>
-              )}
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              disabled={busy}
-              onClick={() =>
-                run(
-                  () => activateFn({ data: { botId: bot.id, origin: window.location.origin } }),
-                  "Bot ligado!",
-                )
-              }
-            >
-              <Power className="size-4" /> {on ? "Religar" : "Ligar"}
-            </Button>
-            {on && (
-              <Button
-                variant="outline"
-                disabled={busy}
-                onClick={() =>
-                  run(() => deactivateFn({ data: { botId: bot.id } }), "Bot desligado")
-                }
-              >
-                <PowerOff className="size-4" /> Desligar
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              disabled={busy}
-              onClick={() =>
-                confirm(`Remover @${bot.username} do painel?`) &&
-                run(() => deactivateFn({ data: { botId: bot.id, remove: true } }), "Bot removido")
-              }
-            >
-              <Trash2 className="size-4" />
-            </Button>
-          </div>
-        </div>
-        <div className="mt-4 flex gap-2">
-          <Input
-            placeholder="Seu ID do Telegram (para testar /start)"
-            value={testId}
-            onChange={(e) => setTestId(e.target.value)}
-          />
-          <Button
-            variant="outline"
-            disabled={busy || !testId}
-            onClick={() =>
-              run(
-                () => testFn({ data: { botId: bot.id, tgUserId: Number(testId) } }),
-                "Enviado! Veja no Telegram",
-              )
-            }
-          >
-            <Send className="size-4" /> Testar
-          </Button>
-        </div>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Você precisa ter mandado /start pro bot antes. Descubra seu ID com o @userinfobot.
-        </p>
-      </div>
-
-      <div className="rounded-xl border bg-card p-4">
-        <p className="mb-3 font-semibold">Grupos e canais deste bot</p>
-        <p className="mb-3 text-sm text-muted-foreground">
-          Adicione @{bot.username} como <b>administrador</b> (com permissão de convidar) no
-          grupo/canal VIP. Ele aparece aqui sozinho; se não aparecer, cole o ID (ex: -100123…) ou
-          @usuario. Os planos ligados a estes grupos aparecem neste bot.
-        </p>
-        <div className="flex gap-2">
-          <Input
-            placeholder="-1001234567890 ou @canal"
-            value={chatId}
-            onChange={(e) => setChatId(e.target.value)}
-          />
-          <Button
-            variant="outline"
-            disabled={busy || !chatId}
-            onClick={() =>
-              run(
-                () => refreshFn({ data: { botId: bot.id, chatId: chatId.trim() } }),
-                "Grupo atualizado",
-              )
-            }
-          >
-            Cadastrar
-          </Button>
-        </div>
-        <div className="mt-4 divide-y">
-          {chats.map((c: any) => (
-            <div key={c.id} className="flex items-center justify-between py-2 text-sm">
-              <div>
-                <p className="font-medium">{c.title}</p>
-                <p className="text-xs text-muted-foreground">
-                  {c.type} · {c.chat_id} · {fmtDate(c.updated_at)}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <span
-                  className={`rounded-full px-2 py-0.5 text-xs ${c.is_admin ? "bg-success/15 text-success" : "bg-destructive/15 text-destructive"}`}
-                >
-                  {c.is_admin ? "Bot admin" : "Sem admin"}
-                </span>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  onClick={() =>
-                    run(
-                      () => refreshFn({ data: { botId: bot.id, chatId: String(c.chat_id) } }),
-                      "Atualizado",
-                    )
-                  }
-                >
-                  <RefreshCw className="size-4" />
-                </Button>
-              </div>
-            </div>
-          ))}
-          {chats.length === 0 && (
-            <p className="py-2 text-sm text-muted-foreground">Nenhum grupo ainda.</p>
-          )}
-        </div>
-      </div>
-
-      <MediaChannel bot={bot} chats={chats} />
-
       <nav
         aria-label="Etapas da configuração do fluxo"
-        className="flex flex-wrap gap-2 rounded-xl border bg-card p-3"
+        className="sticky top-0 z-10 flex gap-2 overflow-x-auto rounded-xl border bg-background/95 p-2 backdrop-blur"
       >
-        {[
-          ["flow-welcome", "1. Boas-vindas"],
-          ["flow-plans", "2. Oferta e planos"],
-          ["flow-payment", "3. Pagamento"],
-          ["flow-recovery", "4. Recuperação"],
-          ["flow-automations", "5. Integrações"],
-        ].map(([target, label]) => (
-          <a
-            key={target}
-            href={`#${target}`}
-            className="rounded-lg border px-3 py-2 text-sm font-medium transition hover:border-primary/40 hover:bg-primary/5"
+        {steps.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            aria-current={activeStep === id ? "step" : undefined}
+            onClick={() => setActiveStep(id)}
+            className={`shrink-0 rounded-lg border px-3 py-2 text-sm font-medium transition ${
+              activeStep === id
+                ? "border-primary bg-primary text-primary-foreground"
+                : "bg-card hover:border-primary/40 hover:bg-primary/5"
+            }`}
           >
             {label}
-          </a>
+          </button>
         ))}
       </nav>
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,0.85fr)]">
-        <div id="flow-messages" className="space-y-3 rounded-xl border bg-card p-4">
-          <p className="font-semibold">Mensagens de @{bot.username}</p>
-          <p className="text-sm text-muted-foreground">
-            A cada /start, o bot pergunta o idioma. No modelo Aproveitar, os preços só aparecem
-            depois que a pessoa escolhe a moeda; uma oferta adicional pode ser aceita ou recusada
-            antes do pagamento. As mídias são enviadas em paralelo para responder mais rápido.
-          </p>
-          <div id="flow-welcome">
-            <Label>Título da chamada</Label>
-            <Textarea
-              value={s.welcome_text}
-              onChange={(e) => setS({ ...s, welcome_text: e.target.value })}
-            />
-          </div>
-          <div>
-            <Label>Como começar (aparece em negrito no Telegram)</Label>
-            <Textarea
-              value={s.start_help_text}
-              onChange={(e) => setS({ ...s, start_help_text: e.target.value })}
-              placeholder="Explique como consultar planos, acessos e comprovantes."
-            />
-          </div>
-          <div>
-            <Label>Texto da chamada</Label>
-            <Textarea
-              value={s.cta_text}
-              onChange={(e) => setS({ ...s, cta_text: e.target.value })}
-            />
-          </div>
-          <details className="rounded-xl border bg-background/40 p-3">
-            <summary className="cursor-pointer text-sm font-medium">
-              Traduções em inglês e espanhol
-            </summary>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2">
-              {(["en", "es"] as const).map((locale) => (
-                <div key={locale} className="space-y-3">
-                  <p className="text-xs font-semibold text-muted-foreground">
-                    {locale === "en" ? "English" : "Español"}
-                  </p>
+      {activeStep === "setup" && (
+        <>
+          <div className="rounded-xl border bg-card p-4">
+            <p className="mb-3 font-semibold">Grupos e canais deste bot</p>
+            <p className="mb-3 text-sm text-muted-foreground">
+              Adicione @{bot.username} como <b>administrador</b> (com permissão de convidar) no
+              grupo/canal VIP. Ele aparece aqui sozinho; se não aparecer, cole o ID (ex: -100123…)
+              ou @usuario. Os planos ligados a estes grupos aparecem neste bot.
+            </p>
+            <div className="flex gap-2">
+              <Input
+                placeholder="-1001234567890 ou @canal"
+                value={chatId}
+                onChange={(e) => setChatId(e.target.value)}
+              />
+              <Button
+                variant="outline"
+                disabled={busy || !chatId}
+                onClick={() =>
+                  run(
+                    () => refreshFn({ data: { botId: bot.id, chatId: chatId.trim() } }),
+                    "Grupo atualizado",
+                  )
+                }
+              >
+                Cadastrar
+              </Button>
+            </div>
+            <div className="mt-4 divide-y">
+              {chats.map((c: any) => (
+                <div key={c.id} className="flex items-center justify-between py-2 text-sm">
                   <div>
-                    <Label>Boas-vindas</Label>
-                    <Textarea
-                      value={s[`welcome_text_${locale}`]}
-                      onChange={(event) =>
-                        setS({ ...s, [`welcome_text_${locale}`]: event.target.value })
-                      }
-                    />
+                    <p className="font-medium">{c.title}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {c.type} · {c.chat_id} · {fmtDate(c.updated_at)}
+                    </p>
                   </div>
-                  <div>
-                    <Label>Texto da chamada</Label>
-                    <Textarea
-                      value={s[`cta_text_${locale}`]}
-                      onChange={(event) =>
-                        setS({ ...s, [`cta_text_${locale}`]: event.target.value })
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs ${c.is_admin ? "bg-success/15 text-success" : "bg-destructive/15 text-destructive"}`}
+                    >
+                      {c.is_admin ? "Bot admin" : "Sem admin"}
+                    </span>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={() =>
+                        run(
+                          () => refreshFn({ data: { botId: bot.id, chatId: String(c.chat_id) } }),
+                          "Atualizado",
+                        )
                       }
-                    />
-                  </div>
-                  <div>
-                    <Label>Texto do botão de acesso</Label>
-                    <Input
-                      maxLength={64}
-                      value={s[`access_button_text_${locale}`]}
-                      onChange={(event) =>
-                        setS({ ...s, [`access_button_text_${locale}`]: event.target.value })
-                      }
-                    />
-                  </div>
-                  <div>
-                    <Label>Texto do botão de destaque</Label>
-                    <Input
-                      maxLength={64}
-                      value={s[`featured_button_text_${locale}`]}
-                      onChange={(event) =>
-                        setS({ ...s, [`featured_button_text_${locale}`]: event.target.value })
-                      }
-                    />
-                  </div>
-                  <div>
-                    <Label>Ajuda inicial</Label>
-                    <Textarea
-                      value={s[`start_help_text_${locale}`]}
-                      onChange={(event) =>
-                        setS({ ...s, [`start_help_text_${locale}`]: event.target.value })
-                      }
-                    />
-                  </div>
-                  <div>
-                    <Label>Mensagem após o pagamento</Label>
-                    <Textarea
-                      value={s[`after_payment_text_${locale}`]}
-                      onChange={(event) =>
-                        setS({ ...s, [`after_payment_text_${locale}`]: event.target.value })
-                      }
-                    />
+                    >
+                      <RefreshCw className="size-4" />
+                    </Button>
                   </div>
                 </div>
               ))}
+              {chats.length === 0 && (
+                <p className="py-2 text-sm text-muted-foreground">Nenhum grupo ainda.</p>
+              )}
             </div>
-            <p className="mt-3 text-xs text-muted-foreground">
-              Se algum campo ficar vazio, o bot usa a mensagem padrão traduzida.
-            </p>
-          </details>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <Label>Texto do botão Liberar acesso</Label>
+          </div>
+
+          <MediaChannel bot={bot} chats={chats} />
+
+          <div className="flex flex-wrap items-end gap-2 rounded-xl border bg-card p-4">
+            <div className="min-w-52 flex-1">
+              <Label htmlFor="test-start-id">Enviar prévia pelo Telegram</Label>
               <Input
-                maxLength={64}
-                value={s.access_button_text}
-                onChange={(e) => setS({ ...s, access_button_text: e.target.value })}
-                placeholder="🔓 Liberar acesso"
+                id="test-start-id"
+                placeholder="Seu ID do Telegram"
+                value={testId}
+                onChange={(event) => setTestId(event.target.value)}
               />
             </div>
-            <BotButtonStyleSelect
-              label="Cor do botão Liberar acesso"
-              value={s.offer_button_style}
-              onChange={(value) => setS({ ...s, offer_button_style: value })}
-            />
+            <Button
+              variant="outline"
+              disabled={busy || !testId}
+              onClick={() =>
+                run(
+                  () => testFn({ data: { botId: bot.id, tgUserId: Number(testId) } }),
+                  "Enviado! Confira o Telegram.",
+                )
+              }
+            >
+              <Send className="size-4" /> Testar /start
+            </Button>
           </div>
-          <p className="text-xs text-muted-foreground">
-            O Telegram controla a transparência e oferece cores predefinidas; a prévia acima
-            representa os tons disponíveis no painel.
-          </p>
-          <div id="flow-offer" className="space-y-2">
-            <Label>Modelo de envio pelo Telegram</Label>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {OFFER_TEMPLATES.map((template) => (
-                <button
-                  key={template.id}
-                  type="button"
-                  onClick={() => setS({ ...s, offer_template: template.id })}
-                  className={`rounded-xl border p-3 text-left transition-all hover:-translate-y-0.5 hover:shadow-md ${
-                    s.offer_template === template.id
-                      ? "border-primary bg-primary/10 shadow-sm"
-                      : "bg-background/50 hover:border-primary/40"
-                  }`}
-                >
-                  <span className="text-sm font-semibold">{template.label}</span>
-                  <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
-                    {template.description}
-                  </span>
-                </button>
-              ))}
+        </>
+      )}
+
+      {activeStep === "welcome" && (
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,0.85fr)]">
+          <div id="flow-messages" className="space-y-3 rounded-xl border bg-card p-4">
+            <p className="font-semibold">Mensagens de @{bot.username}</p>
+            <p className="text-sm text-muted-foreground">
+              A cada /start, o bot pergunta o idioma. No modelo Aproveitar, os preços só aparecem
+              depois que a pessoa escolhe a moeda; uma oferta adicional pode ser aceita ou recusada
+              antes do pagamento. As mídias são enviadas em paralelo para responder mais rápido.
+            </p>
+            <div id="flow-welcome">
+              <Label>Título da chamada</Label>
+              <Textarea
+                value={s.welcome_text}
+                onChange={(e) => setS({ ...s, welcome_text: e.target.value })}
+              />
             </div>
-          </div>
-          {s.offer_template === "featured" && (
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div>
-                <Label>Plano em destaque antes de revelar os outros</Label>
-                <select
-                  className="mt-1 h-9 w-full rounded-md border bg-background px-3 text-sm"
-                  value={s.featured_plan_id}
-                  onChange={(e) => setS({ ...s, featured_plan_id: e.target.value })}
-                >
-                  <option value="">Destacar o primeiro plano da lista</option>
-                  {botPlans.map((plan: any) => (
-                    <option key={plan.id} value={plan.id}>
-                      {plan.name}
-                    </option>
-                  ))}
-                </select>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  A prévia terá um botão para comprar esse plano e outro para ver os demais planos.
-                </p>
+            <div>
+              <Label>Como começar (aparece em negrito no Telegram)</Label>
+              <Textarea
+                value={s.start_help_text}
+                onChange={(e) => setS({ ...s, start_help_text: e.target.value })}
+                placeholder="Explique como consultar planos, acessos e comprovantes."
+              />
+            </div>
+            <div>
+              <Label>Texto da chamada</Label>
+              <Textarea
+                value={s.cta_text}
+                onChange={(e) => setS({ ...s, cta_text: e.target.value })}
+              />
+            </div>
+            <details className="rounded-xl border bg-background/40 p-3">
+              <summary className="cursor-pointer text-sm font-medium">
+                Traduções em inglês e espanhol
+              </summary>
+              <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                {(["en", "es"] as const).map((locale) => (
+                  <div key={locale} className="space-y-3">
+                    <p className="text-xs font-semibold text-muted-foreground">
+                      {locale === "en" ? "English" : "Español"}
+                    </p>
+                    <div>
+                      <Label>Boas-vindas</Label>
+                      <Textarea
+                        value={s[`welcome_text_${locale}`]}
+                        onChange={(event) =>
+                          setS({ ...s, [`welcome_text_${locale}`]: event.target.value })
+                        }
+                      />
+                    </div>
+                    <div>
+                      <Label>Texto da chamada</Label>
+                      <Textarea
+                        value={s[`cta_text_${locale}`]}
+                        onChange={(event) =>
+                          setS({ ...s, [`cta_text_${locale}`]: event.target.value })
+                        }
+                      />
+                    </div>
+                    <div>
+                      <Label>Texto do botão de acesso</Label>
+                      <Input
+                        maxLength={64}
+                        value={s[`access_button_text_${locale}`]}
+                        onChange={(event) =>
+                          setS({ ...s, [`access_button_text_${locale}`]: event.target.value })
+                        }
+                      />
+                    </div>
+                    <div>
+                      <Label>Texto do botão de destaque</Label>
+                      <Input
+                        maxLength={64}
+                        value={s[`featured_button_text_${locale}`]}
+                        onChange={(event) =>
+                          setS({ ...s, [`featured_button_text_${locale}`]: event.target.value })
+                        }
+                      />
+                    </div>
+                    <div>
+                      <Label>Ajuda inicial</Label>
+                      <Textarea
+                        value={s[`start_help_text_${locale}`]}
+                        onChange={(event) =>
+                          setS({ ...s, [`start_help_text_${locale}`]: event.target.value })
+                        }
+                      />
+                    </div>
+                    <div>
+                      <Label>Mensagem após o pagamento</Label>
+                      <Textarea
+                        value={s[`after_payment_text_${locale}`]}
+                        onChange={(event) =>
+                          setS({ ...s, [`after_payment_text_${locale}`]: event.target.value })
+                        }
+                      />
+                    </div>
+                  </div>
+                ))}
               </div>
+              <p className="mt-3 text-xs text-muted-foreground">
+                Se algum campo ficar vazio, o bot usa a mensagem padrão traduzida.
+              </p>
+            </details>
+            <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <Label>Texto do botão de compra</Label>
+                <Label>Texto do botão Liberar acesso</Label>
                 <Input
                   maxLength={64}
-                  value={s.featured_button_text}
-                  onChange={(e) => setS({ ...s, featured_button_text: e.target.value })}
-                  placeholder="Comprar em destaque"
+                  value={s.access_button_text}
+                  onChange={(e) => setS({ ...s, access_button_text: e.target.value })}
+                  placeholder="🔓 Liberar acesso"
                 />
               </div>
               <BotButtonStyleSelect
-                label="Cor do botão em destaque"
-                value={s.featured_button_style}
-                onChange={(value) => setS({ ...s, featured_button_style: value })}
+                label="Cor do botão Liberar acesso"
+                value={s.offer_button_style}
+                onChange={(value) => setS({ ...s, offer_button_style: value })}
               />
             </div>
-          )}
-          <BotMessageMediaEditor bot={bot} stage="start" label="Mídia do /start" />
-          <div id="flow-payment">
+            <p className="text-xs text-muted-foreground">
+              O Telegram controla a transparência e oferece cores predefinidas; a prévia acima
+              representa os tons disponíveis no painel.
+            </p>
+            <div id="flow-offer" className="space-y-2">
+              <Label>Modelo de envio pelo Telegram</Label>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {OFFER_TEMPLATES.map((template) => (
+                  <button
+                    key={template.id}
+                    type="button"
+                    onClick={() => setS({ ...s, offer_template: template.id })}
+                    className={`rounded-xl border p-3 text-left transition-all hover:-translate-y-0.5 hover:shadow-md ${
+                      s.offer_template === template.id
+                        ? "border-primary bg-primary/10 shadow-sm"
+                        : "bg-background/50 hover:border-primary/40"
+                    }`}
+                  >
+                    <span className="text-sm font-semibold">{template.label}</span>
+                    <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
+                      {template.description}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            {s.offer_template === "featured" && (
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <Label>Plano em destaque antes de revelar os outros</Label>
+                  <select
+                    className="mt-1 h-9 w-full rounded-md border bg-background px-3 text-sm"
+                    value={s.featured_plan_id}
+                    onChange={(e) => setS({ ...s, featured_plan_id: e.target.value })}
+                  >
+                    <option value="">Destacar o primeiro plano da lista</option>
+                    {botPlans.map((plan: any) => (
+                      <option key={plan.id} value={plan.id}>
+                        {plan.name}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    A prévia terá um botão para comprar esse plano e outro para ver os demais
+                    planos.
+                  </p>
+                </div>
+                <div>
+                  <Label>Texto do botão de compra</Label>
+                  <Input
+                    maxLength={64}
+                    value={s.featured_button_text}
+                    onChange={(e) => setS({ ...s, featured_button_text: e.target.value })}
+                    placeholder="Comprar em destaque"
+                  />
+                </div>
+                <BotButtonStyleSelect
+                  label="Cor do botão em destaque"
+                  value={s.featured_button_style}
+                  onChange={(value) => setS({ ...s, featured_button_style: value })}
+                />
+              </div>
+            )}
+            <BotMessageMediaEditor bot={bot} stage="start" label="Mídia do /start" />
+          </div>
+          <aside className="space-y-4 xl:sticky xl:top-4">
+            <TelegramFlowPreview bot={bot} settings={s} plans={botPlans} />
+          </aside>
+        </div>
+      )}
+      {activeStep === "plans" && (
+        <section className="rounded-2xl border bg-card p-4">
+          <PlanosPanel key={bot.id} botId={bot.id} embedded />
+        </section>
+      )}
+      {activeStep === "payment" && (
+        <section className="space-y-4 rounded-2xl border bg-card p-4">
+          <div>
             <Label>Mensagem após pagamento</Label>
             <Textarea
               value={s.after_payment_text}
-              onChange={(e) => setS({ ...s, after_payment_text: e.target.value })}
+              onChange={(event) => setS({ ...s, after_payment_text: event.target.value })}
             />
           </div>
-        </div>
-        <aside className="space-y-4 xl:sticky xl:top-4">
-          <TelegramFlowPreview bot={bot} settings={s} plans={botPlans} />
-        </aside>
-      </div>
-      <section id="flow-plans" className="scroll-mt-4 rounded-2xl border bg-card p-4">
-        <PlanosPanel key={bot.id} botId={bot.id} embedded />
-      </section>
-      <section id="flow-recovery" className="scroll-mt-4 rounded-2xl border bg-card p-4">
-        <RecoveryFunnelsPanel key={bot.id} botId={bot.id} embedded />
-      </section>
-      <section id="flow-automations" className="grid scroll-mt-4 gap-3 md:grid-cols-2">
-        {[
-          {
-            title: "Integração n8n",
-            text: "Conecte etapas e serviços externos ao seu fluxo de vendas.",
-          },
-          {
-            title: "Fluxo humanizado",
-            text: "Configure conversas naturais e acompanhamento personalizado.",
-          },
-        ].map((flow) => (
-          <div key={flow.title} className="rounded-xl border bg-card p-4">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <h3 className="font-semibold">{flow.title}</h3>
-              <span className="rounded-full border border-warning/30 bg-warning/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-warning">
-                Em desenvolvimento
-              </span>
+          <PixValidity />
+        </section>
+      )}
+      {activeStep === "recovery" && (
+        <section className="rounded-2xl border bg-card p-4">
+          <RecoveryFunnelsPanel key={bot.id} botId={bot.id} embedded />
+        </section>
+      )}
+      {activeStep === "automation" && (
+        <>
+          <section className="grid gap-3 md:grid-cols-2">
+            {[
+              {
+                title: "Integração n8n",
+                text: "Conecte etapas e serviços externos ao seu fluxo de vendas.",
+              },
+              {
+                title: "Fluxo humanizado",
+                text: "Configure conversas naturais e acompanhamento personalizado.",
+              },
+            ].map((flow) => (
+              <div key={flow.title} className="rounded-xl border bg-card p-4">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <h3 className="font-semibold">{flow.title}</h3>
+                  <span className="rounded-full border border-warning/30 bg-warning/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-warning">
+                    Em desenvolvimento
+                  </span>
+                </div>
+                <p className="text-sm text-muted-foreground">{flow.text}</p>
+              </div>
+            ))}
+          </section>
+          <div className="space-y-3 rounded-2xl border bg-card p-4">
+            <p className="font-semibold">Notificação de venda</p>
+            <p className="text-sm text-muted-foreground">
+              Informe seu ID do Telegram para receber um aviso quando uma compra for aprovada.
+            </p>
+            <div className="flex gap-2">
+              <Input
+                value={notify}
+                onChange={(event) => setNotify(event.target.value)}
+                placeholder="Seu ID do Telegram"
+                inputMode="numeric"
+              />
+              <Button onClick={saveNotify}>Salvar</Button>
             </div>
-            <p className="text-sm text-muted-foreground">{flow.text}</p>
           </div>
-        ))}
-      </section>
+        </>
+      )}
       <div className="flex flex-wrap justify-end gap-2">
         <Button variant="outline" disabled={exporting} onClick={exportBotConfig}>
           <Download className="size-4" />
@@ -1429,24 +1337,6 @@ function BotEditor({ bot }: { bot: any }) {
         </Button>
         <Button onClick={saveTexts}>Salvar mensagens</Button>
       </div>
-      <div className="space-y-3 rounded-2xl border bg-card p-4">
-        <p className="font-semibold">🔔 Notificação de venda</p>
-        <p className="text-sm text-muted-foreground">
-          Cole o ID do seu chat no Telegram. A cada compra aprovada, @{bot.username} te avisa lá.
-          Antes, mande /start para o bot no seu privado. Para descobrir seu ID, fale com
-          @userinfobot.
-        </p>
-        <div className="flex gap-2">
-          <Input
-            value={notify}
-            onChange={(e) => setNotify(e.target.value)}
-            placeholder="Ex: 123456789"
-            inputMode="numeric"
-          />
-          <Button onClick={saveNotify}>Salvar</Button>
-        </div>
-      </div>
-      <PixValidity />
     </div>
   );
 }

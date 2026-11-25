@@ -134,7 +134,7 @@ const saveUserPreferences = async (
 async function activePaymentProviders() {
   const { data, error } = await db()
     .from("gateways")
-    .select("id, provider")
+    .select("id, provider, config")
     .eq("owner_id", ownerId())
     .eq("status", "active")
     .eq("cashin_enabled", true);
@@ -152,7 +152,11 @@ async function providerForCurrency(currency: BotCurrency, plans: any[]) {
     });
     if (hasFanvuePrice) return "fanvue";
   }
-  const hasLustify = providers.some((gateway: any) => gateway.provider === "lustify");
+  const hasLustify = providers.some(
+    (gateway: any) =>
+      gateway.provider === "lustify" &&
+      (currency !== "EUR" || gateway.config?.eur_enabled === "true"),
+  );
   if (!hasLustify) return null;
   const priceKey = currency === "EUR" ? "lustify_price_eur_cents" : "lustify_price_cents";
   return plans.some((plan) => Number(plan[priceKey]) >= 100 && Number(plan[priceKey]) <= 70_000)
@@ -180,6 +184,9 @@ async function availableCurrencies(plans: any[]) {
   )
     currencies.push({ currency: "USD", provider: "fanvue" });
   const hasLustify = providers.some((gateway: any) => gateway.provider === "lustify");
+  const hasLustifyEur = providers.some(
+    (gateway: any) => gateway.provider === "lustify" && gateway.config?.eur_enabled === "true",
+  );
   if (
     hasLustify &&
     plans.some((plan) => {
@@ -190,7 +197,7 @@ async function availableCurrencies(plans: any[]) {
   )
     currencies.push({ currency: "USD", provider: "lustify" });
   if (
-    hasLustify &&
+    hasLustifyEur &&
     plans.some((plan) => {
       const price = currencyPrice(plan, "EUR");
       return price !== null && price >= 100 && price <= 70_000;

@@ -85,22 +85,39 @@ export const lustify: GatewayAdapter = {
         true,
       );
 
-    const response = await http(`${BASE}/v1/links`, {
-      method: "POST",
-      headers: {
-        ...authHeaders(ctx),
-        "Idempotency-Key": input.correlationId,
-      },
-      body: JSON.stringify({
-        amount_minor: amountMinor,
-        currency,
-        title: input.description.slice(0, 100),
-        description: input.description.slice(0, 500),
-        metadata: { tigerbot_correlation_id: input.correlationId },
-        media_url: preview.toString(),
-        media_access: ["paywall"],
-      }),
-    });
+    let response: { id?: unknown; url?: unknown };
+    try {
+      response = await http(`${BASE}/v1/links`, {
+        method: "POST",
+        headers: {
+          ...authHeaders(ctx),
+          "Idempotency-Key": input.correlationId,
+        },
+        body: JSON.stringify({
+          amount_minor: amountMinor,
+          currency,
+          title: input.description.slice(0, 100),
+          description: input.description.slice(0, 500),
+          metadata: { tigerbot_correlation_id: input.correlationId },
+          media_url: preview.toString(),
+          media_access: ["paywall"],
+        }),
+      });
+    } catch (error) {
+      if (
+        error instanceof ProviderError &&
+        error.status === 503 &&
+        /no_route_available|no payment provider is currently available/i.test(error.message) &&
+        /no link was created/i.test(error.message)
+      ) {
+        throw new ProviderError(
+          `A Lustify não possui rota para ${currency} no ambiente ${ctx.environment === "sandbox" ? "de teste" : "de produção"}. Nenhum checkout foi criado. Confirme com a Lustify se sua conta e essa chave têm suporte a ${currency}.`,
+          true,
+          503,
+        );
+      }
+      throw error;
+    }
     if (typeof response?.id !== "string" || typeof response?.url !== "string")
       throw new ProviderError("A Lustify não retornou o link de checkout.", false);
 

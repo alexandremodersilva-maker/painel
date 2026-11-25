@@ -191,7 +191,7 @@ export const PROVIDERS: ProviderMeta[] = [
     configFields: [],
     requirements: [
       "Conta Lustify com API key do ambiente escolhido.",
-      "Configure o webhook mostrado após salvar. Checkout em USD; planos precisam de preço Lustify e imagem pública.",
+      "Configure o webhook mostrado após salvar. Planos precisam de preço e imagem pública. EUR só aparece quando ativado no gateway e precisa ter rota habilitada na conta Lustify; a documentação atual informa USD para produção.",
     ],
     webhookHelp:
       "Cadastre esta URL na Lustify para payment.succeeded e payment.failed; valide e salve o signing_secret no gateway.",

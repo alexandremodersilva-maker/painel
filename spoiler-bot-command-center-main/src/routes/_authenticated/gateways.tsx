@@ -487,7 +487,10 @@ function Gateways() {
                     </span>
                   )}
                   <p className="text-xs text-muted-foreground">
-                    {m?.label} · {g.provider === "lustify" ? "USD · Loja internacional" : "PIX"}
+                    {m?.label} ·{" "}
+                    {g.provider === "lustify"
+                      ? `USD${g.config?.eur_enabled === "true" ? " + EUR" : ""} · Loja internacional`
+                      : "PIX"}
                   </p>
                   <span
                     className={`mt-1 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${on ? "bg-success/15 text-success" : "bg-muted text-muted-foreground"}`}
@@ -660,6 +663,27 @@ function Gateways() {
                   onCheckedChange={(v) => setForm({ ...form, cashin_enabled: v })}
                 />
               </div>
+              {form.provider === "lustify" && (
+                <div className="space-y-2 rounded-lg border p-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <Label>Oferecer pagamentos em EUR</Label>
+                    <Switch
+                      checked={form.config?.eur_enabled === "true"}
+                      onCheckedChange={(enabled) =>
+                        setForm({
+                          ...form,
+                          config: { ...form.config, eur_enabled: enabled ? "true" : "false" },
+                        })
+                      }
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Isso libera EUR no TigerBot, mas não habilita a rota na Lustify. Ative apenas se
+                    sua conta tiver rota EUR disponível neste ambiente; no modo de teste, a Lustify
+                    pode não oferecer essa rota.
+                  </p>
+                </div>
+              )}
               <div className="flex items-center justify-between">
                 <Label>Usar para sacar</Label>
                 <Switch
