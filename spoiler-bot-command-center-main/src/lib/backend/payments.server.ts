@@ -626,6 +626,8 @@ export async function createLustifyCheckout(input: {
     throw new Error(`Não foi possível carregar o gateway Lustify: ${gatewayError.message}`);
   if (!gateway)
     throw new Error("Ative um gateway Lustify na aba Gateways para vender em moeda estrangeira.");
+  if (input.currency === "EUR" && gateway.config?.eur_enabled !== "true")
+    throw new Error("Ative EUR na configuração do gateway Lustify antes de aceitar essa moeda.");
 
   const ctx = await gatewayCtx(gateway);
   requireWebhook(ctx);
@@ -716,11 +718,15 @@ export async function createLustifyCheckout(input: {
     return pending;
   } catch (error) {
     if (error instanceof ProviderError && error.safeToRetry) {
-      await db()
+      const { error: failureUpdateError } = await db()
         .from("transactions")
         .update({ status: "failed", error: error.message })
         .eq("id", tx.id)
         .eq("status", "creating");
+      if (failureUpdateError)
+        throw new Error(
+          `A Lustify recusou o checkout e não foi possível registrar a falha: ${failureUpdateError.message}`,
+        );
     }
     throw error;
   }

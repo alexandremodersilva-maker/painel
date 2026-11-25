@@ -37,7 +37,16 @@ type PublicStorePlan = {
   duration_days: number | null;
 };
 
-type StoreLustifyGateway = { id: string } | null;
+type StoreLustifyGateway = { id: string; eurEnabled: boolean } | null;
+
+function lustifyEurEnabled(config: unknown) {
+  return (
+    typeof config === "object" &&
+    config !== null &&
+    "eur_enabled" in config &&
+    config.eur_enabled === "true"
+  );
+}
 
 async function storeBySlug(slug: string, requireEnabled = true) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -65,7 +74,7 @@ async function storeBySlug(slug: string, requireEnabled = true) {
     : false;
   const { data: lustifyGateway, error: lustifyError } = await database
     .from("gateways")
-    .select("id")
+    .select("id, config")
     .eq("owner_id", settings.owner_id)
     .eq("provider", "lustify")
     .eq("status", "active")
@@ -88,7 +97,13 @@ async function storeBySlug(slug: string, requireEnabled = true) {
     settings,
     profile,
     fanvueEnabled,
-    lustifyGateway: settings.store_enabled ? (lustifyGateway as StoreLustifyGateway) : null,
+    lustifyGateway:
+      settings.store_enabled && lustifyGateway
+        ? {
+            id: lustifyGateway.id,
+            eurEnabled: lustifyEurEnabled(lustifyGateway.config),
+          }
+        : null,
     pixEnabled: settings.store_enabled && Boolean(pixGateways?.length),
   };
 }
@@ -155,6 +170,7 @@ export const getPublicStorefront = createServerFn({ method: "GET" })
         previewVideo,
         fanvueEnabled,
         lustifyEnabled: Boolean(lustifyGateway),
+        lustifyEurEnabled: Boolean(lustifyGateway?.eurEnabled),
         pixEnabled,
         pixelId: settings.store_enabled ? (pixelSettings?.pixel_id ?? null) : null,
       },
@@ -244,6 +260,8 @@ export const createStorePurchase = createServerFn({ method: "POST" })
       data.slug,
       data.displayName,
     );
+    if (data.paymentMethod === "lustify" && data.currency === "EUR" && !lustifyGateway?.eurEnabled)
+      throw new Error("Ative EUR na configuração do gateway Lustify antes de aceitar essa moeda.");
     if (!settings.bot_id) throw new Error("Esta loja ainda não está vinculada a um bot.");
     const { data: plan, error: planError } = await database
       .from("plans")

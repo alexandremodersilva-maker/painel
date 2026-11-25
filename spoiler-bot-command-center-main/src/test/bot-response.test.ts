@@ -566,7 +566,14 @@ describe("/start sales layout", () => {
     mocks.rows = {
       gateways: [{ id: "lustify", provider: "lustify" }],
       telegram_chats: [{ chat_id: -100 }],
-      plans: [{ id: "p1", name: "Monthly", lustify_price_cents: 1299 }],
+      plans: [
+        {
+          id: "p1",
+          name: "Monthly",
+          lustify_price_cents: 1299,
+          lustify_price_eur_cents: 1599,
+        },
+      ],
       telegram_users: [{ locale: "en", selected_currency: null }],
     };
     await handleUpdate({
@@ -586,6 +593,9 @@ describe("/start sales layout", () => {
         callback_data: "currency:USD:en",
       }),
     ]);
+    expect(currencyPrompt.reply_markup.inline_keyboard.flat()).not.toContainEqual(
+      expect.objectContaining({ text: expect.stringContaining("EUR") }),
+    );
 
     mocks.send.mockClear();
     await handleUpdate({
@@ -612,7 +622,13 @@ describe("/start sales layout", () => {
       lustify_price_eur_cents: 650,
     };
     mocks.rows = {
-      gateways: [{ id: "lustify-gateway", provider: "lustify" }],
+      gateways: [
+        {
+          id: "lustify-gateway",
+          provider: "lustify",
+          config: { eur_enabled: "true" },
+        },
+      ],
       telegram_chats: [{ chat_id: -100 }],
       plans: [
         {

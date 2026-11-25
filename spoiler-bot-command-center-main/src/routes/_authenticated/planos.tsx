@@ -933,7 +933,8 @@ export function PlanosPanel({
                           placeholder="9,99"
                         />
                         <p className="mt-1.5 text-xs text-muted-foreground">
-                          € 1 a € 700. O cliente poderá escolher pagar em euros.
+                          € 1 a € 700. Só fica disponível quando EUR está ativado no gateway
+                          Lustify.
                         </p>
                       </div>
                     </div>
