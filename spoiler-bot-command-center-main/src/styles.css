@@ -1188,9 +1188,9 @@ img[src="/tigerbot-logo.png"] {
   background-image:
     linear-gradient(
       180deg,
-      oklch(0.04 0.006 343 / 0.14) 0%,
-      oklch(0.04 0.006 343 / 0.28) 48%,
-      oklch(0.04 0.006 343 / 0.46) 100%
+      oklch(0.04 0.006 343 / 0.04) 0%,
+      oklch(0.04 0.006 343 / 0.12) 48%,
+      oklch(0.04 0.006 343 / 0.24) 100%
     ),
     url("/tigerbot-background-desktop.jpg");
   background-position:
@@ -1299,9 +1299,9 @@ img[src="/tigerbot-logo.png"] {
     background-image:
       linear-gradient(
         180deg,
-        oklch(0.04 0.006 25 / 0.28) 0%,
-        oklch(0.04 0.006 25 / 0.52) 55%,
-        oklch(0.04 0.006 25 / 0.72) 100%
+        oklch(0.04 0.006 343 / 0.06) 0%,
+        oklch(0.04 0.006 343 / 0.16) 55%,
+        oklch(0.04 0.006 343 / 0.28) 100%
       ),
       url("/tigerbot-background-mobile.jpg");
     background-position:
@@ -1313,9 +1313,9 @@ img[src="/tigerbot-logo.png"] {
     background-image:
       linear-gradient(
         180deg,
-        oklch(0.04 0.006 25 / 0.28) 0%,
-        oklch(0.04 0.006 25 / 0.56) 52%,
-        oklch(0.04 0.006 25 / 0.78) 100%
+        oklch(0.04 0.006 343 / 0.06) 0%,
+        oklch(0.04 0.006 343 / 0.16) 52%,
+        oklch(0.04 0.006 343 / 0.3) 100%
       ),
       url("/tigerbot-background-mobile.jpg");
     background-position:

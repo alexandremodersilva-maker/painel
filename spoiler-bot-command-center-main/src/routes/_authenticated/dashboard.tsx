@@ -396,36 +396,75 @@ function Dashboard() {
     ? statusData.filter((item) => item.value > 0)
     : [{ name: "Sem cobranças", value: 1 }];
 
-  const recentSales = transactions
-    .filter(
-      (tx) => tx.status === "paid" && isAfterActivityClear(tx.bot_id, transactionActivityAt(tx)),
-    )
-    .sort(
-      (left, right) =>
-        +new Date(transactionActivityAt(right)) - +new Date(transactionActivityAt(left)),
-    )
-    .slice(0, 6)
-    .map((tx) => {
-      const buyer = (data?.users ?? []).find(
-        (user) =>
-          tx.bot_id &&
-          tx.tg_user_id != null &&
-          user.bot_id === tx.bot_id &&
-          String(user.tg_user_id) === String(tx.tg_user_id),
-      );
-      return {
-        id: tx.id,
-        buyer:
-          buyer?.first_name ??
-          buyer?.username ??
-          (tx.store_customer_id ? "Cliente da loja" : "Cliente"),
-        at: transactionActivityAt(tx),
-        amount:
+  const transactionAmount = (tx: DashboardTransaction) =>
+    tx.payment_currency === "USD" || tx.payment_currency === "EUR"
+      ? formatInternational(tx.provider_amount_minor ?? 0, tx.payment_currency)
+      : brl(tx.amount_cents);
+  const buyerName = (
+    botId: string | null,
+    tgUserId: number | null,
+    storeCustomerId: string | null,
+  ) => {
+    const buyer = (data?.users ?? []).find(
+      (user) =>
+        botId &&
+        tgUserId != null &&
+        user.bot_id === botId &&
+        String(user.tg_user_id) === String(tgUserId),
+    );
+    return (
+      buyer?.first_name ??
+      (buyer?.username ? `@${buyer.username}` : undefined) ??
+      (tgUserId != null ? `Telegram ${tgUserId}` : storeCustomerId ? "Cliente da loja" : "Cliente")
+    );
+  };
+  const liveEvents = [
+    ...startEvents.map((event) => ({
+      id: `start:${event.id}`,
+      kind: "start" as const,
+      label: "Start recebido",
+      buyer: buyerName(event.bot_id, event.tg_user_id, null),
+      at: event.created_at,
+      amount: null,
+    })),
+    ...transactions
+      .filter(
+        (tx) =>
+          tx.status === "paid" &&
+          inRange(transactionActivityAt(tx)) &&
+          isAfterActivityClear(tx.bot_id, transactionActivityAt(tx)),
+      )
+      .map((tx) => {
+        return {
+          id: `sale:${tx.id}`,
+          kind: "sale" as const,
+          label: "Venda aprovada",
+          buyer: buyerName(tx.bot_id, tx.tg_user_id, tx.store_customer_id),
+          at: transactionActivityAt(tx),
+          amount: transactionAmount(tx),
+        };
+      }),
+    ...transactions
+      .filter(
+        (tx) =>
+          ["pending", "creating", "processing"].includes(tx.status) &&
+          inRange(tx.created_at) &&
+          isAfterActivityClear(tx.bot_id, tx.created_at),
+      )
+      .map((tx) => ({
+        id: `payment:${tx.id}`,
+        kind: "payment" as const,
+        label:
           tx.payment_currency === "USD" || tx.payment_currency === "EUR"
-            ? formatInternational(tx.provider_amount_minor ?? 0, tx.payment_currency)
-            : brl(tx.amount_cents),
-      };
-    });
+            ? "Checkout gerado"
+            : "Pix gerado",
+        buyer: buyerName(tx.bot_id, tx.tg_user_id, tx.store_customer_id),
+        at: tx.created_at,
+        amount: transactionAmount(tx),
+      })),
+  ]
+    .sort((left, right) => +new Date(right.at) - +new Date(left.at))
+    .slice(0, 8);
   const greetingName =
     profile?.display_name?.trim().split(/\s+/)[0] || profile?.username || "empreendedor";
   const todayLabel = new Intl.DateTimeFormat("pt-BR", {
@@ -620,39 +659,54 @@ function Dashboard() {
                   <div className="flex size-9 items-center justify-center rounded-xl bg-primary/15 text-primary">
                     <Zap className="size-4" />
                   </div>
-                  <div>
-                    <h2 className="text-sm font-semibold">Vendas em tempo real</h2>
-                    <p className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
-                      <span className="size-1.5 animate-pulse rounded-full bg-success" />
-                      AO VIVO · Atualizado automaticamente
-                    </p>
-                  </div>
+                  <h2 className="flex items-center gap-2 text-sm font-semibold">
+                    <span className="size-1.5 animate-pulse rounded-full bg-success" />
+                    AO VIVO
+                  </h2>
                 </div>
-                <CheckCircle2 className="size-4 text-success" />
               </div>
-              {recentSales.length ? (
+              {liveEvents.length ? (
                 <div className="min-h-0 flex-1 divide-y divide-border/60 overflow-y-auto">
-                  {recentSales.map((sale) => (
-                    <div key={sale.id} className="flex items-center gap-3 py-3 first:pt-0">
-                      <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
-                        <UsersRound className="size-4" />
+                  {liveEvents.map((event) => {
+                    const EventIcon =
+                      event.kind === "start"
+                        ? Rocket
+                        : event.kind === "sale"
+                          ? CheckCircle2
+                          : QrCode;
+                    return (
+                      <div key={event.id} className="flex items-center gap-3 py-3 first:pt-0">
+                        <div
+                          className={cn(
+                            "flex size-9 shrink-0 items-center justify-center rounded-full",
+                            event.kind === "sale"
+                              ? "bg-success/15 text-success"
+                              : event.kind === "payment"
+                                ? "bg-primary/15 text-primary"
+                                : "bg-chart-2/15 text-chart-2",
+                          )}
+                        >
+                          <EventIcon className="size-4" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-semibold">{event.label}</p>
+                          <p className="truncate text-[11px] text-muted-foreground">
+                            {event.buyer}
+                          </p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          {event.amount && <p className="num text-xs font-bold">{event.amount}</p>}
+                          <p className="mt-0.5 text-[10px] text-muted-foreground">
+                            {timeAgo(event.at)}
+                          </p>
+                        </div>
                       </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold">Venda aprovada</p>
-                        <p className="truncate text-[11px] text-muted-foreground">{sale.buyer}</p>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <p className="num text-xs font-bold">{sale.amount}</p>
-                        <p className="mt-0.5 text-[10px] text-muted-foreground">
-                          {timeAgo(sale.at)}
-                        </p>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="flex min-h-0 flex-1 items-center justify-center rounded-xl border border-dashed border-border/70 px-4 text-center text-xs text-muted-foreground">
-                  As vendas aprovadas aparecerão aqui.
+                  Starts, vendas e pagamentos aparecerão aqui.
                 </div>
               )}
             </section>
@@ -748,9 +802,20 @@ function Dashboard() {
             </Panel>
 
             <a
-              href="#dashboard-details"
+              href="#dashboard-report"
               aria-label="Abrir relatórios detalhados"
-              className="group relative min-h-[15rem] overflow-hidden rounded-2xl border border-primary/25 shadow-[0_12px_42px_-20px_var(--primary)] transition-transform hover:-translate-y-1"
+              onClick={(event) => {
+                event.preventDefault();
+                const details = document.getElementById("dashboard-details");
+                if (details instanceof HTMLDetailsElement) {
+                  details.open = true;
+                  document.getElementById("dashboard-report")?.scrollIntoView({
+                    behavior: "smooth",
+                    block: "start",
+                  });
+                }
+              }}
+              className="group relative min-h-[15rem] cursor-pointer overflow-hidden rounded-2xl border border-primary/25 shadow-[0_12px_42px_-20px_var(--primary)] transition-transform hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <img
                 src="/tigerbot-evolution.jpg"
@@ -758,7 +823,6 @@ function Dashboard() {
                 className="absolute inset-0 size-full object-cover object-[50%_57%] transition-transform duration-500 group-hover:scale-[1.03]"
               />
               <span className="absolute inset-0 bg-gradient-to-r from-black/10 via-transparent to-black/15" />
-              <span className="sr-only">Continue evoluindo: ver relatórios</span>
             </a>
           </section>
 
@@ -771,7 +835,7 @@ function Dashboard() {
               <ArrowRight className="size-4 rotate-90 text-primary transition-transform group-open:-rotate-90" />
             </summary>
             <div className="mt-4 space-y-4">
-              <section className="grid gap-3 sm:grid-cols-3">
+              <section id="dashboard-report" className="scroll-mt-24 grid gap-3 sm:grid-cols-3">
                 <Mini
                   icon={BotIcon}
                   label="Bots ativos"
