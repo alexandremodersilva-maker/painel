@@ -17,17 +17,23 @@ import {
   YAxis,
 } from "recharts";
 import {
+  ArrowRight,
   Activity,
   Bot as BotIcon,
+  Bell,
+  CalendarDays,
   CheckCircle2,
   CircleDollarSign,
-  Clock3,
+  Crown,
+  Globe2,
   QrCode,
   Receipt,
-  Rocket,
+  RefreshCw,
+  ShoppingCart,
   TrendingUp,
   UserPlus,
-  Wallet,
+  UsersRound,
+  Zap,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { fmtDate } from "@/components/admin/ui-bits";
@@ -51,11 +57,10 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 });
 
 const periods = [
-  { k: "hoje", l: "Hoje" },
-  { k: "ontem", l: "Ontem" },
   { k: "7d", l: "7 dias" },
   { k: "30d", l: "30 dias" },
-  { k: "total", l: "Total" },
+  { k: "90d", l: "90 dias" },
+  { k: "1y", l: "1 ano" },
 ] as const;
 type Period = (typeof periods)[number]["k"];
 type DashboardTransaction = Pick<
@@ -78,7 +83,7 @@ type DashboardStartEvent = Pick<
 >;
 type DashboardUser = Pick<
   Database["public"]["Tables"]["telegram_users"]["Row"],
-  "tg_user_id" | "first_name" | "username" | "created_at" | "bot_id"
+  "tg_user_id" | "first_name" | "username" | "created_at" | "last_seen_at" | "bot_id"
 >;
 type DashboardBot = Pick<
   Database["public"]["Tables"]["bots"]["Row"],
@@ -109,13 +114,25 @@ type DashboardData = {
 function range(period: Period): [number, number] {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
-  const midnight = start.getTime();
+  if (period === "7d") start.setDate(start.getDate() - 6);
+  else if (period === "30d") start.setDate(start.getDate() - 29);
+  else if (period === "90d") start.setDate(start.getDate() - 89);
+  else {
+    start.setDate(1);
+    start.setMonth(start.getMonth() - 11);
+  }
   const now = Date.now();
-  if (period === "hoje") return [midnight, now];
-  if (period === "ontem") return [midnight - 864e5, midnight];
-  if (period === "7d") return [midnight - 6 * 864e5, now];
-  if (period === "30d") return [midnight - 29 * 864e5, now];
-  return [0, now];
+  return [start.getTime(), now];
+}
+
+function timeAgo(value: string) {
+  const elapsedMinutes = Math.floor((Date.now() - new Date(value).getTime()) / 60_000);
+  if (!Number.isFinite(elapsedMinutes) || elapsedMinutes < 0) return fmtDate(value);
+  if (elapsedMinutes < 1) return "agora";
+  if (elapsedMinutes < 60) return `há ${elapsedMinutes} min`;
+  const elapsedHours = Math.floor(elapsedMinutes / 60);
+  if (elapsedHours < 24) return `há ${elapsedHours} h`;
+  return fmtDate(value);
 }
 
 function formatInternational(minor: number, currency: "USD" | "EUR") {
@@ -135,7 +152,7 @@ function Dashboard() {
   const { user } = Route.useRouteContext();
   const { data: profile } = useProfile(user.id);
   const queryClient = useQueryClient();
-  const [period, setPeriod] = useState<Period>("hoje");
+  const [period, setPeriod] = useState<Period>("7d");
   useEffect(() => {
     let active = true;
     let channel: ReturnType<typeof supabase.channel> | undefined;
@@ -203,7 +220,7 @@ function Dashboard() {
           .limit(10000),
         supabase
           .from("telegram_users")
-          .select("tg_user_id,first_name,username,created_at,bot_id")
+          .select("tg_user_id,first_name,username,created_at,last_seen_at,bot_id")
           .order("created_at", { ascending: false })
           .limit(5000),
         supabase.from("bots").select("id,name,username,active,webhook_url").order("created_at"),
@@ -259,6 +276,14 @@ function Dashboard() {
   const paid = transactions.filter(
     (tx) => tx.status === "paid" && inRange(tx.paid_at ?? tx.created_at),
   );
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const paidToday = transactions.filter(
+    (tx) =>
+      tx.status === "paid" &&
+      new Date(tx.paid_at ?? tx.created_at).getTime() >= todayStart.getTime(),
+  );
+  const activeClients = (data?.users ?? []).filter((user) => inRange(user.last_seen_at)).length;
   const pending = visibleSales.filter((tx) =>
     ["pending", "creating", "processing"].includes(tx.status),
   );
@@ -299,26 +324,53 @@ function Dashboard() {
     0,
   );
 
-  const daily = Array.from({ length: 14 }, (_, index) => {
+  const bucketCount = period === "1y" ? 12 : Number.parseInt(period, 10);
+  const daily = Array.from({ length: bucketCount }, (_, index) => {
     const date = new Date();
     date.setHours(0, 0, 0, 0);
-    date.setDate(date.getDate() - (13 - index));
-    const key = date.toDateString();
-    const dayTransactions = transactions.filter(
-      (tx) => tx.status === "paid" && new Date(tx.paid_at ?? tx.created_at).toDateString() === key,
+    if (period === "1y") {
+      date.setDate(1);
+      date.setMonth(date.getMonth() - (bucketCount - index - 1));
+    } else {
+      date.setDate(date.getDate() - (bucketCount - index - 1));
+    }
+    const matchesBucket = (value: string) => {
+      const eventDate = new Date(value);
+      return period === "1y"
+        ? eventDate.getFullYear() === date.getFullYear() && eventDate.getMonth() === date.getMonth()
+        : eventDate.toDateString() === date.toDateString();
+    };
+    const bucketTransactions = transactions.filter(
+      (tx) =>
+        tx.status === "paid" &&
+        inRange(tx.paid_at ?? tx.created_at) &&
+        matchesBucket(tx.paid_at ?? tx.created_at),
     );
-    const dayTransactionsBrl = dayTransactions.filter(
+    const bucketTransactionsBrl = bucketTransactions.filter(
       (tx) => !["USD", "EUR"].includes(tx.payment_currency ?? ""),
     );
-    const dayStarts = startEvents.filter(
-      (event) => new Date(event.created_at).toDateString() === key,
+    const bucketStarts = (data?.startEvents ?? []).filter(
+      (event) =>
+        matchesBucket(event.created_at) && isAfterActivityClear(event.bot_id, event.created_at),
+    ).length;
+    const bucketLeads = (data?.users ?? []).filter(
+      (user) => matchesBucket(user.created_at) && inRange(user.created_at),
+    ).length;
+    const bucketSales = bucketTransactions.filter((tx) =>
+      isAfterActivityClear(tx.bot_id, transactionActivityAt(tx)),
     ).length;
     return {
-      day: date.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }),
+      day:
+        period === "1y"
+          ? date.toLocaleDateString("pt-BR", { month: "short" })
+          : date.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }),
       revenue:
-        dayTransactionsBrl.reduce((sum: number, tx) => sum + Number(tx.amount_cents || 0), 0) / 100,
-      starts: dayStarts,
-      sales: dayTransactions.length,
+        bucketTransactionsBrl.reduce((sum: number, tx) => sum + Number(tx.amount_cents || 0), 0) /
+        100,
+      starts: bucketStarts,
+      sales: bucketSales,
+      leads: bucketLeads,
+      conversion: bucketStarts ? (bucketSales / bucketStarts) * 100 : 0,
     };
   });
 
@@ -335,7 +387,7 @@ function Dashboard() {
       };
     })
     .filter((plan) => plan.sales > 0)
-    .sort((a, b) => b.revenue - a.revenue)
+    .sort((a, b) => b.sales - a.sales || b.revenue - a.revenue)
     .slice(0, 5);
 
   const statusData = chargeStatusData;
@@ -344,150 +396,96 @@ function Dashboard() {
     ? statusData.filter((item) => item.value > 0)
     : [{ name: "Sem cobranças", value: 1 }];
 
-  const activity = [
-    ...(data?.startEvents ?? [])
-      .filter(
-        (event) =>
-          inRange(event.created_at) && isAfterActivityClear(event.bot_id, event.created_at),
-      )
-      .map((event) => {
-        const user = (data?.users ?? []).find(
-          (candidate) =>
-            candidate.bot_id === event.bot_id &&
-            String(candidate.tg_user_id) === String(event.tg_user_id),
-        );
-        const bot = (data?.bots ?? []).find((candidate) => candidate.id === event.bot_id);
-        const person = user
-          ? `${user.first_name ?? user.username ?? `ID ${event.tg_user_id}`}${
-              user.username ? ` (@${user.username})` : ""
-            }`
-          : `ID ${event.tg_user_id}`;
-        return {
-          at: event.created_at,
-          kind: "start",
-          text: `Iniciou ${bot?.username ? `@${bot.username}` : "o bot"} · ${person}`,
-        };
-      }),
-    ...(data?.users ?? [])
-      .filter((user) => isAfterActivityClear(user.bot_id, user.created_at))
-      .slice(0, 10)
-      .map((user) => ({
-        at: user.created_at,
-        kind: "lead",
-        text: `Novo contato: ${user.first_name ?? user.username ?? user.tg_user_id}`,
-      })),
-    ...transactions
-      .filter(
-        (tx) =>
-          ["creating", "processing", "pending", "paid", "expired", "failed"].includes(tx.status) &&
-          (tx.status === "paid" || isAfterActivityClear(tx.bot_id, transactionActivityAt(tx))),
-      )
-      .slice(0, 15)
-      .map((tx) => {
-        const buyer = (data?.users ?? []).find(
-          (user) =>
-            tx.bot_id &&
-            tx.tg_user_id != null &&
-            user.bot_id === tx.bot_id &&
-            String(user.tg_user_id) === String(tx.tg_user_id),
-        );
-        const buyerName = buyer
-          ? `${buyer.first_name ?? buyer.username ?? `ID ${tx.tg_user_id}`}${
-              buyer.username ? ` (@${buyer.username})` : ""
-            }`
-          : tx.store_customer_id
-            ? "Cliente da loja"
-            : "Cliente";
-        const status =
-          tx.status === "paid"
-            ? {
-                kind: "paid",
-                text:
-                  tx.payment_currency === "USD"
-                    ? "Pagamento internacional confirmado"
-                    : "Pix confirmado",
-              }
-            : ["pending", "creating", "processing"].includes(tx.status)
-              ? {
-                  kind: "pix",
-                  text:
-                    tx.payment_currency === "USD" || tx.payment_currency === "EUR"
-                      ? "Checkout internacional criado"
-                      : tx.status === "pending"
-                        ? "Pix gerado"
-                        : "Cobrança em processamento",
-                }
-              : {
-                  kind: "failed",
-                  text:
-                    tx.payment_currency === "USD"
-                      ? "Checkout internacional não concluído"
-                      : tx.status === "expired"
-                        ? "Pix expirado"
-                        : "Pix não concluído",
-                };
-        const amount =
+  const recentSales = transactions
+    .filter(
+      (tx) => tx.status === "paid" && isAfterActivityClear(tx.bot_id, transactionActivityAt(tx)),
+    )
+    .sort(
+      (left, right) =>
+        +new Date(transactionActivityAt(right)) - +new Date(transactionActivityAt(left)),
+    )
+    .slice(0, 6)
+    .map((tx) => {
+      const buyer = (data?.users ?? []).find(
+        (user) =>
+          tx.bot_id &&
+          tx.tg_user_id != null &&
+          user.bot_id === tx.bot_id &&
+          String(user.tg_user_id) === String(tx.tg_user_id),
+      );
+      return {
+        id: tx.id,
+        buyer:
+          buyer?.first_name ??
+          buyer?.username ??
+          (tx.store_customer_id ? "Cliente da loja" : "Cliente"),
+        at: transactionActivityAt(tx),
+        amount:
           tx.payment_currency === "USD" || tx.payment_currency === "EUR"
             ? formatInternational(tx.provider_amount_minor ?? 0, tx.payment_currency)
-            : brl(tx.amount_cents);
-        return {
-          at: transactionActivityAt(tx),
-          kind: status.kind,
-          text: `${status.text} · ${amount}`,
-          detail: buyerName,
-        };
-      }),
-  ]
-    .sort((a, b) => +new Date(b.at) - +new Date(a.at))
-    .slice(0, 10);
+            : brl(tx.amount_cents),
+      };
+    });
+  const greetingName =
+    profile?.display_name?.trim().split(/\s+/)[0] || profile?.username || "empreendedor";
+  const todayLabel = new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(new Date());
+  const currencyData = [
+    { name: "BRL", value: paidBrl.length, color: "var(--primary)" },
+    { name: "USD", value: paidUsd.length, color: "var(--chart-2)" },
+    { name: "EUR", value: paidEur.length, color: "var(--chart-3)" },
+  ];
+  const hasCurrencyData = currencyData.some((item) => item.value > 0);
 
   return (
-    <div className="dashboard-page space-y-4 sm:space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="dashboard-page space-y-5 sm:space-y-7">
+      <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
-            Painel de controle
+          <p className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-primary">
+            <Crown className="size-3.5" /> Painel TigerBot
           </p>
-          <h1 className="text-3xl font-semibold tracking-[-0.035em] text-foreground sm:text-4xl">
-            Olá, {profile?.username ? `@${profile.username}` : "empreendedor"}!
+          <h1 className="text-3xl font-bold tracking-[-0.04em] text-foreground sm:text-4xl">
+            Olá, {greetingName}!
           </h1>
-          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground">
-            Aqui está o resumo das suas vendas e do desempenho dos seus bots.
+          <p className="mt-1 text-sm text-muted-foreground">
+            Aqui está o resumo da sua operação hoje.
           </p>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => refetch()}
-          disabled={isFetching}
-          className="rounded-full border-border/80 bg-card/70"
-        >
-          <Activity className={cn("size-4", isFetching && "animate-pulse")} />
-          {isFetching ? "Atualizando" : "Atualizar"}
-        </Button>
-      </div>
-
-      {!Capacitor.isNativePlatform() && <AppDownloadCard />}
-
-      <div className="flex gap-1 overflow-x-auto rounded-2xl border border-border/80 bg-card/80 p-1.5 shadow-sm">
-        {periods.map((item) => (
-          <button
-            key={item.k}
-            onClick={() => setPeriod(item.k)}
-            className={cn(
-              "shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-all sm:px-4 sm:text-sm",
-              period === item.k
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted-foreground hover:bg-primary/5 hover:text-foreground",
-            )}
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={() => refetch()}
+            disabled={isFetching}
+            className="relative size-10 rounded-xl border-border/80 bg-card/80"
+            aria-label="Atualizar dashboard"
           >
-            {item.l}
-          </button>
-        ))}
-        <span className="ml-auto hidden shrink-0 self-center text-xs text-muted-foreground sm:block">
-          Atualização automática · 30s
-        </span>
-      </div>
+            <Bell className={cn("size-4", isFetching && "animate-pulse")} />
+            {pending.length > 0 && (
+              <span className="absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-primary text-[9px] font-bold text-primary-foreground">
+                {Math.min(pending.length, 9)}
+              </span>
+            )}
+          </Button>
+          <div className="flex h-10 items-center gap-2 rounded-xl border border-border/80 bg-card/80 px-3 text-xs font-medium text-foreground">
+            <CalendarDays className="size-4 text-primary" />
+            <span>Hoje, {todayLabel}</span>
+          </div>
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={() => refetch()}
+            disabled={isFetching}
+            className="size-10 rounded-xl border-border/80 bg-card/80"
+            aria-label="Sincronizar agora"
+          >
+            <RefreshCw className={cn("size-4", isFetching && "animate-spin")} />
+          </Button>
+        </div>
+      </header>
 
       {error ? (
         <div className="glass rounded-2xl p-8 text-center">
@@ -508,287 +506,73 @@ function Dashboard() {
           <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <Metric
               icon={CircleDollarSign}
-              label="Faturamento em BRL"
+              label="Faturamento BRL"
               value={brl(revenue)}
-              hint={`${paidBrl.length} venda(s) aprovadas`}
+              hint={`${paidBrl.length} venda(s) no período`}
               tone="primary"
+              trend={daily.map((item) => item.revenue)}
             />
             <Metric
-              icon={CheckCircle2}
-              label="Vendas pagas"
-              value={paid.length}
-              hint={`${paidBrl.length} BRL · ${paidUsd.length} USD · ${paidEur.length} EUR`}
+              icon={ShoppingCart}
+              label="Vendas hoje"
+              value={paidToday.length}
+              hint="Pagamentos aprovados"
               tone="accent"
+              trend={daily.map((item) => item.sales)}
             />
             <Metric
-              icon={UserPlus}
-              label="Leads"
-              value={data?.users.length ?? 0}
-              hint="Contatos cadastrados nos bots"
+              icon={UsersRound}
+              label="Clientes ativos"
+              value={activeClients}
+              hint="Ativos no período selecionado"
               tone="mint"
+              trend={daily.map((item) => item.leads)}
             />
             <Metric
               icon={TrendingUp}
               label="Conversão"
               value={`${conversionRate}%`}
-              hint={`${startEvents.length} início(s) no período`}
+              hint={`${startEvents.length} início(s) do bot`}
               tone="amber"
+              trend={daily.map((item) => item.conversion)}
             />
           </section>
 
-          <section className="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(18rem,0.8fr)]">
-            <div className="min-w-0">
-              <Panel
-                title="Faturamento ao longo do tempo"
-                subtitle="Vendas pagas · últimos 14 dias"
-                icon={TrendingUp}
-              >
-                <div className="h-48 sm:h-60 lg:h-72">
-                  <ResponsiveContainer>
-                    <AreaChart data={daily} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-                      <defs>
-                        <linearGradient id="revenue-fill" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.42} />
-                          <stop offset="100%" stopColor="var(--primary)" stopOpacity={0.02} />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid
-                        strokeDasharray="3 3"
-                        stroke="var(--border)"
-                        vertical={false}
-                      />
-                      <XAxis
-                        dataKey="day"
-                        stroke="var(--muted-foreground)"
-                        fontSize={11}
-                        tickLine={false}
-                        axisLine={false}
-                        tickMargin={8}
-                        minTickGap={20}
-                      />
-                      <YAxis
-                        stroke="var(--muted-foreground)"
-                        fontSize={11}
-                        width={56}
-                        tickLine={false}
-                        axisLine={false}
-                        tickFormatter={(value: number) => formatCompactBrl(value)}
-                      />
-                      <Tooltip
-                        contentStyle={tooltipStyle}
-                        cursor={false}
-                        formatter={(value) => [brl(Math.round(Number(value) * 100)), "Faturamento"]}
-                      />
-                      <Area
-                        type="monotone"
-                        dataKey="revenue"
-                        stroke="var(--primary)"
-                        strokeWidth={3}
-                        strokeLinecap="round"
-                        fill="url(#revenue-fill)"
-                        activeDot={{ r: 5, strokeWidth: 3, stroke: "var(--card)" }}
-                        animationBegin={100}
-                        animationDuration={900}
-                        animationEasing="ease-out"
-                      />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                </div>
-              </Panel>
-            </div>
-
-            <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-1">
-              <div className="grid grid-cols-2 gap-2 sm:col-span-2 sm:gap-3 xl:col-span-1">
-                <Mini icon={Wallet} label="Saldo conectado" value={brl(gatewayBalance)} />
-                <Mini icon={Clock3} label="Pix pendente" value={brl(pendingAmount)} />
-              </div>
-              <section className="glass flex h-[18rem] min-h-0 flex-col rounded-2xl p-3 sm:col-span-2 sm:h-[23rem] sm:p-4 xl:col-span-1">
-                <div className="flex items-center gap-3">
-                  <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                    <Activity className="size-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-sm font-semibold">Atividade recente</h2>
-                    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <span className="size-1.5 animate-pulse rounded-full bg-success" />
-                      AO VIVO · Atualizada em tempo real
-                    </p>
-                  </div>
-                </div>
-                {activity.length ? (
-                  <div className="mt-4 min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1">
-                    {activity.map((item, index) => {
-                      const Icon =
-                        item.kind === "start"
-                          ? Rocket
-                          : item.kind === "lead"
-                            ? UserPlus
-                            : item.kind === "paid"
-                              ? CheckCircle2
-                              : item.kind === "failed"
-                                ? Clock3
-                                : QrCode;
-                      return (
-                        <div
-                          key={`${item.at}-${index}`}
-                          className="flex items-start gap-2.5 rounded-xl bg-muted/50 px-3 py-2.5"
-                        >
-                          <div
-                            className={cn(
-                              "mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg",
-                              item.kind === "paid"
-                                ? "bg-success/15 text-success"
-                                : item.kind === "failed"
-                                  ? "bg-destructive/10 text-destructive"
-                                  : item.kind === "pix"
-                                    ? "bg-warning/15 text-warning"
-                                    : "bg-primary/15 text-primary",
-                            )}
-                          >
-                            <Icon className="size-3.5" />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="text-xs font-medium leading-4">{item.text}</p>
-                            {"detail" in item && typeof item.detail === "string" && item.detail && (
-                              <p className="mt-0.5 break-words text-[11px] leading-4 text-muted-foreground">
-                                {item.detail}
-                              </p>
-                            )}
-                            <span className="mt-1 block text-[10px] text-muted-foreground">
-                              {fmtDate(item.at)}
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="mt-4 flex min-h-0 flex-1 items-center justify-center rounded-xl border border-dashed px-4 text-center text-xs text-muted-foreground">
-                    As atividades do painel aparecerão aqui.
-                  </div>
-                )}
-              </section>
-            </div>
-          </section>
-
-          <section className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-            <Metric
-              icon={BotIcon}
-              label="Bots ativos"
-              value={`${activeBots}/${data?.bots.length ?? 0}`}
-              hint={`${data?.gateways.length ?? 0} gateways conectados`}
-              tone="mint"
-            />
-            <Mini icon={TrendingUp} label="Ticket médio" value={brl(ticket)} />
-            <Mini icon={QrCode} label="Cobranças no período" value={chargeCount} />
-          </section>
-
-          <section className="grid gap-4 xl:grid-cols-2">
-            <Panel title="Cobranças" subtitle="Situação no período" icon={Receipt}>
-              <div className="relative h-56 sm:h-64">
-                <ResponsiveContainer>
-                  <PieChart>
-                    <Pie
-                      data={chartStatusData}
-                      dataKey="value"
-                      nameKey="name"
-                      innerRadius={66}
-                      outerRadius={100}
-                      paddingAngle={5}
-                      stroke="var(--background)"
-                      strokeWidth={3}
-                      animationDuration={600}
-                      animationEasing="ease-out"
+          <section
+            id="dashboard-chart"
+            className="grid gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(19rem,0.9fr)]"
+          >
+            <Panel
+              title="Seu faturamento"
+              subtitle="Vendas pagas · valores em BRL"
+              icon={TrendingUp}
+              actions={
+                <div className="flex items-center gap-1 rounded-full border border-border/70 bg-background/70 p-1">
+                  {periods.map((item) => (
+                    <button
+                      key={item.k}
+                      type="button"
+                      onClick={() => setPeriod(item.k)}
+                      className={cn(
+                        "rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors sm:px-3 sm:text-xs",
+                        period === item.k
+                          ? "bg-primary text-primary-foreground shadow-[0_0_16px_color-mix(in_oklab,var(--primary)_40%,transparent)]"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
                     >
-                      {chartStatusData.map((item) => (
-                        <Cell
-                          key={item.name}
-                          fill={hasStatusData ? chargeStatusColors[item.name] : "var(--muted)"}
-                        />
-                      ))}
-                    </Pie>
-                    {hasStatusData && <Tooltip contentStyle={tooltipStyle} />}
-                  </PieChart>
-                </ResponsiveContainer>
-                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                  <span className="num text-2xl font-bold">{chargeCount}</span>
-                  <span className="text-[11px] text-muted-foreground">no período</span>
-                </div>
-                <div className="absolute inset-x-0 bottom-0 flex flex-wrap justify-center gap-3 text-xs">
-                  {statusData.map((item) => (
-                    <span
-                      key={item.name}
-                      className="flex items-center gap-1.5 text-muted-foreground"
-                    >
-                      <span
-                        className="size-2 rounded-full"
-                        style={{ backgroundColor: chargeStatusColors[item.name] }}
-                      />
-                      {item.name} ({item.value})
-                    </span>
+                      {item.l}
+                    </button>
                   ))}
                 </div>
-              </div>
-            </Panel>
-            <Panel
-              title="Planos mais vendidos"
-              subtitle="Ordenados por faturamento"
-              icon={TrendingUp}
+              }
             >
-              {planPerformance.length ? (
-                <div className="space-y-4 pt-2">
-                  {planPerformance.map((plan, index) => {
-                    const maxRevenue = Math.max(...planPerformance.map((item) => item.revenue), 1);
-                    return (
-                      <div key={plan.name}>
-                        <div className="mb-1.5 flex items-center justify-between gap-3">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <span className="num flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-xs font-semibold text-primary">
-                              {index + 1}
-                            </span>
-                            <span className="truncate text-sm font-medium">{plan.name}</span>
-                            <span className="shrink-0 text-xs text-muted-foreground">
-                              {plan.sales} vendas
-                            </span>
-                          </div>
-                          <span className="num shrink-0 text-sm font-semibold">
-                            {brl(plan.revenue)}
-                          </span>
-                        </div>
-                        <div className="h-2 overflow-hidden rounded-full bg-muted">
-                          <div
-                            className="h-full rounded-full bg-gradient-aurora transition-[width] duration-700"
-                            style={{ width: `${(plan.revenue / maxRevenue) * 100}%` }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <EmptyChart text="Os planos aparecem após a primeira venda aprovada." />
-              )}
-            </Panel>
-          </section>
-
-          <section className="grid gap-4">
-            <Panel title="Starts e vendas por dia" subtitle="Últimos 14 dias" icon={UserPlus}>
-              <div className="h-64">
+              <div className="h-56 sm:h-64">
                 <ResponsiveContainer>
-                  <BarChart
-                    data={daily}
-                    margin={{ top: 8, right: 4, left: -18, bottom: 0 }}
-                    barCategoryGap="34%"
-                    barGap={5}
-                  >
+                  <AreaChart data={daily} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
                     <defs>
-                      <linearGradient id="starts-fill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="var(--chart-2)" stopOpacity={0.95} />
-                        <stop offset="100%" stopColor="var(--chart-2)" stopOpacity={0.48} />
-                      </linearGradient>
-                      <linearGradient id="sales-fill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.98} />
-                        <stop offset="100%" stopColor="var(--primary)" stopOpacity={0.52} />
+                      <linearGradient id="revenue-fill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.5} />
+                        <stop offset="100%" stopColor="var(--primary)" stopOpacity={0.01} />
                       </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
@@ -798,42 +582,309 @@ function Dashboard() {
                       fontSize={10}
                       tickLine={false}
                       axisLine={false}
+                      tickMargin={8}
+                      minTickGap={22}
                     />
                     <YAxis
                       stroke="var(--muted-foreground)"
-                      fontSize={11}
-                      allowDecimals={false}
-                      width={30}
+                      fontSize={10}
+                      width={54}
                       tickLine={false}
                       axisLine={false}
+                      tickFormatter={(value: number) => formatCompactBrl(value)}
                     />
                     <Tooltip
                       contentStyle={tooltipStyle}
-                      cursor={{ fill: "color-mix(in oklab, var(--primary) 8%, transparent)" }}
+                      cursor={false}
+                      formatter={(value) => [brl(Math.round(Number(value) * 100)), "Faturamento"]}
                     />
-                    <Bar
-                      dataKey="starts"
-                      name="Starts"
-                      fill="url(#starts-fill)"
-                      radius={[7, 7, 0, 0]}
-                      animationBegin={80}
-                      animationDuration={800}
+                    <Area
+                      type="monotone"
+                      dataKey="revenue"
+                      stroke="var(--primary)"
+                      strokeWidth={3}
+                      strokeLinecap="round"
+                      fill="url(#revenue-fill)"
+                      activeDot={{ r: 5, strokeWidth: 3, stroke: "var(--card)" }}
+                      animationDuration={900}
                       animationEasing="ease-out"
                     />
-                    <Bar
-                      dataKey="sales"
-                      name="Vendas pagas"
-                      fill="url(#sales-fill)"
-                      radius={[7, 7, 0, 0]}
-                      animationBegin={160}
-                      animationDuration={800}
-                      animationEasing="ease-out"
-                    />
-                  </BarChart>
+                  </AreaChart>
                 </ResponsiveContainer>
               </div>
             </Panel>
+
+            <section className="glass flex min-h-[20rem] min-w-0 flex-col rounded-2xl p-4 sm:p-5">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex size-9 items-center justify-center rounded-xl bg-primary/15 text-primary">
+                    <Zap className="size-4" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-semibold">Vendas em tempo real</h2>
+                    <p className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                      <span className="size-1.5 animate-pulse rounded-full bg-success" />
+                      AO VIVO · Atualizado automaticamente
+                    </p>
+                  </div>
+                </div>
+                <CheckCircle2 className="size-4 text-success" />
+              </div>
+              {recentSales.length ? (
+                <div className="min-h-0 flex-1 divide-y divide-border/60 overflow-y-auto">
+                  {recentSales.map((sale) => (
+                    <div key={sale.id} className="flex items-center gap-3 py-3 first:pt-0">
+                      <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+                        <UsersRound className="size-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-semibold">Venda aprovada</p>
+                        <p className="truncate text-[11px] text-muted-foreground">{sale.buyer}</p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="num text-xs font-bold">{sale.amount}</p>
+                        <p className="mt-0.5 text-[10px] text-muted-foreground">
+                          {timeAgo(sale.at)}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex min-h-0 flex-1 items-center justify-center rounded-xl border border-dashed border-border/70 px-4 text-center text-xs text-muted-foreground">
+                  As vendas aprovadas aparecerão aqui.
+                </div>
+              )}
+            </section>
           </section>
+
+          <section className="grid gap-4 xl:grid-cols-3">
+            <Panel
+              title="Produtos mais vendidos"
+              subtitle="Planos com mais vendas no período"
+              icon={Crown}
+            >
+              {planPerformance.length ? (
+                <div className="space-y-4">
+                  {planPerformance.map((plan, index) => {
+                    const totalSales = planPerformance.reduce((sum, item) => sum + item.sales, 0);
+                    const share = totalSales ? Math.round((plan.sales / totalSales) * 100) : 0;
+                    return (
+                      <div key={plan.name}>
+                        <div className="mb-1.5 flex items-center justify-between gap-3">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-xs font-bold text-primary">
+                              {index + 1}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-semibold">{plan.name}</p>
+                              <p className="text-[10px] text-muted-foreground">
+                                {plan.sales} vendas
+                              </p>
+                            </div>
+                          </div>
+                          <span className="num shrink-0 text-xs font-semibold text-primary">
+                            {share}%
+                          </span>
+                        </div>
+                        <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                          <div
+                            className="h-full rounded-full bg-gradient-aurora transition-[width] duration-700"
+                            style={{ width: `${share}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <EmptyChart text="Os produtos aparecem após a primeira venda aprovada." />
+              )}
+            </Panel>
+
+            <Panel
+              title="Vendas por moeda"
+              subtitle="Distribuição das vendas aprovadas"
+              icon={Globe2}
+            >
+              {hasCurrencyData ? (
+                <div className="grid min-h-52 grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+                  <div className="h-48 min-w-0">
+                    <ResponsiveContainer>
+                      <PieChart>
+                        <Pie
+                          data={currencyData.filter((item) => item.value > 0)}
+                          dataKey="value"
+                          nameKey="name"
+                          innerRadius={52}
+                          outerRadius={78}
+                          paddingAngle={4}
+                          stroke="var(--background)"
+                          strokeWidth={3}
+                        >
+                          {currencyData
+                            .filter((item) => item.value > 0)
+                            .map((item) => (
+                              <Cell key={item.name} fill={item.color} />
+                            ))}
+                        </Pie>
+                        <Tooltip contentStyle={tooltipStyle} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <div className="space-y-3 pr-1">
+                    {currencyData.map((item) => (
+                      <div key={item.name} className="flex items-center gap-2 text-xs">
+                        <span className="size-2 rounded-full" style={{ background: item.color }} />
+                        <span className="text-muted-foreground">{item.name}</span>
+                        <span className="num font-semibold">{item.value}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <EmptyChart text="A distribuição será exibida após a primeira venda." />
+              )}
+            </Panel>
+
+            <a
+              href="#dashboard-details"
+              aria-label="Abrir relatórios detalhados"
+              className="group relative min-h-[15rem] overflow-hidden rounded-2xl border border-primary/25 shadow-[0_12px_42px_-20px_var(--primary)] transition-transform hover:-translate-y-1"
+            >
+              <img
+                src="/tigerbot-evolution.jpg"
+                alt=""
+                className="absolute inset-0 size-full object-cover object-[50%_57%] transition-transform duration-500 group-hover:scale-[1.03]"
+              />
+              <span className="absolute inset-0 bg-gradient-to-r from-black/10 via-transparent to-black/15" />
+              <span className="sr-only">Continue evoluindo: ver relatórios</span>
+            </a>
+          </section>
+
+          <details
+            id="dashboard-details"
+            className="group rounded-2xl border border-primary/15 bg-card/60 p-4 backdrop-blur-md"
+          >
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold">
+              Relatórios detalhados
+              <ArrowRight className="size-4 rotate-90 text-primary transition-transform group-open:-rotate-90" />
+            </summary>
+            <div className="mt-4 space-y-4">
+              <section className="grid gap-3 sm:grid-cols-3">
+                <Mini
+                  icon={BotIcon}
+                  label="Bots ativos"
+                  value={`${activeBots}/${data?.bots.length ?? 0}`}
+                />
+                <Mini icon={TrendingUp} label="Ticket médio BRL" value={brl(ticket)} />
+                <Mini icon={QrCode} label="Cobranças no período" value={chargeCount} />
+              </section>
+              <section className="grid gap-4 xl:grid-cols-2">
+                <Panel title="Cobranças" subtitle="Situação no período" icon={Receipt}>
+                  <div className="relative h-56">
+                    <ResponsiveContainer>
+                      <PieChart>
+                        <Pie
+                          data={chartStatusData}
+                          dataKey="value"
+                          nameKey="name"
+                          innerRadius={58}
+                          outerRadius={88}
+                          paddingAngle={5}
+                          stroke="var(--background)"
+                          strokeWidth={3}
+                        >
+                          {chartStatusData.map((item) => (
+                            <Cell
+                              key={item.name}
+                              fill={hasStatusData ? chargeStatusColors[item.name] : "var(--muted)"}
+                            />
+                          ))}
+                        </Pie>
+                        {hasStatusData && <Tooltip contentStyle={tooltipStyle} />}
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                      <span className="num text-2xl font-bold">{chargeCount}</span>
+                      <span className="text-[11px] text-muted-foreground">no período</span>
+                    </div>
+                    <div className="absolute inset-x-0 bottom-0 flex flex-wrap justify-center gap-3 text-[10px]">
+                      {statusData.map((item) => (
+                        <span
+                          key={item.name}
+                          className="flex items-center gap-1.5 text-muted-foreground"
+                        >
+                          <span
+                            className="size-2 rounded-full"
+                            style={{ backgroundColor: chargeStatusColors[item.name] }}
+                          />
+                          {item.name} ({item.value})
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </Panel>
+                <Panel
+                  title="Starts e vendas por dia"
+                  subtitle={periods.find((item) => item.k === period)?.l ?? ""}
+                  icon={UserPlus}
+                >
+                  <div className="h-56">
+                    <ResponsiveContainer>
+                      <BarChart data={daily} margin={{ top: 8, right: 4, left: -18, bottom: 0 }}>
+                        <defs>
+                          <linearGradient id="starts-fill" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="var(--chart-2)" stopOpacity={0.95} />
+                            <stop offset="100%" stopColor="var(--chart-2)" stopOpacity={0.48} />
+                          </linearGradient>
+                          <linearGradient id="sales-fill" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.98} />
+                            <stop offset="100%" stopColor="var(--primary)" stopOpacity={0.52} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid
+                          strokeDasharray="3 3"
+                          stroke="var(--border)"
+                          vertical={false}
+                        />
+                        <XAxis
+                          dataKey="day"
+                          stroke="var(--muted-foreground)"
+                          fontSize={10}
+                          tickLine={false}
+                          axisLine={false}
+                          minTickGap={16}
+                        />
+                        <YAxis
+                          stroke="var(--muted-foreground)"
+                          fontSize={10}
+                          allowDecimals={false}
+                          width={30}
+                          tickLine={false}
+                          axisLine={false}
+                        />
+                        <Tooltip contentStyle={tooltipStyle} />
+                        <Bar
+                          dataKey="starts"
+                          name="Starts"
+                          fill="url(#starts-fill)"
+                          radius={[5, 5, 0, 0]}
+                        />
+                        <Bar
+                          dataKey="sales"
+                          name="Vendas pagas"
+                          fill="url(#sales-fill)"
+                          radius={[5, 5, 0, 0]}
+                        />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </Panel>
+              </section>
+              {!Capacitor.isNativePlatform() && <AppDownloadCard />}
+            </div>
+          </details>
         </>
       )}
     </div>
@@ -855,12 +906,14 @@ function Metric({
   value,
   hint,
   tone,
+  trend,
 }: {
   icon: typeof CircleDollarSign;
   label: string;
   value: string | number;
   hint: string;
   tone: "primary" | "accent" | "mint" | "amber";
+  trend: number[];
 }) {
   const tones = {
     primary: "bg-primary/12 text-primary",
@@ -881,13 +934,24 @@ function Metric({
           <Icon className="size-4" />
         </div>
       </div>
-      <p
-        className="num mt-2 break-words text-sm font-bold tracking-tight sm:truncate sm:text-xl 2xl:text-2xl"
-        title={String(value)}
-      >
-        {value}
-      </p>
-      <p className="mt-0.5 text-[10px] text-muted-foreground sm:truncate sm:text-xs">{hint}</p>
+      <div className="mt-2 flex items-end justify-between gap-2">
+        <div className="min-w-0">
+          <p
+            className="num break-words text-sm font-bold tracking-tight sm:truncate sm:text-xl 2xl:text-2xl"
+            title={String(value)}
+          >
+            {value}
+          </p>
+          <p className="mt-0.5 text-[10px] text-muted-foreground sm:truncate sm:text-xs">{hint}</p>
+        </div>
+        <div className="h-8 w-16 shrink-0 sm:w-20" aria-hidden="true">
+          <ResponsiveContainer>
+            <BarChart data={trend.map((item) => ({ value: item }))}>
+              <Bar dataKey="value" fill="var(--primary)" radius={[2, 2, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
     </div>
   );
 }
@@ -918,23 +982,28 @@ function Panel({
   title,
   subtitle,
   icon: Icon,
+  actions,
   children,
 }: {
   title: string;
   subtitle: React.ReactNode;
   icon: typeof TrendingUp;
+  actions?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <section className="glass min-w-0 rounded-2xl p-4 transition-colors duration-300 hover:border-primary/20 sm:p-5">
-      <div className="mb-4 flex items-center gap-3">
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-          <Icon className="size-4" />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <Icon className="size-4" />
+          </div>
+          <div className="min-w-0">
+            <h2 className="truncate text-sm font-semibold">{title}</h2>
+            <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
+          </div>
         </div>
-        <div className="min-w-0">
-          <h2 className="truncate text-sm font-semibold">{title}</h2>
-          <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
-        </div>
+        {actions}
       </div>
       {children}
     </section>

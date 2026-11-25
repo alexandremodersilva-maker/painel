@@ -8,6 +8,7 @@ import {
   Bot as BotIcon,
   Download,
   Eye,
+  Layers,
   Link2,
   Plus,
   PowerOff,
@@ -455,7 +456,9 @@ function BotPage() {
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
-  const [workspace, setWorkspace] = useState<"overview" | "flow" | "link-bio">("overview");
+  const [workspace, setWorkspace] = useState<"overview" | "flow" | "media" | "link-bio">(
+    "overview",
+  );
   useEffect(() => {
     if (!bots.length) setSelected(null);
     else if (!selected || !bots.some((b: BotSummary) => b.id === selected)) {
@@ -513,6 +516,9 @@ function BotPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <Button variant="outline" onClick={() => setWorkspace("link-bio")}>
                   <Link2 className="size-4" /> Link Bio
+                </Button>
+                <Button variant="outline" onClick={() => setWorkspace("media")}>
+                  <Layers className="size-4" /> Mídias e spoilers
                 </Button>
                 <Button onClick={() => setWorkspace("flow")}>
                   <Plus className="size-4" /> Criar meu fluxo
@@ -692,7 +698,7 @@ function BotWorkspace({
   onBack,
 }: {
   bot: any;
-  view: "overview" | "flow" | "link-bio";
+  view: "overview" | "flow" | "media" | "link-bio";
   onBack: () => void;
 }) {
   if (view === "overview") return null;
@@ -701,12 +707,16 @@ function BotWorkspace({
       <Button variant="ghost" size="sm" onClick={onBack}>
         <ArrowLeft className="size-4" /> Voltar
       </Button>
-      {view === "flow" ? <BotEditor key={bot.id} bot={bot} /> : <LinkBioManager bot={bot} />}
+      {view === "link-bio" ? (
+        <LinkBioManager bot={bot} />
+      ) : (
+        <BotEditor key={bot.id} bot={bot} initialStep={view === "media" ? "media" : "setup"} />
+      )}
     </div>
   );
 }
 
-function BotEditor({ bot }: { bot: any }) {
+function BotEditor({ bot, initialStep = "setup" }: { bot: any; initialStep?: string }) {
   const qc = useQueryClient();
   const refreshFn = useServerFn(refreshChat);
   const testFn = useServerFn(sendTestStart);
@@ -980,7 +990,7 @@ function BotEditor({ bot }: { bot: any }) {
       setExporting(false);
     }
   }
-  const [activeStep, setActiveStep] = useState("setup");
+  const [activeStep, setActiveStep] = useState(initialStep);
   const steps = [
     ["setup", "1. Conexão"],
     ["welcome", "2. Mensagens"],
