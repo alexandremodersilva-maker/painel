@@ -14,7 +14,6 @@ import {
   MessageCircle,
   Zap,
 } from "lucide-react";
-import { BrandLogo } from "@/components/brand-logo";
 import { supabase } from "@/integrations/supabase/client";
 import { publicCommunityStats, publicSiteSettings } from "@/lib/admin.functions";
 
@@ -88,7 +87,11 @@ function LandingPage() {
 
       <header className="landing-header relative z-10 mx-auto flex max-w-7xl items-center justify-between gap-5 px-5 py-5 sm:px-8 lg:px-10">
         <Link to="/" aria-label="TigerBot — início" className="landing-brand rounded-xl">
-          <BrandLogo />
+          <img
+            src="/tigerbot-brand-horizontal.png"
+            alt="TigerBot"
+            className="h-10 w-auto object-contain"
+          />
         </Link>
         <nav className="ml-auto hidden items-center gap-8 text-sm text-muted-foreground md:flex">
           <a href="#recursos" className="transition-colors hover:text-foreground">
@@ -411,7 +414,11 @@ function LandingPage() {
 
       <footer className="relative z-10 border-t border-border/60 px-5 py-6 sm:px-8 lg:px-10">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 text-center sm:flex-row sm:text-left">
-          <BrandLogo />
+          <img
+            src="/tigerbot-brand-horizontal.png"
+            alt="TigerBot"
+            className="h-10 w-auto object-contain"
+          />
           <p className="text-xs text-muted-foreground">
             © {new Date().getFullYear()} TigerBot. Sua operação, mais simples.
           </p>

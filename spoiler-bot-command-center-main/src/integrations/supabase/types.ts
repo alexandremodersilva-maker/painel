@@ -104,6 +104,42 @@ export type Database = {
         };
         Relationships: [];
       };
+      site_announcements: {
+        Row: {
+          body: string;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          link_url: string | null;
+          published: boolean;
+          published_at: string | null;
+          title: string;
+          updated_at: string;
+        };
+        Insert: {
+          body: string;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          link_url?: string | null;
+          published?: boolean;
+          published_at?: string | null;
+          title: string;
+          updated_at?: string;
+        };
+        Update: {
+          body?: string;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          link_url?: string | null;
+          published?: boolean;
+          published_at?: string | null;
+          title?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       bot_secrets: {
         Row: {
           bot_id: string;

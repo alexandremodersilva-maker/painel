@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Capacitor } from "@capacitor/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import {
   Area,
@@ -26,6 +27,7 @@ import {
   CircleDollarSign,
   Crown,
   Globe2,
+  Megaphone,
   QrCode,
   Receipt,
   RefreshCw,
@@ -44,6 +46,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useProfile } from "@/hooks/use-profile";
 import { brl } from "@/lib/providers-meta";
 import { cn } from "@/lib/utils";
+import { publicGlobalAnnouncements } from "@/lib/admin.functions";
 import type { Database } from "@/integrations/supabase/types";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
@@ -154,7 +157,14 @@ function Dashboard() {
   const { user } = Route.useRouteContext();
   const { data: profile } = useProfile(user.id);
   const queryClient = useQueryClient();
+  const announcementsFn = useServerFn(publicGlobalAnnouncements);
   const [period, setPeriod] = useState<Period>("7d");
+  const announcementsQuery = useQuery({
+    queryKey: ["global-announcements"],
+    queryFn: () => announcementsFn(),
+    refetchInterval: 60_000,
+  });
+  const announcements = announcementsQuery.data ?? [];
   useEffect(() => {
     let active = true;
     let channel: ReturnType<typeof supabase.channel> | undefined;
@@ -457,9 +467,11 @@ function Dashboard() {
         id: `payment:${tx.id}`,
         kind: "payment" as const,
         label:
-          tx.payment_currency === "USD" || tx.payment_currency === "EUR"
-            ? "Checkout gerado"
-            : "Pix gerado",
+          tx.payment_currency === "USD"
+            ? "Checkout em Dólar"
+            : tx.payment_currency === "EUR"
+              ? "Checkout em Euro"
+              : "Pix gerado",
         buyer: buyerName(tx.bot_id, tx.tg_user_id, tx.store_customer_id),
         at: tx.created_at,
         amount: transactionAmount(tx),
@@ -506,9 +518,9 @@ function Dashboard() {
                 title="Notificações"
               >
                 <Bell className="size-4" />
-                {pending.length > 0 && (
+                {announcements.length > 0 && (
                   <span className="absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-primary text-[9px] font-bold text-primary-foreground">
-                    {Math.min(pending.length, 9)}
+                    {Math.min(announcements.length, 9)}
                   </span>
                 )}
               </Button>
@@ -520,44 +532,56 @@ function Dashboard() {
               className="w-[min(22rem,calc(100vw-1rem))] overflow-hidden rounded-2xl border border-pink-400/25 bg-[#170b15]/95 p-0 text-white shadow-2xl backdrop-blur-xl"
             >
               <div className="border-b border-white/10 px-4 py-3">
-                <p className="text-sm font-semibold">Notificações</p>
-                <p className="mt-0.5 text-xs text-white/60">
-                  Atividade recente · {pending.length} pagamento(s) pendente(s)
-                </p>
+                <p className="text-sm font-semibold">Avisos e atualizações</p>
+                <p className="mt-0.5 text-xs text-white/60">Publicados pela administração</p>
               </div>
               <div className="max-h-[min(55vh,22rem)] overflow-y-auto overscroll-contain">
-                {liveEvents.length ? (
-                  liveEvents.slice(0, 6).map((event) => {
-                    const EventIcon =
-                      event.kind === "start"
-                        ? Rocket
-                        : event.kind === "sale"
-                          ? CheckCircle2
-                          : QrCode;
+                {announcementsQuery.isPending ? (
+                  <p className="px-4 py-8 text-center text-xs text-white/60">
+                    Carregando atualizações…
+                  </p>
+                ) : announcementsQuery.error ? (
+                  <p className="px-4 py-6 text-center text-xs text-red-200" role="alert">
+                    Não foi possível carregar os avisos: {announcementsQuery.error.message}
+                  </p>
+                ) : announcements.length ? (
+                  announcements.map((announcement) => {
+                    const publishedDate = new Date(
+                      announcement.published_at ?? announcement.created_at,
+                    );
                     return (
                       <div
-                        key={event.id}
-                        className="flex items-center gap-3 border-b border-white/[0.07] px-4 py-3 last:border-0"
+                        key={announcement.id}
+                        className="flex gap-3 border-b border-white/[0.07] px-4 py-3 last:border-0"
                       >
                         <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-pink-400/10 text-pink-300">
-                          <EventIcon className="size-4" />
+                          <Megaphone className="size-4" />
                         </span>
                         <div className="min-w-0 flex-1">
-                          <p className="text-xs font-semibold">{event.label}</p>
-                          <p className="truncate text-[11px] text-white/60">{event.buyer}</p>
-                        </div>
-                        <div className="shrink-0 text-right">
-                          {event.amount && (
-                            <p className="num text-xs font-semibold">{event.amount}</p>
+                          <p className="text-xs font-semibold">{announcement.title}</p>
+                          <p className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-white/70">
+                            {announcement.body}
+                          </p>
+                          {announcement.link_url && (
+                            <a
+                              href={announcement.link_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="mt-2 inline-flex text-[11px] font-semibold text-pink-300 hover:underline"
+                            >
+                              Ver atualização
+                            </a>
                           )}
-                          <p className="text-[10px] text-white/50">{timeAgo(event.at)}</p>
+                          <p className="mt-1 text-[10px] text-white/45">
+                            {publishedDate.toLocaleDateString("pt-BR")}
+                          </p>
                         </div>
                       </div>
                     );
                   })
                 ) : (
                   <p className="px-4 py-8 text-center text-xs text-white/60">
-                    Nenhuma atividade recente neste período.
+                    Nenhum aviso global publicado no momento.
                   </p>
                 )}
               </div>

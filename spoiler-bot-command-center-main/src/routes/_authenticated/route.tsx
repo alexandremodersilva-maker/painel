@@ -295,11 +295,18 @@ function Layout() {
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetContent
           side="right"
-          className="mobile-menu-drawer w-[min(88vw,26rem)] max-w-none border-l border-primary/20 bg-background/95 p-5 text-foreground backdrop-blur-2xl sm:max-w-none lg:hidden"
+          className="mobile-menu-drawer w-[min(86vw,24rem)] max-w-none border-l border-primary/20 bg-background/95 p-4 text-foreground backdrop-blur-2xl sm:max-w-none lg:hidden"
         >
           <div className="flex h-full min-h-0 flex-col">
-            <div className="border-b border-border/70 pb-4 pr-10 text-left">
-              <SheetTitle className="text-lg font-semibold">Menu</SheetTitle>
+            <div className="flex items-center justify-between border-b border-border/70 pb-3 pr-12 text-left">
+              <img
+                src="/tigerbot-brand-horizontal.png"
+                alt="TigerBot"
+                className="h-10 w-auto max-w-[11rem] object-contain object-left"
+              />
+              <SheetTitle className="text-[10px] font-bold tracking-[0.2em] text-muted-foreground">
+                MENU
+              </SheetTitle>
               <SheetDescription className="sr-only">
                 Navegue pelas funções disponíveis na sua conta TigerBot.
               </SheetDescription>
@@ -309,7 +316,7 @@ function Layout() {
                 const isOpen = openGroups.includes(group.label);
                 const groupId = `mobile-nav-${group.label.toLowerCase().replaceAll(" ", "-")}`;
                 return (
-                  <section key={group.label} className="border-b border-border/60 py-2">
+                  <section key={group.label} className="border-b border-border/60 py-1.5">
                     <button
                       type="button"
                       aria-expanded={isOpen}
@@ -321,7 +328,7 @@ function Layout() {
                             : [...groups, group.label],
                         )
                       }
-                      className="flex min-h-12 w-full items-center justify-between gap-3 px-2 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground"
+                      className="flex min-h-9 w-full items-center justify-between gap-3 px-2 text-left text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground"
                     >
                       <span className="flex min-w-0 items-center gap-2.5">
                         <span className="truncate">{group.label}</span>
@@ -334,19 +341,19 @@ function Layout() {
                       />
                     </button>
                     {isOpen && (
-                      <nav id={groupId} aria-label={group.label} className="space-y-1 pb-2">
+                      <nav id={groupId} aria-label={group.label} className="space-y-1 pb-1">
                         {group.items.map((item) => (
                           <Link
                             key={item.to}
                             to={item.to}
                             onClick={() => setMenuOpen(false)}
-                            className="flex min-h-14 items-center gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-2.5 text-sm text-foreground/90 transition-colors hover:border-primary/20 hover:bg-primary/[0.07]"
+                            className="flex min-h-11 items-center gap-2.5 rounded-xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2 text-[13px] text-foreground/90 transition-colors hover:border-primary/20 hover:bg-primary/[0.07]"
                             activeProps={{
                               className: "border-primary/25 bg-primary/[0.12] text-foreground",
                             }}
                           >
-                            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/[0.1] text-primary">
-                              <item.icon className="size-[18px]" />
+                            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/[0.1] text-primary">
+                              <item.icon className="size-4" />
                             </span>
                             <span className="min-w-0 truncate font-medium">{item.label}</span>
                           </Link>
@@ -360,20 +367,33 @@ function Layout() {
                 <Link
                   to="/admin"
                   onClick={() => setMenuOpen(false)}
-                  className="mt-3 flex min-h-14 items-center gap-3 rounded-2xl border border-white/[0.06] px-3.5 py-2.5 text-sm text-foreground/90 hover:border-primary/20 hover:bg-primary/[0.07]"
+                  className="mt-2 flex min-h-11 items-center gap-2.5 rounded-xl border border-white/[0.06] px-2.5 py-2 text-[13px] text-foreground/90 hover:border-primary/20 hover:bg-primary/[0.07]"
                   activeProps={{ className: "border-primary/25 bg-primary/[0.12] text-primary" }}
                 >
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/[0.1] text-primary">
-                    <ShieldCheck className="size-[18px]" />
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/[0.1] text-primary">
+                    <ShieldCheck className="size-4" />
                   </span>
                   Administração
                 </Link>
               )}
             </div>
-            <div className="border-t border-border/70 pt-3">
+            <div className="space-y-2 border-t border-border/70 pt-3">
+              <Link
+                to="/perfil"
+                onClick={() => setMenuOpen(false)}
+                className="flex min-h-11 items-center gap-2.5 rounded-xl border border-white/[0.06] bg-white/[0.025] px-2.5 py-1.5"
+              >
+                <UserAvatar profile={profile} ring className="size-8 shrink-0" />
+                <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                  {profile.username
+                    ? `@${profile.username}`
+                    : profile.display_name || "Minha conta"}
+                </span>
+                <UserRound className="size-4 shrink-0 text-muted-foreground" />
+              </Link>
               <button
                 onClick={signOut}
-                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-destructive/15 bg-destructive/[0.08] px-3 text-sm font-semibold text-destructive transition-colors hover:bg-destructive/[0.14]"
+                className="flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-destructive/15 bg-destructive/[0.08] px-3 text-sm font-semibold text-destructive transition-colors hover:bg-destructive/[0.14]"
               >
                 <LogOut className="size-4" /> Sair da conta
               </button>

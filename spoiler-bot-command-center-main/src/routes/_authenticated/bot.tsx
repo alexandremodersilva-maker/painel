@@ -1299,7 +1299,6 @@ function BotEditor({ bot, initialStep = "setup" }: { bot: any; initialStep?: str
                 />
               </div>
             )}
-            <BotMessageMediaEditor bot={bot} stage="start" label="Mídia do /start" />
           </div>
           <aside className="space-y-4 xl:sticky xl:top-4">
             <TelegramFlowPreview bot={bot} settings={s} plans={botPlans} />
@@ -1308,6 +1307,7 @@ function BotEditor({ bot, initialStep = "setup" }: { bot: any; initialStep?: str
       )}
       {activeStep === "media" && (
         <div className="space-y-4">
+          <BotMessageMediaEditor bot={bot} stage="start" label="Mídia principal do /start" />
           <section className="space-y-4 rounded-xl border bg-card p-4">
             <div>
               <h2 className="font-semibold">Prévia grátis · @{bot.username}</h2>

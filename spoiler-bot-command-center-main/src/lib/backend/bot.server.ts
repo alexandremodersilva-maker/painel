@@ -280,15 +280,30 @@ async function planKeyboard(
   return { inline_keyboard: planButtonRows(buttons, layout) };
 }
 
+type IntroPlan = { id: string; name: string; button_style?: TelegramButtonStyle | null };
+
+async function introPlanKeyboard(plans: IntroPlan[], layout: "stack" | "grid", locale: BotLocale) {
+  const buttons = await Promise.all(
+    plans.map(async (plan, index) => ({
+      text: (await localizedPlanText(plan, "name", locale)).slice(0, 64),
+      callback_data: `featured:${plan.id}:${locale}`,
+      style: plan.button_style || planStyle(index),
+    })),
+  );
+  return { inline_keyboard: planButtonRows(buttons, layout) };
+}
+
 async function sendLanguagePrompt(chatId: number) {
   return tg("sendMessage", {
     chat_id: chatId,
     text: "🌐",
     reply_markup: {
       inline_keyboard: [
-        [{ text: "🇧🇷 Português", callback_data: "language:pt" }],
-        [{ text: "🇺🇸 English", callback_data: "language:en" }],
-        [{ text: "🇪🇸 Español", callback_data: "language:es" }],
+        [
+          { text: "🇧🇷 PT", callback_data: "language:pt" },
+          { text: "🇺🇸 EN", callback_data: "language:en" },
+          { text: "🇪🇸 ES", callback_data: "language:es" },
+        ],
       ],
     },
   });
@@ -475,11 +490,10 @@ async function sendOffer(
     });
   }
   if (mode === "intro" && template === "classic") {
-    const fallbackCurrency = "BRL";
-    return send(head, await planKeyboard(plans, "stack", fallbackCurrency, "pix", locale, true));
+    return send(head, await introPlanKeyboard(plans, "stack", locale));
   }
   if (mode === "intro" && template === "catalog_grid") {
-    return send(head, await planKeyboard(plans, "grid", "BRL", "pix", locale, true));
+    return send(head, await introPlanKeyboard(plans, "grid", locale));
   }
 
   const layout = mode === "intro" && template === "catalog_grid" ? "grid" : "stack";
@@ -1534,23 +1548,21 @@ export async function handleUpdate(update: any) {
                   const locale = (await userPreferences(from.id)).locale;
                   await sendOffer(msg.chat.id, undefined, "intro", locale);
                 })();
-    const saveStartEvent =
-      text === "/start" && !testAccount
-        ? (async () => {
-            const { error } = await db().from("bot_start_events").insert({
-              owner_id: ownerId(),
-              bot_id: currentBot().id,
-              tg_user_id: from.id,
-            });
-            if (error)
-              throw new Error(`Não foi possível registrar o início do bot: ${error.message}`);
-          })()
-        : Promise.resolve();
-    // Persist the lead and send the response concurrently, but await both before acknowledging the webhook.
-    await Promise.all([
-      testAccount || pendingPixCustomerData ? Promise.resolve() : saveUser(),
-      response,
-      saveStartEvent,
-    ]);
+    const saveStartEvent = async () => {
+      if (text !== "/start" || testAccount) return;
+      const { error } = await db().from("bot_start_events").insert({
+        owner_id: ownerId(),
+        bot_id: currentBot().id,
+        tg_user_id: from.id,
+      });
+      if (error) throw new Error(`Não foi possível registrar o início do bot: ${error.message}`);
+    };
+    const persistLeadAndStartEvent = async () => {
+      if (testAccount || pendingPixCustomerData) return;
+      const { error } = await saveUser();
+      if (error) throw new Error(`Não foi possível salvar os dados do cliente: ${error.message}`);
+      await saveStartEvent();
+    };
+    await Promise.all([persistLeadAndStartEvent(), response]);
   }
 }

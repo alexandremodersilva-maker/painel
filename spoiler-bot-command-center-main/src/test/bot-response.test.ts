@@ -134,6 +134,29 @@ describe("Bot response latency", () => {
   });
 });
 
+describe("bot start event ordering", () => {
+  it("persists the lead before recording the /start event", async () => {
+    let finishSave: (value: { error: null }) => void = () => {};
+    mocks.upsert.mockReturnValue(
+      new Promise((resolve) => {
+        finishSave = resolve;
+      }),
+    );
+
+    const work = handleUpdate(start);
+    await vi.waitFor(() => expect(mocks.upsert).toHaveBeenCalled());
+    const startEventCall = () =>
+      mocks.insert.mock.calls.find(
+        ([event]) => event?.owner_id === "owner-1" && event?.tg_user_id === 42,
+      );
+    expect(startEventCall()).toBeUndefined();
+
+    finishSave({ error: null });
+    await work;
+    expect(startEventCall()).toBeDefined();
+  });
+});
+
 describe("/start sales layout", () => {
   it("sends each photo and video with the Telegram file ID saved for the active bot", async () => {
     await sendSpoiler(42, {
@@ -216,9 +239,11 @@ describe("/start sales layout", () => {
         text: "🌐",
         reply_markup: expect.objectContaining({
           inline_keyboard: [
-            [expect.objectContaining({ text: "🇧🇷 Português", callback_data: "language:pt" })],
-            [expect.objectContaining({ text: "🇺🇸 English", callback_data: "language:en" })],
-            [expect.objectContaining({ text: "🇪🇸 Español", callback_data: "language:es" })],
+            [
+              expect.objectContaining({ text: "🇧🇷 PT", callback_data: "language:pt" }),
+              expect.objectContaining({ text: "🇺🇸 EN", callback_data: "language:en" }),
+              expect.objectContaining({ text: "🇪🇸 ES", callback_data: "language:es" }),
+            ],
           ],
         }),
       }),
@@ -523,11 +548,16 @@ describe("/start sales layout", () => {
 
     expect(outputs["button_reveal"].reply_markup.inline_keyboard).toHaveLength(1);
     expect(outputs["classic"].reply_markup.inline_keyboard).toHaveLength(2);
-    expect(outputs["classic"].reply_markup.inline_keyboard[0][0].text).toMatch(
-      /^Mensal · R\$[\s\u00a0]19,90$/,
-    );
+    expect(outputs["classic"].reply_markup.inline_keyboard[0][0]).toMatchObject({
+      text: "Mensal",
+      callback_data: "featured:p1:pt",
+    });
     expect(outputs["catalog_grid"].reply_markup.inline_keyboard).toHaveLength(1);
     expect(outputs["catalog_grid"].reply_markup.inline_keyboard[0]).toHaveLength(2);
+    expect(outputs["catalog_grid"].reply_markup.inline_keyboard[0][0]).toMatchObject({
+      text: "Mensal",
+      callback_data: "featured:p1:pt",
+    });
     expect(outputs["featured"].reply_markup.inline_keyboard[0][0].callback_data).toBe(
       "featured:p1:pt",
     );
@@ -542,6 +572,51 @@ describe("/start sales layout", () => {
       style: "danger",
     });
   });
+
+  it.each(["classic", "catalog_grid"])(
+    "asks the customer to choose a currency from the %s offer",
+    async (template) => {
+      mocks.botRow = { ...mocks.botRow, offer_template: template };
+      mocks.rows = {
+        gateways: [{ id: "pix-gateway", provider: "nxgate" }],
+        telegram_chats: [{ chat_id: -100 }],
+        plans: [{ id: "p1", name: "Mensal", price_cents: 1990 }],
+      };
+
+      await chooseLanguage("pt");
+      const offer = mocks.send.mock.calls.find(
+        (call) =>
+          call[0] === "sendMessage" &&
+          call[1].reply_markup?.inline_keyboard
+            ?.flat()
+            .some((button: { callback_data?: string }) =>
+              button.callback_data?.startsWith("featured:p1:"),
+            ),
+      )?.[1];
+      expect(offer).toBeDefined();
+
+      mocks.send.mockClear();
+      await handleUpdate({
+        callback_query: {
+          id: `buy-${template}`,
+          data: "featured:p1:pt",
+          from: { id: 42 },
+          message: { message_id: 2, chat: { id: 42 } },
+        },
+      });
+
+      const currencyPrompt = mocks.send.mock.calls.find(
+        (call) =>
+          call[0] === "sendMessage" &&
+          call[1].reply_markup?.inline_keyboard
+            ?.flat()
+            .some(
+              (button: { callback_data?: string }) => button.callback_data === "currency:BRL:pt:p1",
+            ),
+      )?.[1];
+      expect(currencyPrompt).toBeDefined();
+    },
+  );
 
   it("localizes the start message after the customer selects English", async () => {
     mocks.botRow = {

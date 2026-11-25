@@ -54,9 +54,13 @@ import {
   adminGatewaySplitSettings,
   adminDeleteUser,
   adminSendNotification,
+  adminGlobalAnnouncements,
+  adminSaveGlobalAnnouncement,
+  adminDeleteGlobalAnnouncement,
   adminSetGatewaySplit,
   type AdminBotEdit,
   type AdminLeadEdit,
+  type GlobalAnnouncement,
   type GatewayOverrideInput,
   type GatewaySplitProvider,
 } from "@/lib/admin.functions";
@@ -164,6 +168,239 @@ const adminSections = [
   { id: "notifications", label: "Notificações", icon: Bell },
 ] as const;
 type AdminSection = (typeof adminSections)[number]["id"];
+
+function GlobalAnnouncementManager() {
+  const queryClient = useQueryClient();
+  const listFn = useServerFn(adminGlobalAnnouncements);
+  const saveFn = useServerFn(adminSaveGlobalAnnouncement);
+  const deleteFn = useServerFn(adminDeleteGlobalAnnouncement);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [linkUrl, setLinkUrl] = useState("");
+  const [published, setPublished] = useState(true);
+  const announcements = useQuery({
+    queryKey: ["admin-site-announcements"],
+    queryFn: () => listFn(),
+  });
+  const invalidateAnnouncements = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["admin-site-announcements"] }),
+      queryClient.invalidateQueries({ queryKey: ["global-announcements"] }),
+    ]);
+  const resetForm = () => {
+    setEditingId(null);
+    setTitle("");
+    setBody("");
+    setLinkUrl("");
+    setPublished(true);
+  };
+  const save = useMutation({
+    mutationFn: () =>
+      saveFn({
+        data: {
+          id: editingId ?? undefined,
+          title,
+          body,
+          linkUrl,
+          published,
+        },
+      }),
+    onSuccess: async () => {
+      await invalidateAnnouncements();
+      resetForm();
+      toast.success(published ? "Atualização publicada." : "Rascunho salvo.");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const changePublished = useMutation({
+    mutationFn: (announcement: GlobalAnnouncement) =>
+      saveFn({
+        data: {
+          id: announcement.id,
+          title: announcement.title,
+          body: announcement.body,
+          linkUrl: announcement.link_url ?? "",
+          published: !announcement.published,
+        },
+      }),
+    onSuccess: async (_saved, announcement) => {
+      await invalidateAnnouncements();
+      toast.success(announcement.published ? "Atualização ocultada." : "Atualização publicada.");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => deleteFn({ data: { id } }),
+    onSuccess: async () => {
+      await invalidateAnnouncements();
+      toast.success("Atualização excluída.");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  function edit(announcement: GlobalAnnouncement) {
+    setEditingId(announcement.id);
+    setTitle(announcement.title);
+    setBody(announcement.body);
+    setLinkUrl(announcement.link_url ?? "");
+    setPublished(announcement.published);
+  }
+
+  return (
+    <section className="space-y-4 rounded-2xl border border-primary/20 bg-card p-5">
+      <div className="flex items-start gap-3">
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <Bell className="size-5" />
+        </div>
+        <div>
+          <h2 className="text-lg font-semibold">Atualizações globais do painel</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Publique avisos que aparecem na campainha dos usuários. Atividade e vendas ao vivo ficam
+            somente no dashboard.
+          </p>
+        </div>
+      </div>
+      <form
+        className="grid gap-3 sm:grid-cols-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save.mutate();
+        }}
+      >
+        <div>
+          <Label htmlFor="global-announcement-title">Título</Label>
+          <Input
+            id="global-announcement-title"
+            required
+            maxLength={100}
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="Ex.: Novidade no TigerBot"
+          />
+        </div>
+        <div>
+          <Label htmlFor="global-announcement-link">Link opcional</Label>
+          <Input
+            id="global-announcement-link"
+            type="url"
+            value={linkUrl}
+            onChange={(event) => setLinkUrl(event.target.value)}
+            placeholder="https://..."
+          />
+        </div>
+        <div className="sm:col-span-2">
+          <Label htmlFor="global-announcement-body">Mensagem</Label>
+          <Textarea
+            id="global-announcement-body"
+            required
+            maxLength={1000}
+            className="mt-1 min-h-24"
+            value={body}
+            onChange={(event) => setBody(event.target.value)}
+            placeholder="Escreva o aviso ou atualização para todos os usuários."
+          />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
+          <label className="flex items-center gap-2 text-sm">
+            <Switch checked={published} onCheckedChange={setPublished} />
+            Publicar agora
+          </label>
+          <div className="flex gap-2">
+            {editingId && (
+              <Button type="button" variant="outline" onClick={resetForm}>
+                Cancelar edição
+              </Button>
+            )}
+            <Button type="submit" disabled={save.isPending}>
+              {save.isPending ? "Salvando…" : editingId ? "Salvar atualização" : "Publicar aviso"}
+            </Button>
+          </div>
+        </div>
+      </form>
+
+      <div className="space-y-2 border-t border-border/70 pt-4">
+        <h3 className="text-sm font-semibold">Avisos cadastrados</h3>
+        {announcements.isPending ? (
+          <p className="text-sm text-muted-foreground">Carregando avisos…</p>
+        ) : announcements.error ? (
+          <p className="text-sm text-destructive" role="alert">
+            Não foi possível carregar os avisos: {announcements.error.message}
+          </p>
+        ) : announcements.data.length ? (
+          announcements.data.map((announcement) => (
+            <article
+              key={announcement.id}
+              className="flex flex-wrap items-start justify-between gap-3 rounded-xl border bg-background/40 p-3"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-medium">{announcement.title}</p>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      announcement.published
+                        ? "bg-emerald-500/10 text-emerald-400"
+                        : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {announcement.published ? "Publicada" : "Rascunho"}
+                  </span>
+                </div>
+                <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">
+                  {announcement.body}
+                </p>
+                {announcement.link_url && (
+                  <a
+                    href={announcement.link_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-2 inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                  >
+                    Abrir link <ExternalLink className="size-3" />
+                  </a>
+                )}
+              </div>
+              <div className="flex shrink-0 gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => edit(announcement)}
+                >
+                  <Pencil className="size-3.5" /> Editar
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={changePublished.isPending}
+                  onClick={() => changePublished.mutate(announcement)}
+                >
+                  {announcement.published ? "Ocultar" : "Publicar"}
+                </Button>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  aria-label={`Excluir ${announcement.title}`}
+                  disabled={remove.isPending}
+                  onClick={() => {
+                    if (window.confirm(`Excluir o aviso “${announcement.title}”?`))
+                      remove.mutate(announcement.id);
+                  }}
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              </div>
+            </article>
+          ))
+        ) : (
+          <p className="text-sm text-muted-foreground">Ainda não há avisos cadastrados.</p>
+        )}
+      </div>
+    </section>
+  );
+}
 
 function AdminPage() {
   const { user: adminUser } = Route.useRouteContext();
@@ -1303,126 +1540,131 @@ function AdminPage() {
         )}
 
         {activeSection === "notifications" && (
-          <section className="space-y-4 rounded-2xl border border-primary/20 bg-card p-5">
-            <div className="flex items-start gap-3">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <Bell className="size-5" />
-              </div>
-              <div>
-                <h2 className="text-lg font-semibold">Enviar notificação</h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Envia uma notificação push para os dispositivos registrados, mesmo que a conta do
-                  usuário esteja suspensa. O emoji escolhido aparece no título; o ícone nativo do
-                  app continua sendo o TigerBot.
-                </p>
-              </div>
-            </div>
-            <form
-              className="grid gap-3 sm:grid-cols-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (notificationTarget === "selected" && !selectedUser) {
-                  toast.error("Selecione uma conta na lista acima.");
-                  return;
-                }
-                if (
-                  notificationTarget === "all" &&
-                  !window.confirm("Enviar esta notificação para todos os dispositivos registrados?")
-                )
-                  return;
-                sendNotification.mutate();
-              }}
-            >
-              <div className="sm:col-span-2">
-                <Label htmlFor="notification-target">Destinatário</Label>
-                <select
-                  id="notification-target"
-                  className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                  value={notificationTarget}
-                  onChange={(event) =>
-                    setNotificationTarget(event.target.value === "selected" ? "selected" : "all")
-                  }
-                >
-                  <option value="all">Todos os usuários com dispositivo registrado</option>
-                  <option value="selected" disabled={!selectedUser}>
-                    {selectedUser
-                      ? `Conta selecionada: ${selectedUser.email || selectedUser.id}`
-                      : "Conta selecionada — escolha uma conta na lista acima"}
-                  </option>
-                </select>
-              </div>
-              <div>
-                <Label htmlFor="notification-icon">Ícone da notificação</Label>
-                <select
-                  id="notification-icon"
-                  className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                  value={notificationIcon}
-                  onChange={(event) => {
-                    const icon = adminNotificationIcons.find(
-                      (option) => option.value === event.target.value,
-                    );
-                    if (icon) setNotificationIcon(icon.value);
-                  }}
-                >
-                  {adminNotificationIcons.map(({ value, label }) => (
-                    <option key={value} value={value}>
-                      {value} {label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <Label htmlFor="notification-title">Título</Label>
-                <Input
-                  id="notification-title"
-                  required
-                  maxLength={100}
-                  value={notificationTitle}
-                  onChange={(event) => setNotificationTitle(event.target.value)}
-                  placeholder="Título da notificação"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <Label htmlFor="notification-logo">Logo da notificação</Label>
-                <Input
-                  id="notification-logo"
-                  type="url"
-                  value={notificationLogoUrl}
-                  onChange={(event) => setNotificationLogoUrl(event.target.value)}
-                  placeholder="https://seusite.com/tigerbot-logo.png"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <Label htmlFor="notification-body">Mensagem</Label>
-                <Textarea
-                  id="notification-body"
-                  required
-                  maxLength={500}
-                  className="mt-1 min-h-24"
-                  value={notificationBody}
-                  onChange={(event) => setNotificationBody(event.target.value)}
-                  placeholder="Escreva a mensagem que será exibida no aplicativo."
-                />
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
-                {notificationTarget === "selected" && selectedUser && (
-                  <p className="text-xs text-muted-foreground">
-                    Destinatário: {selectedUser.email || selectedUser.id}
+          <div className="space-y-4">
+            <GlobalAnnouncementManager />
+            <section className="space-y-4 rounded-2xl border border-primary/20 bg-card p-5">
+              <div className="flex items-start gap-3">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  <Bell className="size-5" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-semibold">Enviar notificação</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Envia uma notificação push para os dispositivos registrados, mesmo que a conta
+                    do usuário esteja suspensa. O emoji escolhido aparece no título; o ícone nativo
+                    do app continua sendo o TigerBot.
                   </p>
-                )}
-                <Button
-                  type="submit"
-                  disabled={
-                    sendNotification.isPending ||
-                    (notificationTarget === "selected" && !selectedUser)
-                  }
-                >
-                  <Bell className="size-4" />
-                  {sendNotification.isPending ? "Enviando…" : "Enviar notificação"}
-                </Button>
+                </div>
               </div>
-            </form>
-          </section>
+              <form
+                className="grid gap-3 sm:grid-cols-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (notificationTarget === "selected" && !selectedUser) {
+                    toast.error("Selecione uma conta na lista acima.");
+                    return;
+                  }
+                  if (
+                    notificationTarget === "all" &&
+                    !window.confirm(
+                      "Enviar esta notificação para todos os dispositivos registrados?",
+                    )
+                  )
+                    return;
+                  sendNotification.mutate();
+                }}
+              >
+                <div className="sm:col-span-2">
+                  <Label htmlFor="notification-target">Destinatário</Label>
+                  <select
+                    id="notification-target"
+                    className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                    value={notificationTarget}
+                    onChange={(event) =>
+                      setNotificationTarget(event.target.value === "selected" ? "selected" : "all")
+                    }
+                  >
+                    <option value="all">Todos os usuários com dispositivo registrado</option>
+                    <option value="selected" disabled={!selectedUser}>
+                      {selectedUser
+                        ? `Conta selecionada: ${selectedUser.email || selectedUser.id}`
+                        : "Conta selecionada — escolha uma conta na lista acima"}
+                    </option>
+                  </select>
+                </div>
+                <div>
+                  <Label htmlFor="notification-icon">Ícone da notificação</Label>
+                  <select
+                    id="notification-icon"
+                    className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                    value={notificationIcon}
+                    onChange={(event) => {
+                      const icon = adminNotificationIcons.find(
+                        (option) => option.value === event.target.value,
+                      );
+                      if (icon) setNotificationIcon(icon.value);
+                    }}
+                  >
+                    {adminNotificationIcons.map(({ value, label }) => (
+                      <option key={value} value={value}>
+                        {value} {label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <Label htmlFor="notification-title">Título</Label>
+                  <Input
+                    id="notification-title"
+                    required
+                    maxLength={100}
+                    value={notificationTitle}
+                    onChange={(event) => setNotificationTitle(event.target.value)}
+                    placeholder="Título da notificação"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Label htmlFor="notification-logo">Logo da notificação</Label>
+                  <Input
+                    id="notification-logo"
+                    type="url"
+                    value={notificationLogoUrl}
+                    onChange={(event) => setNotificationLogoUrl(event.target.value)}
+                    placeholder="https://seusite.com/tigerbot-logo.png"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Label htmlFor="notification-body">Mensagem</Label>
+                  <Textarea
+                    id="notification-body"
+                    required
+                    maxLength={500}
+                    className="mt-1 min-h-24"
+                    value={notificationBody}
+                    onChange={(event) => setNotificationBody(event.target.value)}
+                    placeholder="Escreva a mensagem que será exibida no aplicativo."
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
+                  {notificationTarget === "selected" && selectedUser && (
+                    <p className="text-xs text-muted-foreground">
+                      Destinatário: {selectedUser.email || selectedUser.id}
+                    </p>
+                  )}
+                  <Button
+                    type="submit"
+                    disabled={
+                      sendNotification.isPending ||
+                      (notificationTarget === "selected" && !selectedUser)
+                    }
+                  >
+                    <Bell className="size-4" />
+                    {sendNotification.isPending ? "Enviando…" : "Enviar notificação"}
+                  </Button>
+                </div>
+              </form>
+            </section>
+          </div>
         )}
 
         {activeSection === "accounts" && selectedUser && (

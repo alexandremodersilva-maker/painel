@@ -1225,13 +1225,16 @@ img[src="/tigerbot-logo.png"] {
       oklch(0.035 0.006 25 / 0.34) 52%,
       oklch(0.035 0.006 25 / 0.2) 100%
     ),
-    url("/tigerbot-background-desktop.jpg?v=20261125");
+    url("/tigerbot-landing-background.jpg?v=20261125");
   background-position:
     center,
     center,
-    center top;
+    center center;
   background-repeat: no-repeat;
-  background-size: cover, cover, cover;
+  background-size:
+    cover,
+    cover,
+    auto min(100vh, 60rem);
   background-attachment: fixed;
 }
 
@@ -1246,24 +1249,24 @@ img[src="/tigerbot-logo.png"] {
 }
 
 .mobile-menu-drawer {
-  --background: oklch(0.95 0.045 343);
-  --foreground: oklch(0.24 0.065 343);
-  --popover: oklch(0.97 0.025 343 / 0.98);
-  --popover-foreground: oklch(0.24 0.065 343);
-  --primary: oklch(0.58 0.22 343);
+  --background: oklch(0.065 0.008 343);
+  --foreground: oklch(0.96 0.008 343);
+  --popover: oklch(0.09 0.012 343 / 0.98);
+  --popover-foreground: oklch(0.96 0.008 343);
+  --primary: oklch(0.67 0.24 343);
   --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.89 0.04 343 / 0.96);
-  --secondary-foreground: oklch(0.28 0.06 343);
-  --muted: oklch(0.89 0.04 343 / 0.9);
-  --muted-foreground: oklch(0.44 0.06 343);
-  --accent: oklch(0.88 0.08 343 / 0.92);
-  --accent-foreground: oklch(0.25 0.07 343);
-  --border: oklch(0.78 0.06 343 / 0.72);
-  --ring: oklch(0.58 0.22 343);
+  --secondary: oklch(0.16 0.015 343 / 0.96);
+  --secondary-foreground: oklch(0.93 0.01 343);
+  --muted: oklch(0.16 0.015 343 / 0.9);
+  --muted-foreground: oklch(0.73 0.018 343);
+  --accent: oklch(0.22 0.045 343 / 0.92);
+  --accent-foreground: oklch(0.96 0.008 343);
+  --border: oklch(0.4 0.06 343 / 0.55);
+  --ring: oklch(0.67 0.24 343);
   color: var(--foreground);
   background:
-    radial-gradient(ellipse at 100% 0%, oklch(0.84 0.11 343 / 0.8), transparent 55%),
-    linear-gradient(160deg, oklch(0.97 0.03 343 / 0.99), oklch(0.91 0.06 343 / 0.99));
+    radial-gradient(ellipse at 100% 0%, oklch(0.42 0.18 343 / 0.18), transparent 55%),
+    linear-gradient(160deg, oklch(0.07 0.008 343 / 0.99), oklch(0.09 0.018 343 / 0.99));
 }
 
 .mobile-menu-drawer > button {
@@ -1332,11 +1335,13 @@ img[src="/tigerbot-logo.png"] {
         oklch(0.04 0.006 343 / 0.16) 52%,
         oklch(0.04 0.006 343 / 0.3) 100%
       ),
-      url("/tigerbot-background-mobile.jpg?v=20261125");
+      url("/tigerbot-landing-background.jpg?v=20261125");
     background-position:
       center,
-      64% top;
-    background-size: cover, cover;
+      center top;
+    background-size:
+      cover,
+      100% auto;
     background-attachment: scroll;
   }
 
