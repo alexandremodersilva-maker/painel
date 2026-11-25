@@ -224,21 +224,6 @@ function SiteBranding() {
     document.documentElement.style.setProperty("--site-accent", settings.data.brand_accent);
     const primary = settings.data.brand_primary;
     if (!/^#[0-9A-Fa-f]{6}$/.test(primary)) throw new Error("The site primary color is invalid.");
-    const red = Number.parseInt(primary.slice(1, 3), 16) / 255;
-    const green = Number.parseInt(primary.slice(3, 5), 16) / 255;
-    const blue = Number.parseInt(primary.slice(5, 7), 16) / 255;
-    const max = Math.max(red, green, blue);
-    const min = Math.min(red, green, blue);
-    const delta = max - min;
-    const hue =
-      delta === 0
-        ? 140
-        : max === red
-          ? 60 * (((green - blue) / delta) % 6)
-          : max === green
-            ? 60 * ((blue - red) / delta + 2)
-            : 60 * ((red - green) / delta + 4);
-    document.documentElement.style.setProperty("--site-logo-hue", `${(hue + 360 - 25) % 360}deg`);
     const linearChannel = (hex: string) => {
       const value = Number.parseInt(hex, 16) / 255;
       return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;

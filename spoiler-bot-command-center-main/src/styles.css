@@ -924,11 +924,6 @@
   }
 }
 
-.brand-logo__image,
-img[src="/tigerbot-logo.png"] {
-  filter: hue-rotate(var(--site-logo-hue, 117deg)) saturate(1.12);
-}
-
 @utility bg-gradient-primary {
   background-image: var(--gradient-primary);
 }
@@ -1179,7 +1174,6 @@ img[src="/tigerbot-logo.png"] {
   --glass-border: oklch(0.56 0.14 343 / 0.3);
   --gradient-primary: linear-gradient(135deg, var(--primary), var(--primary-glow));
   --gradient-aurora: linear-gradient(120deg, var(--primary), var(--primary-glow));
-  --site-logo-hue: 340deg;
 }
 
 .app-shell {
