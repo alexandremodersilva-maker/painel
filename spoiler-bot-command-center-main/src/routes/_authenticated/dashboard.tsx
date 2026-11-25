@@ -412,11 +412,7 @@ function Dashboard() {
     tx.payment_currency === "USD" || tx.payment_currency === "EUR"
       ? formatInternational(tx.provider_amount_minor ?? 0, tx.payment_currency)
       : brl(tx.amount_cents);
-  const buyerName = (
-    botId: string | null,
-    tgUserId: number | null,
-    storeCustomerId: string | null,
-  ) => {
+  const telegramName = (botId: string | null, tgUserId: number | null) => {
     const buyer = (data?.users ?? []).find(
       (user) =>
         botId &&
@@ -424,26 +420,27 @@ function Dashboard() {
         user.bot_id === botId &&
         String(user.tg_user_id) === String(tgUserId),
     );
-    return (
-      buyer?.first_name ??
-      (buyer?.username ? `@${buyer.username}` : undefined) ??
-      (tgUserId != null ? `Telegram ${tgUserId}` : storeCustomerId ? "Cliente da loja" : "Cliente")
-    );
+    return buyer?.first_name?.trim() || (buyer?.username ? `@${buyer.username}` : undefined);
   };
+  const buyerName = (
+    botId: string | null,
+    tgUserId: number | null,
+    storeCustomerId: string | null,
+  ) =>
+    telegramName(botId, tgUserId) ??
+    (tgUserId != null ? `Telegram ${tgUserId}` : storeCustomerId ? "Cliente da loja" : "Cliente");
   const liveEvents = [
     ...startEvents.map((event) => {
       const startName =
         event.first_name?.trim() ||
-        (event.username ? `@${event.username}` : buyerName(event.bot_id, event.tg_user_id, null));
+        (event.username ? `@${event.username}` : undefined) ||
+        telegramName(event.bot_id, event.tg_user_id) ||
+        "Usuário do Telegram";
       return {
         id: `start:${event.id}`,
         kind: "start" as const,
-        label: startName ? `${startName} deu /start` : "Start recebido",
-        buyer: event.username
-          ? `@${event.username}`
-          : event.tg_user_id != null
-            ? `Telegram ${event.tg_user_id}`
-            : startName,
+        label: `${startName} deu /start`,
+        buyer: startName,
         at: event.created_at,
         amount: null,
       };
