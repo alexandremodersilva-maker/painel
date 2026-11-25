@@ -29,6 +29,7 @@ const sb = supabase as any;
 const icon: Record<string, string> = {
   photo: "🖼️",
   video: "🎬",
+  audio: "🎵",
   animation: "🎞️",
   document: "📄",
   text: "💬",
@@ -171,7 +172,7 @@ function Conteudo() {
     <div className="space-y-6">
       <PageHeader
         title="Spoilers & Mídias"
-        desc="As mídias free vão no /start, logo antes da chamada e dos planos. Fotos e vídeos vão borrados (efeito spoiler), protegidos contra encaminhamento e podem ir agrupados em álbum (configure em Bots & Grupos)."
+        desc="As mídias secundárias são enviadas quando o lead toca em Prévia grátis. Fotos e vídeos vão com efeito spoiler, protegidos contra encaminhamento e podem ser agrupados em álbuns."
       />
 
       <div className="space-y-3 rounded-xl border bg-card p-4">
@@ -207,17 +208,17 @@ function Conteudo() {
         </div>
         <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
           <Upload className="size-4" />{" "}
-          {file ? file.name : "Escolher foto, vídeo ou arquivo (opcional)"}
+          {file ? file.name : "Escolher foto, vídeo, áudio ou arquivo (opcional)"}
           <input
             type="file"
             className="hidden"
-            accept="image/*,video/*,application/pdf"
+            accept="image/*,video/*,audio/mpeg,audio/mp4,application/pdf"
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           />
         </label>
         <p className="text-xs text-muted-foreground">
-          Fotos, vídeos e arquivos são enviados direto ao canal de mídia do Telegram. O Supabase
-          guarda apenas os identificadores e metadados. Limite: 50 MB.
+          Fotos, vídeos, áudios e arquivos são enviados direto ao canal de mídia do Telegram. O
+          Supabase guarda apenas os identificadores e metadados. Limite: 50 MB.
         </p>
         <div>
           <Label>Mostrar em qual bot</Label>

@@ -33,20 +33,10 @@ type PublicStorePlan = {
   price_cents: number;
   fanvue_price_cents: number | null;
   lustify_price_cents: number | null;
-  lustify_price_eur_cents: number | null;
   duration_days: number | null;
 };
 
-type StoreLustifyGateway = { id: string; eurEnabled: boolean } | null;
-
-function lustifyEurEnabled(config: unknown) {
-  return (
-    typeof config === "object" &&
-    config !== null &&
-    "eur_enabled" in config &&
-    config.eur_enabled === "true"
-  );
-}
+type StoreLustifyGateway = { id: string } | null;
 
 async function storeBySlug(slug: string, requireEnabled = true) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -74,7 +64,7 @@ async function storeBySlug(slug: string, requireEnabled = true) {
     : false;
   const { data: lustifyGateway, error: lustifyError } = await database
     .from("gateways")
-    .select("id, config")
+    .select("id")
     .eq("owner_id", settings.owner_id)
     .eq("provider", "lustify")
     .eq("status", "active")
@@ -97,13 +87,7 @@ async function storeBySlug(slug: string, requireEnabled = true) {
     settings,
     profile,
     fanvueEnabled,
-    lustifyGateway:
-      settings.store_enabled && lustifyGateway
-        ? {
-            id: lustifyGateway.id,
-            eurEnabled: lustifyEurEnabled(lustifyGateway.config),
-          }
-        : null,
+    lustifyGateway: settings.store_enabled && lustifyGateway ? { id: lustifyGateway.id } : null,
     pixEnabled: settings.store_enabled && Boolean(pixGateways?.length),
   };
 }
@@ -125,7 +109,7 @@ export const getPublicStorefront = createServerFn({ method: "GET" })
       const { data: loadedPlans, error } = await database
         .from("plans")
         .select(
-          "id, name, name_en, name_es, description, description_en, description_es, image_url, benefits, benefits_en, benefits_es, content_included, content_included_en, content_included_es, price_cents, fanvue_price_cents, lustify_price_cents, lustify_price_eur_cents, duration_days",
+          "id, name, name_en, name_es, description, description_en, description_es, image_url, benefits, benefits_en, benefits_es, content_included, content_included_en, content_included_es, price_cents, fanvue_price_cents, lustify_price_cents, duration_days",
         )
         .eq("owner_id", settings.owner_id)
         .contains("bot_ids", [settings.bot_id])
@@ -170,7 +154,6 @@ export const getPublicStorefront = createServerFn({ method: "GET" })
         previewVideo,
         fanvueEnabled,
         lustifyEnabled: Boolean(lustifyGateway),
-        lustifyEurEnabled: Boolean(lustifyGateway?.eurEnabled),
         pixEnabled,
         pixelId: settings.store_enabled ? (pixelSettings?.pixel_id ?? null) : null,
       },
@@ -240,17 +223,8 @@ export const createStorePurchase = createServerFn({ method: "POST" })
         planId: z.string().uuid(),
         locale: z.enum(["pt-BR", "en", "es"]),
         paymentMethod: z.enum(["pix", "lustify", "fanvue"]),
-        currency: z.enum(["USD", "EUR"]).optional(),
+        currency: z.enum(["USD"]).optional(),
         displayName: z.string().trim().max(100).optional(),
-      })
-      .superRefine(({ paymentMethod, currency }, context) => {
-        if (paymentMethod !== "lustify" && currency === "EUR") {
-          context.addIssue({
-            code: z.ZodIssueCode.custom,
-            message: "Apenas pagamentos Lustify aceitam EUR.",
-            path: ["currency"],
-          });
-        }
       })
       .parse(data),
   )
@@ -260,13 +234,11 @@ export const createStorePurchase = createServerFn({ method: "POST" })
       data.slug,
       data.displayName,
     );
-    if (data.paymentMethod === "lustify" && data.currency === "EUR" && !lustifyGateway?.eurEnabled)
-      throw new Error("Ative EUR na configuração do gateway Lustify antes de aceitar essa moeda.");
     if (!settings.bot_id) throw new Error("Esta loja ainda não está vinculada a um bot.");
     const { data: plan, error: planError } = await database
       .from("plans")
       .select(
-        "id, name, name_en, name_es, price_cents, fanvue_price_cents, lustify_price_cents, lustify_price_eur_cents, image_url, duration_days, benefits, benefits_en, benefits_es, content_included, content_included_en, content_included_es",
+        "id, name, name_en, name_es, price_cents, fanvue_price_cents, lustify_price_cents, image_url, duration_days, benefits, benefits_en, benefits_es, content_included, content_included_en, content_included_es",
       )
       .eq("id", data.planId)
       .eq("owner_id", settings.owner_id)
@@ -296,8 +268,7 @@ export const createStorePurchase = createServerFn({ method: "POST" })
       ]);
     const fanvueActive = await fanvueSalesEnabled(settings.owner_id);
     const currency = data.currency ?? "USD";
-    const lustifyPrice =
-      currency === "EUR" ? plan.lustify_price_eur_cents : plan.lustify_price_cents;
+    const lustifyPrice = plan.lustify_price_cents;
     if (data.paymentMethod === "lustify" && (!lustifyGateway || !lustifyPrice))
       throw new Error(`Este plano não possui preço em ${currency} ou a Lustify está desativada.`);
     if (data.paymentMethod === "fanvue" && (!fanvueActive || !plan.fanvue_price_cents))

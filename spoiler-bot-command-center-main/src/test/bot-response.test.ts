@@ -163,6 +163,19 @@ describe("/start sales layout", () => {
     );
   });
 
+  it("sends secondary audio previews through Telegram audio messages", async () => {
+    await sendSpoiler(42, {
+      id: "spoiler-audio",
+      media_type: "audio",
+      tg_file_ids: { "bot-a": "audio-for-bot-a" },
+    });
+
+    expect(mocks.send).toHaveBeenCalledWith(
+      "sendAudio",
+      expect.objectContaining({ audio: "audio-for-bot-a" }),
+    );
+  });
+
   it("does not send a legacy Telegram file ID belonging to a different bot", async () => {
     await expect(
       sendSpoiler(42, {
@@ -177,7 +190,7 @@ describe("/start sales layout", () => {
     expect(mocks.send).not.toHaveBeenCalled();
   });
 
-  it("sends free photos and an access button with a free-preview button", async () => {
+  it("keeps secondary preview media out of /start and sends it after the preview button", async () => {
     mocks.rows = {
       owner_tax_bots: [{ active: true, apply_to_all_bots: true }],
       spoilers: [
@@ -191,14 +204,16 @@ describe("/start sales layout", () => {
       ],
     };
     mocks.send.mockImplementation(async (method: string) =>
-      method === "sendMediaGroup" ? [] : {},
+      method === "sendMediaGroup"
+        ? [{ message_id: 501 }, { message_id: 502 }]
+        : { message_id: 500 },
     );
     mocks.fetchTelegramUserPhoto.mockResolvedValue("data:image/jpeg;base64,photo");
     await handleUpdate(start);
     expect(mocks.send).toHaveBeenCalledWith(
       "sendMessage",
       expect.objectContaining({
-        text: expect.stringContaining("Choose your language"),
+        text: "🌐",
         reply_markup: expect.objectContaining({
           inline_keyboard: [
             [
@@ -218,8 +233,7 @@ describe("/start sales layout", () => {
       { onConflict: "bot_id,tg_user_id" },
     );
     const calls = mocks.send.mock.calls;
-    const album = calls.find((call) => call[0] === "sendMediaGroup")![1];
-    expect(album.media.map((m: any) => m.media)).toEqual(["F1", "F2"]);
+    expect(calls.some((call) => call[0] === "sendMediaGroup")).toBe(false);
     const offer = calls.find(
       (call) =>
         call[0] === "sendMessage" &&
@@ -241,6 +255,40 @@ describe("/start sales layout", () => {
       }),
     ]);
     expect(offer.text).not.toContain("Você está no NEXUS BOT");
+
+    vi.useFakeTimers();
+    try {
+      await handleUpdate({
+        callback_query: {
+          id: "preview",
+          data: "menu:preview:pt",
+          from: { id: 42 },
+          message: { message_id: 10, chat: { id: 42 } },
+        },
+      });
+      const album = mocks.send.mock.calls.find((call) => call[0] === "sendMediaGroup")![1];
+      expect(album.media.map((m: any) => m.media)).toEqual(["F1", "F2"]);
+      expect(mocks.send).toHaveBeenCalledWith(
+        "sendMessage",
+        expect.objectContaining({
+          text: "🔓 Assinar",
+          reply_markup: {
+            inline_keyboard: [[{ text: "🔓 Assinar", callback_data: "menu:plans:pt" }]],
+          },
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(mocks.send).toHaveBeenCalledWith(
+        "deleteMessage",
+        expect.objectContaining({ chat_id: 42, message_id: 501 }),
+      );
+      expect(mocks.send).toHaveBeenCalledWith(
+        "deleteMessage",
+        expect.objectContaining({ chat_id: 42, message_id: 502 }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   describe("configured bot message media", () => {
@@ -483,7 +531,7 @@ describe("/start sales layout", () => {
     expect(outputs["catalog_grid"].reply_markup.inline_keyboard).toHaveLength(1);
     expect(outputs["catalog_grid"].reply_markup.inline_keyboard[0]).toHaveLength(2);
     expect(outputs["featured"].reply_markup.inline_keyboard[0][0].callback_data).toBe(
-      "plan:p1:BRL:pt",
+      "featured:p1:pt",
     );
     expect(outputs["featured"].reply_markup.inline_keyboard[1][0].callback_data).toBe(
       "menu:plans:pt",
@@ -615,12 +663,58 @@ describe("/start sales layout", () => {
     expect(catalog.reply_markup.inline_keyboard[0][0].text).toMatch(/Monthly · \$12\.99/);
   });
 
-  it("uses the same selected EUR currency for an accepted upsell and the Lustify checkout", async () => {
-    const upsell = {
-      id: "upsell-eur",
-      name: "Pack extra",
-      lustify_price_eur_cents: 650,
+  it("asks for currency on a featured offer and checks out the selected plan", async () => {
+    mocks.botRow = {
+      ...mocks.botRow,
+      offer_template: "featured",
+      featured_plan_id: "p2",
     };
+    mocks.rows = {
+      gateways: [{ id: "pix-gateway", provider: "nxgate" }],
+      telegram_chats: [{ chat_id: -100 }],
+      plans: [
+        { id: "p1", name: "Monthly", price_cents: 1990, all_bots: true },
+        { id: "p2", name: "Annual", price_cents: 9990, all_bots: true },
+      ],
+      telegram_users: [{ locale: "en", selected_currency: null }],
+    };
+    mocks.createCharge.mockResolvedValue({
+      id: "tx-featured",
+      amount_cents: 9990,
+      pix_code: "PIX",
+    });
+
+    await handleUpdate({
+      callback_query: {
+        id: "featured-buy",
+        data: "featured:p2:en",
+        from: { id: 42 },
+        message: { message_id: 1, chat: { id: 42 } },
+      },
+    });
+    const currencyPrompt = mocks.send.mock.calls.find(
+      (call) => call[0] === "sendMessage" && call[1].text === "💱 Which currency do you use?",
+    )?.[1];
+    expect(currencyPrompt.reply_markup.inline_keyboard[0][0].callback_data).toBe(
+      "currency:BRL:en:p2",
+    );
+
+    await handleUpdate({
+      callback_query: {
+        id: "featured-currency",
+        data: "currency:BRL:en:p2",
+        from: { id: 42 },
+        message: { message_id: 2, chat: { id: 42 } },
+      },
+    });
+
+    expect(mocks.createCharge).toHaveBeenCalledWith(
+      expect.objectContaining({ planId: "p2", amountCents: 9990 }),
+    );
+    expect(mocks.createCharge).not.toHaveBeenCalledWith(expect.objectContaining({ planId: "p1" }));
+  });
+
+  it("ignores a previously selected EUR currency and offers only supported currencies", async () => {
     mocks.rows = {
       gateways: [
         {
@@ -635,19 +729,13 @@ describe("/start sales layout", () => {
           id: "p1",
           name: "Monthly",
           price_cents: 2000,
+          lustify_price_cents: 1300,
           lustify_price_eur_cents: 1300,
           all_bots: true,
         },
       ],
-      bot_upsells: [upsell],
       telegram_users: [{ locale: "en", selected_currency: "EUR" }],
     };
-    mocks.createLustifyCheckout.mockResolvedValue({
-      id: "tx-eur",
-      checkout_url: "https://checkout.example/euro",
-      payment_currency: "EUR",
-      provider_amount_minor: 1950,
-    });
 
     await handleUpdate({
       callback_query: {
@@ -657,52 +745,20 @@ describe("/start sales layout", () => {
         message: { message_id: 30, chat: { id: 42 } },
       },
     });
-    const upsellOffer = mocks.send.mock.calls.find(
-      (call) => call[0] === "sendMessage" && call[1].text?.includes("Pack extra"),
+    expect(mocks.createLustifyCheckout).not.toHaveBeenCalled();
+    const currencyPrompt = mocks.send.mock.calls.find(
+      (call) => call[0] === "sendMessage" && call[1].text === "💱 Which currency do you use?",
     )?.[1];
-    expect(upsellOffer.text).toContain("6,50 €");
-    const token = upsellOffer.reply_markup.inline_keyboard[0][0].callback_data.split(":")[2];
-    mocks.rows["telegram_users"] = [
-      {
-        locale: "en",
-        selected_currency: "EUR",
-        pending_checkout_token: token,
-        pending_plan_id: "p1",
-        pending_currency: "EUR",
-        pending_upsell_id: "upsell-eur",
-      },
-    ];
-
-    await handleUpdate({
-      callback_query: {
-        id: "accept-eur-upsell",
-        data: `upsell:yes:${token}`,
-        from: { id: 42 },
-        message: { message_id: 31, chat: { id: 42 } },
-      },
-    });
-
-    expect(mocks.createLustifyCheckout).toHaveBeenCalledWith(
-      expect.objectContaining({
-        currency: "EUR",
-        amountCents: 2000,
-        lustifyPriceCents: 1950,
-        upsell: expect.objectContaining({
-          id: "upsell-eur",
-          priceCents: 650,
-          currency: "EUR",
+    expect(currencyPrompt.reply_markup.inline_keyboard.flat()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          text: "🇺🇸 USD · US dollar",
+          callback_data: "currency:USD:en",
         }),
-      }),
+      ]),
     );
-    expect(mocks.send).toHaveBeenCalledWith(
-      "sendMessage",
-      expect.objectContaining({
-        reply_markup: expect.objectContaining({
-          inline_keyboard: expect.arrayContaining([
-            [expect.objectContaining({ url: "https://checkout.example/euro" })],
-          ]),
-        }),
-      }),
+    expect(currencyPrompt.reply_markup.inline_keyboard.flat()).not.toContainEqual(
+      expect.objectContaining({ text: expect.stringContaining("EUR") }),
     );
   });
 
@@ -1013,7 +1069,7 @@ describe("/start sales layout", () => {
         caption: expect.stringContaining("Anual"),
         reply_markup: {
           inline_keyboard: [
-            [{ text: "Quero esse plano", callback_data: "plan:p2:BRL:pt", style: "danger" }],
+            [{ text: "Quero esse plano", callback_data: "featured:p2:pt", style: "danger" }],
             [{ text: "🔓 Liberar acesso", callback_data: "menu:plans:pt", style: "primary" }],
           ],
         },

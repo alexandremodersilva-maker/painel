@@ -247,6 +247,7 @@ export type Database = {
           follow_up_3_button_style: string;
           group_photos: boolean;
           group_videos: boolean;
+          preview_media_auto_delete: boolean;
           id: string;
           media_chat_id: number | null;
           name: string;
@@ -299,6 +300,7 @@ export type Database = {
           follow_up_3_button_style?: string;
           group_photos?: boolean;
           group_videos?: boolean;
+          preview_media_auto_delete?: boolean;
           id?: string;
           media_chat_id?: number | null;
           name: string;
@@ -351,6 +353,7 @@ export type Database = {
           follow_up_3_button_style?: string;
           group_photos?: boolean;
           group_videos?: boolean;
+          preview_media_auto_delete?: boolean;
           id?: string;
           media_chat_id?: number | null;
           name?: string;

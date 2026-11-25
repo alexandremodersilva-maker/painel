@@ -85,7 +85,6 @@ const empty = {
   price: "",
   fanvue_price: "",
   lustify_price: "",
-  lustify_price_eur: "",
   duration_days: "30",
   image_url: "",
   benefits_text: "",
@@ -199,9 +198,6 @@ export function PlanosPanel({
       price: (plan.price_cents / 100).toFixed(2),
       fanvue_price: plan.fanvue_price_cents ? (plan.fanvue_price_cents / 100).toFixed(2) : "",
       lustify_price: plan.lustify_price_cents ? (plan.lustify_price_cents / 100).toFixed(2) : "",
-      lustify_price_eur: plan.lustify_price_eur_cents
-        ? (plan.lustify_price_eur_cents / 100).toFixed(2)
-        : "",
       duration_days: plan.duration_days ?? "",
       image_url: plan.image_url ?? "",
       remove_image: false,
@@ -236,9 +232,6 @@ export function PlanosPanel({
       const lustifyPrice = form.lustify_price
         ? Math.round(parseFloat(String(form.lustify_price).replace(",", ".")) * 100)
         : null;
-      const lustifyEuroPrice = form.lustify_price_eur
-        ? Math.round(parseFloat(String(form.lustify_price_eur).replace(",", ".")) * 100)
-        : null;
       if (!form.name || !price || !form.chat_id) {
         toast.error("Preencha nome, preço e grupo VIP");
         return;
@@ -249,13 +242,6 @@ export function PlanosPanel({
       }
       if (form.lustify_price && (!lustifyPrice || lustifyPrice < 100 || lustifyPrice > 70_000)) {
         toast.error("O preço Lustify deve ficar entre US$ 1,00 e US$ 700,00.");
-        return;
-      }
-      if (
-        form.lustify_price_eur &&
-        (!lustifyEuroPrice || lustifyEuroPrice < 100 || lustifyEuroPrice > 70_000)
-      ) {
-        toast.error("O preço Lustify em euros deve ficar entre € 1,00 e € 700,00.");
         return;
       }
       if (form.image_file) {
@@ -324,7 +310,6 @@ export function PlanosPanel({
         description_es: form.description_es?.trim() || null,
         price_cents: price,
         lustify_price_cents: lustifyPrice,
-        lustify_price_eur_cents: lustifyEuroPrice,
         duration_days: form.duration_days ? Number(form.duration_days) : null,
         image_url: uploadedPath ?? (form.remove_image ? null : form.image_url?.trim() || null),
         benefits: String(form.benefits_text ?? "")
@@ -592,15 +577,6 @@ export function PlanosPanel({
                     {(p.lustify_price_cents / 100).toLocaleString("en-US", {
                       style: "currency",
                       currency: "USD",
-                    })}
-                  </p>
-                )}
-                {p.lustify_price_eur_cents && (
-                  <p className="mt-1 text-sm font-medium text-sky-600">
-                    Lustify ·{" "}
-                    {(p.lustify_price_eur_cents / 100).toLocaleString("de-DE", {
-                      style: "currency",
-                      currency: "EUR",
                     })}
                   </p>
                 )}
@@ -921,22 +897,6 @@ export function PlanosPanel({
                           US$ 1 a US$ 700. Exige gateway Lustify ativo.
                         </p>
                       </div>
-                      <div className="rounded-xl border border-sky-500/20 bg-sky-500/5 p-3">
-                        <Label>Preço Lustify (EUR, opcional)</Label>
-                        <Input
-                          className="mt-1"
-                          inputMode="decimal"
-                          value={form.lustify_price_eur ?? ""}
-                          onChange={(event) =>
-                            setForm({ ...form, lustify_price_eur: event.target.value })
-                          }
-                          placeholder="9,99"
-                        />
-                        <p className="mt-1.5 text-xs text-muted-foreground">
-                          € 1 a € 700. Só fica disponível quando EUR está ativado no gateway
-                          Lustify.
-                        </p>
-                      </div>
                     </div>
                     <div>
                       <Label>Grupo/canal VIP liberado</Label>
@@ -1014,7 +974,6 @@ const emptyUpsell = {
   price: "",
   fanvue_price: "",
   lustify_price: "",
-  lustify_price_eur: "",
   active: true,
 };
 
@@ -1056,20 +1015,12 @@ function UpsellManager({ botId }: { botId: string }) {
       const price = toCents(form.price);
       const fanvuePrice = toCents(form.fanvue_price);
       const lustifyPrice = toCents(form.lustify_price);
-      const lustifyEuroPrice = toCents(form.lustify_price_eur);
-      if (
-        price === null &&
-        fanvuePrice === null &&
-        lustifyPrice === null &&
-        lustifyEuroPrice === null
-      )
+      if (price === null && fanvuePrice === null && lustifyPrice === null)
         throw new Error("Informe pelo menos um preço para o upsell.");
       if (fanvuePrice !== null && (fanvuePrice < 300 || fanvuePrice > 1_000_000))
         throw new Error("O preço Fanvue deve ficar entre US$ 3,00 e US$ 10.000,00.");
       if (lustifyPrice !== null && (lustifyPrice < 100 || lustifyPrice > 70_000))
         throw new Error("O preço Lustify deve ficar entre US$ 1,00 e US$ 700,00.");
-      if (lustifyEuroPrice !== null && (lustifyEuroPrice < 100 || lustifyEuroPrice > 70_000))
-        throw new Error("O preço Lustify em euros deve ficar entre € 1,00 e € 700,00.");
       const { data: userData, error: userError } = await supabase.auth.getUser();
       if (userError) throw userError;
       if (!userData.user) throw new Error("Entre na sua conta para salvar o upsell.");
@@ -1088,7 +1039,6 @@ function UpsellManager({ botId }: { botId: string }) {
         price_cents: price,
         fanvue_price_cents: fanvuePrice,
         lustify_price_cents: lustifyPrice,
-        lustify_price_eur_cents: lustifyEuroPrice,
         active: form.active,
         updated_at: new Date().toISOString(),
       };
@@ -1111,9 +1061,6 @@ function UpsellManager({ botId }: { botId: string }) {
       fanvue_price: upsell.fanvue_price_cents ? (upsell.fanvue_price_cents / 100).toFixed(2) : "",
       lustify_price: upsell.lustify_price_cents
         ? (upsell.lustify_price_cents / 100).toFixed(2)
-        : "",
-      lustify_price_eur: upsell.lustify_price_eur_cents
-        ? (upsell.lustify_price_eur_cents / 100).toFixed(2)
         : "",
     });
   }
@@ -1172,9 +1119,6 @@ function UpsellManager({ botId }: { botId: string }) {
               )}
               {upsell.lustify_price_cents && (
                 <p>US$ {(upsell.lustify_price_cents / 100).toFixed(2)} · Lustify</p>
-              )}
-              {upsell.lustify_price_eur_cents && (
-                <p>€ {(upsell.lustify_price_eur_cents / 100).toFixed(2)} · Lustify</p>
               )}
             </div>
             {upsell.description && (
@@ -1305,16 +1249,6 @@ function UpsellManager({ botId }: { botId: string }) {
                     inputMode="decimal"
                     value={form.lustify_price}
                     onChange={(event) => setForm({ ...form, lustify_price: event.target.value })}
-                  />
-                </div>
-                <div>
-                  <Label>Preço EUR (Lustify, opcional)</Label>
-                  <Input
-                    inputMode="decimal"
-                    value={form.lustify_price_eur}
-                    onChange={(event) =>
-                      setForm({ ...form, lustify_price_eur: event.target.value })
-                    }
                   />
                 </div>
               </div>

@@ -59,11 +59,10 @@ export const lustify: GatewayAdapter = {
   async createCharge(ctx, input) {
     const amountMinor = input.checkoutAmountMinor;
     const currency = input.checkoutCurrency ?? "USD";
+    if (currency !== "USD")
+      throw new ProviderError("A Lustify está disponível apenas em USD.", true);
     if (!amountMinor || amountMinor < 100 || amountMinor > 70_000)
-      throw new ProviderError(
-        `O preço Lustify precisa estar entre ${currency === "EUR" ? "€" : "US$"} 1,00 e ${currency === "EUR" ? "€" : "US$"} 700,00.`,
-        true,
-      );
+      throw new ProviderError("O preço Lustify precisa estar entre US$ 1,00 e US$ 700,00.", true);
     if (!input.previewUrl)
       throw new ProviderError(
         "Adicione uma imagem pública ao plano para o checkout Lustify.",

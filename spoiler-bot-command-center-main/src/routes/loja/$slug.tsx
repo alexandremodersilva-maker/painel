@@ -356,7 +356,7 @@ function PublicStore() {
     setPaymentOptionsOpen(true);
   }
 
-  async function buy(paymentMethod: "pix" | "lustify" | "fanvue", currency?: "USD" | "EUR") {
+  async function buy(paymentMethod: "pix" | "lustify" | "fanvue", currency?: "USD") {
     if (!selectedPlan) return;
     setBusy(true);
     try {
@@ -636,20 +636,12 @@ function PublicStore() {
                   {money.format(Number(plan.price_cents) / 100)}
                 </p>
                 <p className="text-xs font-medium text-slate-600">BRL</p>
-                {(plan.lustify_price_cents ||
-                  (store.store.lustifyEurEnabled && plan.lustify_price_eur_cents) ||
-                  plan.fanvue_price_cents) && (
+                {(plan.lustify_price_cents || plan.fanvue_price_cents) && (
                   <div className="mt-2 space-y-0.5 text-xs font-semibold text-slate-700">
                     {plan.lustify_price_cents ? (
                       <p>
                         Lustify · USD{" "}
                         {formatCurrency(Number(plan.lustify_price_cents), "USD", activeLocale)}
-                      </p>
-                    ) : null}
-                    {store.store.lustifyEurEnabled && plan.lustify_price_eur_cents ? (
-                      <p>
-                        Lustify · EUR{" "}
-                        {formatCurrency(Number(plan.lustify_price_eur_cents), "EUR", activeLocale)}
                       </p>
                     ) : null}
                     {plan.fanvue_price_cents ? (
@@ -902,25 +894,6 @@ function PublicStore() {
                     </span>
                   </button>
                 )}
-                {store.store.lustifyEnabled &&
-                  store.store.lustifyEurEnabled &&
-                  selectedPlan.lustify_price_eur_cents && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void buy("lustify", "EUR")}
-                      className="flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-indigo-500 hover:bg-indigo-50/60 hover:shadow-md disabled:opacity-60"
-                    >
-                      <span className="font-semibold text-slate-800">{t("lustifyEurMethod")}</span>
-                      <span className="shrink-0 font-bold text-slate-950">
-                        {formatCurrency(
-                          Number(selectedPlan.lustify_price_eur_cents),
-                          "EUR",
-                          activeLocale,
-                        )}
-                      </span>
-                    </button>
-                  )}
                 {store.store.fanvueEnabled && selectedPlan.fanvue_price_cents && (
                   <button
                     type="button"
@@ -935,11 +908,7 @@ function PublicStore() {
                   </button>
                 )}
                 {!store.store.pixEnabled &&
-                  !(
-                    store.store.lustifyEnabled &&
-                    (selectedPlan.lustify_price_cents ||
-                      (store.store.lustifyEurEnabled && selectedPlan.lustify_price_eur_cents))
-                  ) &&
+                  !(store.store.lustifyEnabled && selectedPlan.lustify_price_cents) &&
                   !(store.store.fanvueEnabled && selectedPlan.fanvue_price_cents) && (
                     <p className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-center text-sm text-slate-600">
                       {t("noPaymentMethods")}
