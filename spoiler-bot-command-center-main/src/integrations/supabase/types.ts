@@ -284,6 +284,7 @@ export type Database = {
           group_photos: boolean;
           group_videos: boolean;
           preview_media_auto_delete: boolean;
+          preview_button_enabled: boolean;
           id: string;
           media_chat_id: number | null;
           name: string;
@@ -337,6 +338,7 @@ export type Database = {
           group_photos?: boolean;
           group_videos?: boolean;
           preview_media_auto_delete?: boolean;
+          preview_button_enabled?: boolean;
           id?: string;
           media_chat_id?: number | null;
           name: string;
@@ -390,6 +392,7 @@ export type Database = {
           group_photos?: boolean;
           group_videos?: boolean;
           preview_media_auto_delete?: boolean;
+          preview_button_enabled?: boolean;
           id?: string;
           media_chat_id?: number | null;
           name?: string;
@@ -470,23 +473,29 @@ export type Database = {
         Row: {
           bot_id: string;
           created_at: string;
+          first_name: string | null;
           id: number;
           owner_id: string;
           tg_user_id: number;
+          username: string | null;
         };
         Insert: {
           bot_id: string;
           created_at?: string;
+          first_name?: string | null;
           id?: number;
           owner_id: string;
           tg_user_id: number;
+          username?: string | null;
         };
         Update: {
           bot_id?: string;
           created_at?: string;
+          first_name?: string | null;
           id?: number;
           owner_id?: string;
           tg_user_id?: number;
+          username?: string | null;
         };
         Relationships: [];
       };
@@ -519,6 +528,7 @@ export type Database = {
           media_type: string;
           media_url: string;
           owner_id: string;
+          position: number;
           stage: string;
           telegram_file_id: string | null;
           updated_at: string;
@@ -530,6 +540,7 @@ export type Database = {
           media_type: string;
           media_url: string;
           owner_id: string;
+          position?: number;
           stage: string;
           telegram_file_id?: string | null;
           updated_at?: string;
@@ -541,6 +552,7 @@ export type Database = {
           media_type?: string;
           media_url?: string;
           owner_id?: string;
+          position?: number;
           stage?: string;
           updated_at?: string;
           telegram_file_id?: string | null;

@@ -202,7 +202,7 @@ async function cloneBotConfiguration(
 
   const { data: media, error: mediaError } = await db
     .from("bot_message_media")
-    .select("stage, media_type, media_url")
+    .select("stage, media_type, media_url, position")
     .eq("bot_id", source.id);
   if (mediaError)
     throw new Error(`Não foi possível carregar as mídias do bot: ${mediaError.message}`);
@@ -329,6 +329,24 @@ export const activateBot = createServerFn({ method: "POST" })
       .eq("id", bot.id);
     await connectWebhook(bot.id, data.origin);
     return { ok: true };
+  });
+
+export const refreshBotPhoto = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { botId: string }) => botIdSchema.parse(d))
+  .handler(async ({ context, data }) => {
+    await assertOwns(context, "bots", data.botId);
+    const { loadBot, fetchBotPhoto } = await import("@/lib/backend/telegram.server");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const bot = await loadBot(data.botId);
+    const photo = await fetchBotPhoto(bot.token, bot.row.tg_bot_id);
+    if (!photo) return { photo: null };
+    const { error } = await (supabaseAdmin as any)
+      .from("bots")
+      .update({ photo_data: photo, updated_at: new Date().toISOString() })
+      .eq("id", bot.id);
+    if (error) throw new Error(`Não foi possível salvar a foto do bot: ${error.message}`);
+    return { photo };
   });
 
 export const deactivateBot = createServerFn({ method: "POST" })

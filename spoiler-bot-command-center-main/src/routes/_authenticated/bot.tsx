@@ -36,6 +36,7 @@ import {
   botStatus,
   deactivateBot,
   refreshChat,
+  refreshBotPhoto,
   saveMediaSettings,
   sendTestStart,
   syncSpoilerMedia,
@@ -80,12 +81,15 @@ type BotSummary = {
 type BotSpoiler = Database["public"]["Tables"]["spoilers"]["Row"];
 
 function Avatar({ bot, size = 40 }: { bot: any; size?: number }) {
-  return bot.photo_data ? (
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [bot.photo_data]);
+  return bot.photo_data && !failed ? (
     <img
       src={bot.photo_data}
       alt={bot.name}
       className="shrink-0 rounded-full object-cover"
       style={{ width: size, height: size }}
+      onError={() => setFailed(true)}
     />
   ) : (
     <div
@@ -173,10 +177,12 @@ function TelegramFlowPreview({
   bot,
   settings,
   plans,
+  previewButtonEnabled,
 }: {
   bot: PreviewBot;
   settings: PreviewSettings;
   plans: PreviewPlan[];
+  previewButtonEnabled: boolean;
 }) {
   const [locale, setLocale] = useState<BotLocale>("pt");
   const [stage, setStage] = useState<"welcome" | "plans" | "payment">("welcome");
@@ -368,11 +374,13 @@ function TelegramFlowPreview({
                   >
                     {accessButtonText}
                   </div>
-                  <div
-                    className={`rounded-lg border px-3 py-2 text-center text-xs font-medium ${buttonStyle("danger")}`}
-                  >
-                    {botCopy(locale, "freePreview")}
-                  </div>
+                  {previewButtonEnabled && (
+                    <div
+                      className={`rounded-lg border px-3 py-2 text-center text-xs font-medium ${buttonStyle("danger")}`}
+                    >
+                      {botCopy(locale, "freePreview")}
+                    </div>
+                  )}
                 </div>
               )}
               {plans.length > 0 && template === "compact" && (
@@ -402,6 +410,13 @@ function TelegramFlowPreview({
               {plans.length > 0 && (template === "classic" || template === "catalog_grid") && (
                 <div className={`grid gap-1.5 ${template === "catalog_grid" ? "grid-cols-2" : ""}`}>
                   {plans.map(planButton)}
+                </div>
+              )}
+              {previewButtonEnabled && template !== "button_reveal" && (
+                <div
+                  className={`rounded-lg border px-3 py-2 text-center text-xs font-medium ${buttonStyle("danger")}`}
+                >
+                  {botCopy(locale, "freePreview")}
                 </div>
               )}
             </>
@@ -444,13 +459,26 @@ function TelegramFlowPreview({
 function BotPage() {
   const qc = useQueryClient();
   const addFn = useServerFn(addBot);
+  const refreshBotPhotoFn = useServerFn(refreshBotPhoto);
   const { data: bots = [] } = useQuery({
     queryKey: ["bots"],
     queryFn: async () => {
       const { data, error } = await sb.from("bots").select("*").order("created_at");
       if (error) throw error;
-      return data ?? [];
+      return Promise.all(
+        (data ?? []).map(async (bot: any) => {
+          if (bot.photo_data) return bot;
+          try {
+            const { photo } = await refreshBotPhotoFn({ data: { botId: bot.id } });
+            return photo ? { ...bot, photo_data: photo } : bot;
+          } catch (error) {
+            console.error(`Could not load the profile photo for bot ${bot.id}`, error);
+            return bot;
+          }
+        }),
+      );
     },
+    staleTime: 30_000,
   });
   const [selected, setSelected] = useState<string | null>(null);
   const [token, setToken] = useState("");
@@ -779,6 +807,9 @@ function BotEditor({ bot, initialStep = "setup" }: { bot: any; initialStep?: str
   const [previewMediaAutoDelete, setPreviewMediaAutoDelete] = useState(
     bot.preview_media_auto_delete !== false,
   );
+  const [previewButtonEnabled, setPreviewButtonEnabled] = useState(
+    bot.preview_button_enabled !== false,
+  );
   const [notify, setNotify] = useState(bot.notify_chat_id ? String(bot.notify_chat_id) : "");
   const [exporting, setExporting] = useState(false);
   async function saveNotify() {
@@ -823,6 +854,7 @@ function BotEditor({ bot, initialStep = "setup" }: { bot: any; initialStep?: str
       .update({
         ...s,
         featured_plan_id: s.featured_plan_id || null,
+        preview_button_enabled: previewButtonEnabled,
         updated_at: new Date().toISOString(),
       })
       .eq("id", bot.id);
@@ -876,7 +908,7 @@ function BotEditor({ bot, initialStep = "setup" }: { bot: any; initialStep?: str
           .eq("bot_id", bot.id),
         sb
           .from("bot_message_media")
-          .select("stage, media_type, media_url, telegram_file_id")
+          .select("stage, media_type, media_url, telegram_file_id, position")
           .eq("bot_id", bot.id)
           .order("stage"),
         sb.from("recovery_funnel_bots").select("funnel_id").eq("bot_id", bot.id),
@@ -956,7 +988,7 @@ function BotEditor({ bot, initialStep = "setup" }: { bot: any; initialStep?: str
         bot: {
           name: bot.name,
           username: bot.username,
-          settings: s,
+          settings: { ...s, preview_button_enabled: previewButtonEnabled },
           media: {
             channel_id: bot.media_chat_id,
             group_photos: bot.group_photos,
@@ -1301,13 +1333,32 @@ function BotEditor({ bot, initialStep = "setup" }: { bot: any; initialStep?: str
             )}
           </div>
           <aside className="space-y-4 xl:sticky xl:top-4">
-            <TelegramFlowPreview bot={bot} settings={s} plans={botPlans} />
+            <TelegramFlowPreview
+              bot={bot}
+              settings={s}
+              plans={botPlans}
+              previewButtonEnabled={previewButtonEnabled}
+            />
           </aside>
         </div>
       )}
       {activeStep === "media" && (
         <div className="space-y-4">
           <BotMessageMediaEditor bot={bot} stage="start" label="Mídia principal do /start" />
+          <section className="flex items-center justify-between gap-4 rounded-xl border bg-card p-4">
+            <div>
+              <Label htmlFor={`preview-button-${bot.id}`}>Botão “Prévia grátis”</Label>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Disponível em todos os modelos. Desative se não quiser oferecer os spoilers na
+                mensagem inicial.
+              </p>
+            </div>
+            <Switch
+              id={`preview-button-${bot.id}`}
+              checked={previewButtonEnabled}
+              onCheckedChange={setPreviewButtonEnabled}
+            />
+          </section>
           <section className="space-y-4 rounded-xl border bg-card p-4">
             <div>
               <h2 className="font-semibold">Prévia grátis · @{bot.username}</h2>
@@ -1413,7 +1464,7 @@ function BotEditor({ bot, initialStep = "setup" }: { bot: any; initialStep?: str
 function BotMessageMediaEditor({ bot, stage, label }: { bot: any; stage: "start"; label: string }) {
   const qc = useQueryClient();
   const {
-    data: media,
+    data: media = [],
     error,
     isLoading,
   } = useQuery({
@@ -1421,94 +1472,97 @@ function BotMessageMediaEditor({ bot, stage, label }: { bot: any; stage: "start"
     queryFn: async () => {
       const { data, error } = await sb
         .from("bot_message_media")
-        .select("media_type, media_url")
+        .select("id, media_type, media_url, position, created_at")
         .eq("bot_id", bot.id)
         .eq("stage", stage)
-        .maybeSingle();
+        .order("position")
+        .order("created_at");
       if (error) throw error;
-      return data;
+      return data ?? [];
     },
   });
   const [uploading, setUploading] = useState(false);
 
-  async function upload(file?: File) {
-    if (!file) return;
-    const type = ["image/jpeg", "image/png"].includes(file.type)
-      ? "photo"
-      : file.type === "video/mp4"
-        ? "video"
-        : ["audio/mpeg", "audio/mp4"].includes(file.type)
-          ? "audio"
-          : null;
-    if (!type) {
-      toast.error("Use uma imagem JPG/PNG, vídeo MP4 ou áudio MP3/M4A.");
+  async function upload(files: File[]) {
+    if (!files.length) return;
+    const uploads = files.map((file) => {
+      const type = ["image/jpeg", "image/png"].includes(file.type)
+        ? "photo"
+        : file.type === "video/mp4"
+          ? "video"
+          : ["audio/mpeg", "audio/mp4"].includes(file.type)
+            ? "audio"
+            : null;
+      return { file, type };
+    });
+    const invalidType = uploads.find((item) => !item.type);
+    if (invalidType) {
+      toast.error("Use imagens JPG/PNG, vídeos MP4 ou áudios MP3/M4A.");
       return;
     }
-    const maxSize = (type === "photo" ? 5 : 20) * 1024 * 1024;
-    if (file.size > maxSize) {
-      toast.error(`Esse tipo de mídia deve ter no máximo ${type === "photo" ? 5 : 20} MB.`);
+    const oversized = uploads.find(
+      ({ file, type }) => file.size > (type === "photo" ? 5 : 20) * 1024 * 1024,
+    );
+    if (oversized) {
+      const limit = oversized.type === "photo" ? 5 : 20;
+      toast.error(`Cada arquivo deve ter no máximo ${limit} MB.`);
       return;
     }
-    const path = `${bot.owner_id}/bot-messages/${bot.id}/${stage}-${crypto.randomUUID()}-${file.name.replace(/[^\w.-]/g, "_")}`;
+
     setUploading(true);
+    const uploadedPaths: string[] = [];
     try {
-      const { error: uploadError } = await supabase.storage.from("bot-media").upload(path, file);
-      if (uploadError) throw uploadError;
-      const { error: saveError } = await sb.from("bot_message_media").upsert(
-        {
+      for (const { file } of uploads) {
+        const path = `${bot.owner_id}/bot-messages/${bot.id}/${stage}-${crypto.randomUUID()}-${file.name.replace(/[^\w.-]/g, "_")}`;
+        const { error: uploadError } = await supabase.storage.from("bot-media").upload(path, file);
+        if (uploadError) throw uploadError;
+        uploadedPaths.push(path);
+      }
+      const firstPosition =
+        media.reduce(
+          (highest: number, item: { position: number }) => Math.max(highest, item.position),
+          -1,
+        ) + 1;
+      const { error: saveError } = await sb.from("bot_message_media").insert(
+        uploads.map(({ type }, index) => ({
           bot_id: bot.id,
           owner_id: bot.owner_id,
           stage,
           media_type: type,
-          media_url: path,
+          media_url: uploadedPaths[index],
+          position: firstPosition + index,
           telegram_file_id: null,
           updated_at: new Date().toISOString(),
-        },
-        { onConflict: "bot_id,stage" },
+        })),
       );
-      if (saveError) {
-        const { error: cleanupError } = await supabase.storage.from("bot-media").remove([path]);
-        throw new Error(
-          cleanupError
-            ? `${saveError.message}; também não foi possível limpar o arquivo enviado: ${cleanupError.message}`
-            : saveError.message,
-        );
-      }
-      if (media?.media_url) {
-        const { data: mediaReference, error: referenceError } = await sb
-          .from("bot_message_media")
-          .select("id")
-          .eq("media_url", media.media_url)
-          .limit(1)
-          .maybeSingle();
-        if (referenceError) {
-          toast.error(
-            `Mídia atualizada, mas não foi possível verificar o arquivo antigo: ${referenceError.message}`,
-          );
-        } else if (!mediaReference) {
-          const { error: removeError } = await supabase.storage
-            .from("bot-media")
-            .remove([media.media_url]);
-          if (removeError)
-            toast.error(
-              `Mídia atualizada, mas não foi possível remover o arquivo antigo: ${removeError.message}`,
-            );
-        }
-      }
-      toast.success("Mídia da mensagem salva");
+      if (saveError) throw saveError;
+      toast.success(`${files.length} mídia(s) adicionada(s) à mensagem`);
       await qc.invalidateQueries({ queryKey: ["bot-message-media", bot.id, stage] });
-    } catch (e: any) {
-      toast.error(e.message);
+    } catch (error) {
+      const { error: cleanupError } = uploadedPaths.length
+        ? await supabase.storage.from("bot-media").remove(uploadedPaths)
+        : { error: null };
+      const message =
+        error instanceof Error
+          ? error.message
+          : error && typeof error === "object" && "message" in error
+            ? String(error.message)
+            : String(error);
+      toast.error(
+        cleanupError
+          ? `${message}; também não foi possível limpar os arquivos enviados: ${cleanupError.message}`
+          : message,
+      );
     } finally {
       setUploading(false);
     }
   }
 
-  async function remove() {
-    if (!media) return;
+  async function remove(item: (typeof media)[number]) {
     const { error: rowError } = await sb
       .from("bot_message_media")
       .delete()
+      .eq("id", item.id)
       .eq("bot_id", bot.id)
       .eq("stage", stage);
     if (rowError) {
@@ -1518,7 +1572,7 @@ function BotMessageMediaEditor({ bot, stage, label }: { bot: any; stage: "start"
     const { data: mediaReference, error: referenceError } = await sb
       .from("bot_message_media")
       .select("id")
-      .eq("media_url", media.media_url)
+      .eq("media_url", item.media_url)
       .limit(1)
       .maybeSingle();
     if (referenceError) {
@@ -1530,7 +1584,7 @@ function BotMessageMediaEditor({ bot, stage, label }: { bot: any; stage: "start"
     } else {
       const { error: storageError } = await supabase.storage
         .from("bot-media")
-        .remove([media.media_url]);
+        .remove([item.media_url]);
       if (storageError)
         toast.error(
           `Configuração removida, mas o arquivo não foi apagado: ${storageError.message}`,
@@ -1546,39 +1600,51 @@ function BotMessageMediaEditor({ bot, stage, label }: { bot: any; stage: "start"
         <div>
           <Label>{label} (opcional)</Label>
           <p className="text-xs text-muted-foreground">
-            JPG/PNG até 5 MB; MP4 ou MP3/M4A até 20 MB.
+            Adicione várias imagens, vídeos e áudios. JPG/PNG até 5 MB; MP4 ou MP3/M4A até 20 MB
+            cada.
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Input
             type="file"
             accept="image/jpeg,image/png,video/mp4,audio/mpeg,audio/mp4"
-            disabled={uploading}
+            multiple
+            disabled={uploading || isLoading}
             className="max-w-56"
             onChange={(event) => {
-              void upload(event.target.files?.[0]);
+              void upload(Array.from(event.currentTarget.files ?? []));
               event.target.value = "";
             }}
           />
-          {media && (
-            <Button type="button" size="sm" variant="ghost" disabled={uploading} onClick={remove}>
-              <Trash2 className="size-4" />
-            </Button>
-          )}
         </div>
       </div>
       {isLoading && <p className="mt-2 text-xs text-muted-foreground">Carregando mídia…</p>}
       {error && <p className="mt-2 text-xs text-destructive">{error.message}</p>}
-      {media && (
-        <p className="mt-2 break-all text-xs text-muted-foreground">
-          {media.media_type === "photo"
-            ? "Imagem"
-            : media.media_type === "video"
-              ? "Vídeo"
-              : "Áudio"}
-          : {media.media_url.split("/").pop()}
-        </p>
-      )}
+      {media.map((item: (typeof media)[number]) => (
+        <div
+          key={item.id}
+          className="mt-2 flex items-center justify-between gap-3 rounded-lg border bg-background/50 px-3 py-2"
+        >
+          <p className="min-w-0 break-all text-xs text-muted-foreground">
+            {item.media_type === "photo"
+              ? "Imagem"
+              : item.media_type === "video"
+                ? "Vídeo"
+                : "Áudio"}
+            : {item.media_url.split("/").pop()}
+          </p>
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            disabled={uploading}
+            onClick={() => void remove(item)}
+            aria-label="Remover mídia da mensagem"
+          >
+            <Trash2 className="size-4" />
+          </Button>
+        </div>
+      ))}
     </div>
   );
 }

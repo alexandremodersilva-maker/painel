@@ -394,13 +394,25 @@ async function sendOffer(
     mode === "intro"
       ? sendConfiguredBotMessage(chatId, "start", text, replyMarkup, "HTML")
       : tg("sendMessage", { chat_id: chatId, parse_mode: "HTML", text, reply_markup: replyMarkup });
+  const previewButton = {
+    text: botCopy(locale, "freePreview"),
+    callback_data: `menu:preview:${locale}`,
+    style: "danger",
+  };
+  const withPreviewButton = (replyMarkup: Record<string, unknown>) => {
+    if (mode !== "intro" || s.preview_button_enabled === false) return replyMarkup;
+    const keyboard = Array.isArray(replyMarkup["inline_keyboard"])
+      ? replyMarkup["inline_keyboard"]
+      : [];
+    return { ...replyMarkup, inline_keyboard: [...keyboard, [previewButton]] };
+  };
   if (!plans.length)
     return send(
       mode === "intro"
         ? `${head}\n\n<i>${esc(botCopy(locale, "noPlans"))}</i>`
         : `<i>${esc(botCopy(locale, "noPlans"))}</i>`,
       mode === "intro"
-        ? {
+        ? withPreviewButton({
             inline_keyboard: [
               [
                 {
@@ -410,7 +422,7 @@ async function sendOffer(
                 },
               ],
             ],
-          }
+          })
         : undefined,
     );
   const template = OFFER_TEMPLATES.some((item) => item.id === s.offer_template)
@@ -418,27 +430,26 @@ async function sendOffer(
     : "button_reveal";
 
   if (mode === "intro" && template === "compact")
-    return send(head, {
-      inline_keyboard: [
-        [
-          {
-            text: botCopy(locale, "takeOffer"),
-            callback_data: `menu:plans:${locale}`,
-            style: "danger",
-          },
+    return send(
+      head,
+      withPreviewButton({
+        inline_keyboard: [
+          [
+            {
+              text: botCopy(locale, "takeOffer"),
+              callback_data: `menu:plans:${locale}`,
+              style: "danger",
+            },
+          ],
         ],
-      ],
-    });
+      }),
+    );
   if (mode === "intro" && template === "button_reveal")
     return send(head, {
       inline_keyboard: [
         [
           ...(await plansButton(locale)),
-          {
-            text: botCopy(locale, "freePreview"),
-            callback_data: `menu:preview:${locale}`,
-            style: "danger",
-          },
+          ...(s.preview_button_enabled === false ? [] : [previewButton]),
         ],
       ],
     });
@@ -460,7 +471,7 @@ async function sendOffer(
       featuredButtonText = await autoTranslateBotText(s.featured_button_text, locale);
     return send(
       `${head}\n\n✨ <b>${locale === "en" ? "Featured" : locale === "es" ? "Destacado" : "Em destaque"}</b>\n${esc(featuredName)} · ${featured.duration_days ? `${featured.duration_days} ${locale === "en" ? "days" : locale === "es" ? "días" : "dias"}` : botCopy(locale, "lifetime")}`,
-      {
+      withPreviewButton({
         inline_keyboard: [
           [
             {
@@ -473,7 +484,7 @@ async function sendOffer(
           ],
           await plansButton(locale),
         ],
-      },
+      }),
     );
   }
   if (mode === "intro" && template === "compact") {
@@ -490,10 +501,10 @@ async function sendOffer(
     });
   }
   if (mode === "intro" && template === "classic") {
-    return send(head, await introPlanKeyboard(plans, "stack", locale));
+    return send(head, withPreviewButton(await introPlanKeyboard(plans, "stack", locale)));
   }
   if (mode === "intro" && template === "catalog_grid") {
-    return send(head, await introPlanKeyboard(plans, "grid", locale));
+    return send(head, withPreviewButton(await introPlanKeyboard(plans, "grid", locale)));
   }
 
   const layout = mode === "intro" && template === "catalog_grid" ? "grid" : "stack";
@@ -1550,11 +1561,15 @@ export async function handleUpdate(update: any) {
                 })();
     const saveStartEvent = async () => {
       if (text !== "/start" || testAccount) return;
-      const { error } = await db().from("bot_start_events").insert({
-        owner_id: ownerId(),
-        bot_id: currentBot().id,
-        tg_user_id: from.id,
-      });
+      const { error } = await db()
+        .from("bot_start_events")
+        .insert({
+          owner_id: ownerId(),
+          bot_id: currentBot().id,
+          tg_user_id: from.id,
+          first_name: from.first_name ?? null,
+          username: from.username ?? null,
+        });
       if (error) throw new Error(`Não foi possível registrar o início do bot: ${error.message}`);
     };
     const persistLeadAndStartEvent = async () => {

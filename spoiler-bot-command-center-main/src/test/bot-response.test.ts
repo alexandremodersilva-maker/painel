@@ -72,7 +72,13 @@ vi.mock("@/lib/backend/fanvue.server", () => ({
 import { handleUpdate } from "@/lib/backend/bot.server";
 import { sendConfiguredBotMessage, sendSpoiler } from "@/lib/backend/media.server";
 
-const start = { message: { chat: { id: 42, type: "private" }, from: { id: 42 }, text: "/start" } };
+const start = {
+  message: {
+    chat: { id: 42, type: "private" },
+    from: { id: 42, first_name: "Ana", username: "ana_teste" },
+    text: "/start",
+  },
+};
 const chooseLanguage = (locale = "pt") =>
   handleUpdate({
     callback_query: {
@@ -331,6 +337,44 @@ describe("/start sales layout", () => {
       );
       expect(mocks.send.mock.calls[0]![1].parse_mode).toBeUndefined();
     });
+
+    it("sends every configured start image, video, and audio in order", async () => {
+      mocks.rows = {
+        bot_message_media: [
+          { id: "image", position: 0, media_type: "photo", media_url: "owner/start.jpg" },
+          { id: "video", position: 1, media_type: "video", media_url: "owner/start.mp4" },
+          { id: "audio", position: 2, media_type: "audio", media_url: "owner/start.mp3" },
+        ],
+      };
+
+      await sendConfiguredBotMessage(
+        42,
+        "start",
+        "Boas-vindas",
+        { inline_keyboard: [[{ text: "Abrir prévia" }]] },
+        "HTML",
+      );
+
+      expect(mocks.send.mock.calls.map(([method]) => method)).toEqual([
+        "sendPhoto",
+        "sendVideo",
+        "sendAudio",
+      ]);
+      expect(mocks.send.mock.calls[0]![1]).toEqual(
+        expect.objectContaining({
+          photo: "https://files/owner/start.jpg",
+          caption: "Boas-vindas",
+          parse_mode: "HTML",
+          reply_markup: { inline_keyboard: [[{ text: "Abrir prévia" }]] },
+        }),
+      );
+      expect(mocks.send.mock.calls[1]![1]).toEqual(
+        expect.objectContaining({ video: "https://files/owner/start.mp4" }),
+      );
+      expect(mocks.send.mock.calls[2]![1]).toEqual(
+        expect.objectContaining({ audio: "https://files/owner/start.mp3" }),
+      );
+    });
   });
 
   it("schedules the first step of every funnel assigned to the bot", async () => {
@@ -374,7 +418,13 @@ describe("/start sales layout", () => {
     mocks.rows = { telegram_chats: [], spoilers: [] };
     await handleUpdate(start);
     expect(mocks.insert).toHaveBeenCalledWith(
-      expect.objectContaining({ owner_id: "owner-1", bot_id: "bot-a", tg_user_id: 42 }),
+      expect.objectContaining({
+        owner_id: "owner-1",
+        bot_id: "bot-a",
+        tg_user_id: 42,
+        first_name: "Ana",
+        username: "ana_teste",
+      }),
     );
   });
 
@@ -547,12 +597,12 @@ describe("/start sales layout", () => {
     }
 
     expect(outputs["button_reveal"].reply_markup.inline_keyboard).toHaveLength(1);
-    expect(outputs["classic"].reply_markup.inline_keyboard).toHaveLength(2);
+    expect(outputs["classic"].reply_markup.inline_keyboard).toHaveLength(3);
     expect(outputs["classic"].reply_markup.inline_keyboard[0][0]).toMatchObject({
       text: "Mensal",
       callback_data: "featured:p1:pt",
     });
-    expect(outputs["catalog_grid"].reply_markup.inline_keyboard).toHaveLength(1);
+    expect(outputs["catalog_grid"].reply_markup.inline_keyboard).toHaveLength(2);
     expect(outputs["catalog_grid"].reply_markup.inline_keyboard[0]).toHaveLength(2);
     expect(outputs["catalog_grid"].reply_markup.inline_keyboard[0][0]).toMatchObject({
       text: "Mensal",
@@ -564,13 +614,40 @@ describe("/start sales layout", () => {
     expect(outputs["featured"].reply_markup.inline_keyboard[1][0].callback_data).toBe(
       "menu:plans:pt",
     );
+    for (const template of templates) {
+      expect(outputs[template].reply_markup.inline_keyboard.flat()).toContainEqual(
+        expect.objectContaining({ callback_data: "menu:preview:pt" }),
+      );
+    }
     expect(outputs["compact"].text).not.toMatch(/Mensal|R\$/);
-    expect(outputs["compact"].reply_markup.inline_keyboard).toHaveLength(1);
+    expect(outputs["compact"].reply_markup.inline_keyboard).toHaveLength(2);
     expect(outputs["compact"].reply_markup.inline_keyboard[0][0]).toMatchObject({
       text: "🔥 Aproveitar",
       callback_data: "menu:plans:pt",
       style: "danger",
     });
+  });
+
+  it("omits the free-preview button from every offer template when it is disabled", async () => {
+    for (const template of ["button_reveal", "classic", "catalog_grid", "featured", "compact"]) {
+      mocks.botRow = {
+        ...mocks.botRow,
+        offer_template: template,
+        preview_button_enabled: false,
+      };
+      mocks.rows = {
+        telegram_chats: [{ chat_id: -100 }],
+        spoilers: [],
+        plans: [{ id: "p1", name: "Mensal", price_cents: 1990, duration_days: 30 }],
+      };
+      mocks.send.mockClear();
+      await chooseLanguage("pt");
+
+      const welcome = mocks.send.mock.calls.find((call) => call[0] === "sendMessage")?.[1];
+      expect(welcome.reply_markup.inline_keyboard.flat()).not.toContainEqual(
+        expect.objectContaining({ callback_data: "menu:preview:pt" }),
+      );
+    }
   });
 
   it.each(["classic", "catalog_grid"])(
@@ -647,6 +724,13 @@ describe("/start sales layout", () => {
         expect.objectContaining({
           text: "🔥 Get it",
           callback_data: "menu:plans:en",
+          style: "danger",
+        }),
+      ],
+      [
+        expect.objectContaining({
+          text: "🔥 Free preview 🔥",
+          callback_data: "menu:preview:en",
           style: "danger",
         }),
       ],
@@ -1144,6 +1228,7 @@ describe("/start sales layout", () => {
           inline_keyboard: [
             [{ text: "Quero esse plano", callback_data: "featured:p2:pt", style: "danger" }],
             [{ text: "🔓 Liberar acesso", callback_data: "menu:plans:pt", style: "primary" }],
+            [{ text: "🔥 Prévia grátis 🔥", callback_data: "menu:preview:pt", style: "danger" }],
           ],
         },
       }),

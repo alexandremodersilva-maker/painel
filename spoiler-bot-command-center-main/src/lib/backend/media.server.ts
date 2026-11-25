@@ -194,14 +194,15 @@ export async function sendConfiguredBotMessage(
   replyMarkup?: Record<string, unknown>,
   parseMode?: "HTML",
 ) {
-  const { data: media, error } = await db()
+  const { data: mediaItems, error } = await db()
     .from("bot_message_media")
-    .select("media_type, media_url, telegram_file_id")
+    .select("id, media_type, media_url, telegram_file_id")
     .eq("bot_id", currentBot().id)
     .eq("stage", stage)
-    .maybeSingle();
+    .order("position")
+    .order("created_at");
   if (error) throw new Error(`Não foi possível carregar a mídia da mensagem: ${error.message}`);
-  if (!media) {
+  if (!mediaItems?.length) {
     return tg("sendMessage", {
       chat_id: chatId,
       parse_mode: parseMode,
@@ -210,46 +211,51 @@ export async function sendConfiguredBotMessage(
     });
   }
 
-  const spec = SEND[media.media_type];
-  if (!spec || !media.media_url) throw new Error("A mídia configurada para a mensagem é inválida.");
-  const signedUrl = async () => {
-    const { data, error: urlError } = await supabaseAdmin.storage
-      .from(BUCKET)
-      .createSignedUrl(media.media_url, 3600);
-    if (urlError || !data?.signedUrl) {
-      throw new Error(
-        `Não foi possível acessar a mídia da mensagem: ${urlError?.message ?? "link indisponível"}`,
-      );
+  let lastMessage: any;
+  for (const [index, media] of mediaItems.entries()) {
+    const spec = SEND[media.media_type];
+    if (!spec || !media.media_url)
+      throw new Error("A mídia configurada para a mensagem é inválida.");
+    const signedUrl = async () => {
+      const { data, error: urlError } = await supabaseAdmin.storage
+        .from(BUCKET)
+        .createSignedUrl(media.media_url, 3600);
+      if (urlError || !data?.signedUrl) {
+        throw new Error(
+          `Não foi possível acessar a mídia da mensagem: ${urlError?.message ?? "link indisponível"}`,
+        );
+      }
+      return data.signedUrl;
+    };
+    const sendMedia = (source: string) =>
+      tg<any>(spec[0], {
+        chat_id: chatId,
+        [spec[1]]: source,
+        caption: index === 0 && text.length <= 1024 ? text || undefined : undefined,
+        parse_mode: index === 0 && text.length <= 1024 ? parseMode : undefined,
+        reply_markup: index === 0 && text.length <= 1024 ? replyMarkup : undefined,
+      });
+    if (media.telegram_file_id) {
+      try {
+        lastMessage = await sendMedia(media.telegram_file_id);
+      } catch (sendError) {
+        console.warn(
+          "Configured Telegram media cache expired; retrying with stored file",
+          sendError,
+        );
+        lastMessage = await sendMedia(await signedUrl());
+      }
+    } else {
+      lastMessage = await sendMedia(await signedUrl());
     }
-    return data.signedUrl;
-  };
-  const sendMedia = (source: string) =>
-    tg<any>(spec[0], {
-      chat_id: chatId,
-      [spec[1]]: source,
-      caption: text.length <= 1024 ? text || undefined : undefined,
-      parse_mode: text.length <= 1024 ? parseMode : undefined,
-      reply_markup: text.length <= 1024 ? replyMarkup : undefined,
-    });
-  let mediaMessage: any;
-  if (media.telegram_file_id) {
-    try {
-      mediaMessage = await sendMedia(media.telegram_file_id);
-    } catch (error) {
-      console.warn("Configured Telegram media cache expired; retrying with stored file", error);
-      mediaMessage = await sendMedia(await signedUrl());
+    const telegramFileId = fileIdOf(lastMessage, media.media_type);
+    if (telegramFileId && telegramFileId !== media.telegram_file_id) {
+      const { error: cacheError } = await db()
+        .from("bot_message_media")
+        .update({ telegram_file_id: telegramFileId })
+        .eq("id", media.id);
+      if (cacheError) console.error("Could not cache Telegram message media", cacheError.message);
     }
-  } else {
-    mediaMessage = await sendMedia(await signedUrl());
-  }
-  const telegramFileId = fileIdOf(mediaMessage, media.media_type);
-  if (telegramFileId && telegramFileId !== media.telegram_file_id) {
-    const { error: cacheError } = await db()
-      .from("bot_message_media")
-      .update({ telegram_file_id: telegramFileId })
-      .eq("bot_id", currentBot().id)
-      .eq("stage", stage);
-    if (cacheError) console.error("Could not cache Telegram message media", cacheError.message);
   }
   if (text.length > 1024) {
     await tg("sendMessage", {
@@ -259,7 +265,7 @@ export async function sendConfiguredBotMessage(
       reply_markup: replyMarkup,
     });
   }
-  return mediaMessage;
+  return lastMessage;
 }
 
 export async function sendRecoveryFunnelMessage(

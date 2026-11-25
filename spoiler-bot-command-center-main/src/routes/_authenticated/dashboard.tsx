@@ -84,7 +84,7 @@ type DashboardTransaction = Pick<
 >;
 type DashboardStartEvent = Pick<
   Database["public"]["Tables"]["bot_start_events"]["Row"],
-  "id" | "bot_id" | "tg_user_id" | "created_at"
+  "id" | "bot_id" | "tg_user_id" | "first_name" | "username" | "created_at"
 >;
 type DashboardUser = Pick<
   Database["public"]["Tables"]["telegram_users"]["Row"],
@@ -227,7 +227,7 @@ function Dashboard() {
           .limit(5000),
         supabase
           .from("bot_start_events")
-          .select("id,bot_id,tg_user_id,created_at")
+          .select("id,bot_id,tg_user_id,first_name,username,created_at")
           .order("created_at", { ascending: false })
           .limit(10000),
         supabase
@@ -431,14 +431,23 @@ function Dashboard() {
     );
   };
   const liveEvents = [
-    ...startEvents.map((event) => ({
-      id: `start:${event.id}`,
-      kind: "start" as const,
-      label: "Start recebido",
-      buyer: buyerName(event.bot_id, event.tg_user_id, null),
-      at: event.created_at,
-      amount: null,
-    })),
+    ...startEvents.map((event) => {
+      const startName =
+        event.first_name?.trim() ||
+        (event.username ? `@${event.username}` : buyerName(event.bot_id, event.tg_user_id, null));
+      return {
+        id: `start:${event.id}`,
+        kind: "start" as const,
+        label: startName ? `${startName} deu /start` : "Start recebido",
+        buyer: event.username
+          ? `@${event.username}`
+          : event.tg_user_id != null
+            ? `Telegram ${event.tg_user_id}`
+            : startName,
+        at: event.created_at,
+        amount: null,
+      };
+    }),
     ...transactions
       .filter(
         (tx) =>

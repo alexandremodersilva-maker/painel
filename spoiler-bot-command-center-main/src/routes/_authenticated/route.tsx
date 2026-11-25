@@ -18,7 +18,6 @@ import {
   ListTree,
   LogOut,
   Wallet,
-  Send,
   Workflow,
   Menu,
   ChevronDown,
@@ -89,7 +88,7 @@ const navGroups: readonly NavigationGroup[] = [
     label: "Principal",
     items: [
       { to: "/dashboard", label: "Início", icon: Home },
-      { to: "/bot", label: "Bots", icon: Send },
+      { to: "/bot", label: "Bots", icon: Bot },
       { to: "/planos", label: "Planos", icon: Workflow },
       { to: "/loja", label: "Loja pública", icon: Store },
       { to: "/atendimento", label: "Atendimento", icon: Headset },
@@ -124,10 +123,9 @@ const navGroups: readonly NavigationGroup[] = [
     ],
   },
 ];
-const nav: NavigationItem[] = navGroups.flatMap((group) => group.items);
 const mobileNav: readonly NavigationItem[] = [
   { to: "/dashboard", label: "Início", icon: Home },
-  { to: "/bot", label: "Bots", icon: Send },
+  { to: "/bot", label: "Bots", icon: Bot },
   { to: "/gateways", label: "Gateway", icon: Landmark },
   { to: "/planos", label: "Planos", icon: Workflow },
 ];
@@ -144,9 +142,6 @@ function Layout() {
   });
   const [menuOpen, setMenuOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState<string[]>(["Principal"]);
-  const currentPage = nav.find(
-    (item) => pathname === item.to || pathname.startsWith(`${item.to}/`),
-  );
   const { data: profile, isLoading, error } = useProfile(user.id);
   // decided once per visit, so the wizard can finish its last step after the @ is saved
   const [onboarding, setOnboarding] = useState<boolean | null>(null);
@@ -255,16 +250,11 @@ function Layout() {
         <header className="sticky top-0 z-30 border-b border-transparent bg-transparent">
           <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
-              <BrandLogo markOnly className="size-8 shrink-0 lg:hidden" />
-              <div className="min-w-0 lg:hidden">
-                <p className="truncate text-[10px] font-bold uppercase tracking-[0.15em] text-muted-foreground">
-                  Painel de controle
-                </p>
-                <div className="truncate text-sm font-semibold text-foreground sm:text-base">
-                  {currentPage?.label ??
-                    (pathname.startsWith("/admin") ? "Administração" : "TigerBot")}
-                </div>
-              </div>
+              <img
+                src="/tigerbot-brand-horizontal.png"
+                alt="TigerBot"
+                className="h-12 w-auto max-w-[15rem] object-contain object-left lg:hidden"
+              />
             </div>
 
             <div className="flex items-center gap-2 text-muted-foreground">

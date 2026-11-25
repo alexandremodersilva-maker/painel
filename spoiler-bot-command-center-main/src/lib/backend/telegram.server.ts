@@ -132,19 +132,34 @@ export async function tgUploadFileWithToken<T = any>(
 
 /** Downloads the bot's profile photo as a small data URL (the file URL contains the token, so never expose it). */
 export async function fetchBotPhoto(token: string, tgBotId: number): Promise<string | null> {
+  let fileId: string | null = null;
   try {
     const p = await tgWith(token, "getUserProfilePhotos", { user_id: tgBotId, limit: 1 });
     const sizes = p?.photos?.[0];
-    if (!sizes?.length) return null;
-    const small = sizes[Math.min(1, sizes.length - 1)];
-    const f = await tgWith(token, "getFile", { file_id: small.file_id });
-    const res = await fetch(`https://api.telegram.org/file/bot${token}/${f.file_path}`);
-    if (!res.ok) return null;
-    const buf = new Uint8Array(await res.arrayBuffer());
-    let bin = "";
-    for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]!);
-    return `data:image/jpeg;base64,${btoa(bin)}`;
-  } catch {
+    if (sizes?.length) fileId = sizes[Math.min(1, sizes.length - 1)]?.file_id ?? null;
+  } catch (error) {
+    console.warn("Could not load the bot profile photo from its user photos", error);
+  }
+  if (!fileId) {
+    try {
+      const chat = await tgWith(token, "getChat", { chat_id: tgBotId });
+      fileId = chat?.photo?.small_file_id ?? chat?.photo?.big_file_id ?? null;
+    } catch (error) {
+      console.warn("Could not load the bot profile photo from its chat profile", error);
+    }
+  }
+  if (!fileId) return null;
+  try {
+    const file = await tgWith(token, "getFile", { file_id: fileId });
+    const response = await fetch(`https://api.telegram.org/file/bot${token}/${file.file_path}`);
+    if (!response.ok)
+      throw new Error(`Telegram photo download failed with HTTP ${response.status}`);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    let binary = "";
+    for (let index = 0; index < bytes.length; index++) binary += String.fromCharCode(bytes[index]!);
+    return `data:image/jpeg;base64,${btoa(binary)}`;
+  } catch (error) {
+    console.error("Could not download the bot profile photo", error);
     return null;
   }
 }
