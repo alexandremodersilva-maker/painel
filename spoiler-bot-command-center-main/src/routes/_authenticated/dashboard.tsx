@@ -40,6 +40,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { fmtDate } from "@/components/admin/ui-bits";
 import { AppDownloadCard } from "@/components/app-download-card";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useProfile } from "@/hooks/use-profile";
 import { brl } from "@/lib/providers-meta";
 import { cn } from "@/lib/utils";
@@ -495,21 +496,73 @@ function Dashboard() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={() => refetch()}
-            disabled={isFetching}
-            className="relative size-10 rounded-xl border-border/80 bg-card/80"
-            aria-label="Atualizar dashboard"
-          >
-            <Bell className={cn("size-4", isFetching && "animate-pulse")} />
-            {pending.length > 0 && (
-              <span className="absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-primary text-[9px] font-bold text-primary-foreground">
-                {Math.min(pending.length, 9)}
-              </span>
-            )}
-          </Button>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                variant="outline"
+                size="icon"
+                className="relative size-10 rounded-xl border-border/80 bg-card/80"
+                aria-label="Abrir notificações"
+                title="Notificações"
+              >
+                <Bell className="size-4" />
+                {pending.length > 0 && (
+                  <span className="absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-primary text-[9px] font-bold text-primary-foreground">
+                    {Math.min(pending.length, 9)}
+                  </span>
+                )}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent
+              align="end"
+              side="bottom"
+              sideOffset={10}
+              className="w-[min(22rem,calc(100vw-1rem))] overflow-hidden rounded-2xl border border-pink-400/25 bg-[#170b15]/95 p-0 text-white shadow-2xl backdrop-blur-xl"
+            >
+              <div className="border-b border-white/10 px-4 py-3">
+                <p className="text-sm font-semibold">Notificações</p>
+                <p className="mt-0.5 text-xs text-white/60">
+                  Atividade recente · {pending.length} pagamento(s) pendente(s)
+                </p>
+              </div>
+              <div className="max-h-[min(55vh,22rem)] overflow-y-auto overscroll-contain">
+                {liveEvents.length ? (
+                  liveEvents.slice(0, 6).map((event) => {
+                    const EventIcon =
+                      event.kind === "start"
+                        ? Rocket
+                        : event.kind === "sale"
+                          ? CheckCircle2
+                          : QrCode;
+                    return (
+                      <div
+                        key={event.id}
+                        className="flex items-center gap-3 border-b border-white/[0.07] px-4 py-3 last:border-0"
+                      >
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-pink-400/10 text-pink-300">
+                          <EventIcon className="size-4" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-semibold">{event.label}</p>
+                          <p className="truncate text-[11px] text-white/60">{event.buyer}</p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          {event.amount && (
+                            <p className="num text-xs font-semibold">{event.amount}</p>
+                          )}
+                          <p className="text-[10px] text-white/50">{timeAgo(event.at)}</p>
+                        </div>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <p className="px-4 py-8 text-center text-xs text-white/60">
+                    Nenhuma atividade recente neste período.
+                  </p>
+                )}
+              </div>
+            </PopoverContent>
+          </Popover>
           <div className="flex h-10 items-center gap-2 rounded-xl border border-border/80 bg-card/80 px-3 text-xs font-medium text-foreground">
             <CalendarDays className="size-4 text-primary" />
             <span>Hoje, {todayLabel}</span>
@@ -654,7 +707,7 @@ function Dashboard() {
               </div>
             </Panel>
 
-            <section className="glass flex min-h-[20rem] min-w-0 flex-col rounded-2xl p-4 sm:p-5">
+            <section className="glass flex h-96 min-h-0 min-w-0 max-h-[60vh] flex-col overflow-hidden rounded-2xl p-4 sm:p-5">
               <div className="mb-4 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <div className="flex size-9 items-center justify-center rounded-xl bg-primary/15 text-primary">
@@ -667,7 +720,7 @@ function Dashboard() {
                 </div>
               </div>
               {liveEvents.length ? (
-                <div className="min-h-0 flex-1 divide-y divide-border/60 overflow-y-auto">
+                <div className="min-h-0 flex-1 divide-y divide-border/60 overflow-y-auto overscroll-contain">
                   {liveEvents.map((event) => {
                     const EventIcon =
                       event.kind === "start"
@@ -816,12 +869,12 @@ function Dashboard() {
                   });
                 }
               }}
-              className="group relative min-h-[15rem] cursor-pointer overflow-hidden rounded-2xl border border-primary/25 shadow-[0_12px_42px_-20px_var(--primary)] transition-transform hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="group relative block min-h-[15rem] cursor-pointer overflow-hidden rounded-2xl border border-primary/25 shadow-[0_12px_42px_-20px_var(--primary)] transition-transform hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <img
                 src="/tigerbot-evolution.jpg"
-                alt=""
-                className="absolute inset-0 size-full object-cover object-[50%_57%] transition-transform duration-500 group-hover:scale-[1.03]"
+                alt="Continue evoluindo: sua operação está crescendo. Ver relatórios."
+                className="block h-auto w-full object-contain transition-transform duration-500 sm:group-hover:scale-[1.03]"
               />
               <span className="absolute inset-0 bg-gradient-to-r from-black/10 via-transparent to-black/15" />
             </a>
