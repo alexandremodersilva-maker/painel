@@ -29,6 +29,7 @@ import {
   QrCode,
   Receipt,
   RefreshCw,
+  Rocket,
   ShoppingCart,
   TrendingUp,
   UserPlus,
