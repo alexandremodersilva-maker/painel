@@ -33,6 +33,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { fmtDate } from "@/components/admin/ui-bits";
 import { AppDownloadCard } from "@/components/app-download-card";
 import { Button } from "@/components/ui/button";
+import { useProfile } from "@/hooks/use-profile";
 import { brl } from "@/lib/providers-meta";
 import { cn } from "@/lib/utils";
 import type { Database } from "@/integrations/supabase/types";
@@ -131,6 +132,8 @@ function formatCompactBrl(value: number) {
 }
 
 function Dashboard() {
+  const { user } = Route.useRouteContext();
+  const { data: profile } = useProfile(user.id);
   const queryClient = useQueryClient();
   const [period, setPeriod] = useState<Period>("hoje");
   useEffect(() => {
@@ -267,16 +270,7 @@ function Dashboard() {
   const paidUsd = paid.filter((tx) => tx.payment_currency === "USD");
   const paidEur = paid.filter((tx) => tx.payment_currency === "EUR");
   const revenue = paidBrl.reduce((sum: number, tx) => sum + Number(tx.amount_cents || 0), 0);
-  const usdRevenue = paidUsd.reduce(
-    (sum: number, tx) => sum + Number(tx.provider_amount_minor || 0),
-    0,
-  );
-  const eurRevenue = paidEur.reduce(
-    (sum: number, tx) => sum + Number(tx.provider_amount_minor || 0),
-    0,
-  );
   const pendingBrl = pending.filter((tx) => !["USD", "EUR"].includes(tx.payment_currency ?? ""));
-  const pendingUsd = pending.filter((tx) => tx.payment_currency === "USD");
   const pendingAmount = pendingBrl.reduce(
     (sum: number, tx) => sum + Number(tx.amount_cents || 0),
     0,
@@ -452,13 +446,13 @@ function Dashboard() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
-            Espaço de operação
+            Painel de controle
           </p>
           <h1 className="text-3xl font-semibold tracking-[-0.035em] text-foreground sm:text-4xl">
-            Visão geral
+            Olá, {profile?.username ? `@${profile.username}` : "empreendedor"}!
           </h1>
           <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground">
-            Acompanhe suas vendas e desempenho em tempo real.
+            Aqui está o resumo das suas vendas e do desempenho dos seus bots.
           </p>
         </div>
         <Button
@@ -511,10 +505,10 @@ function Dashboard() {
         </div>
       ) : (
         <>
-          <section className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-6">
+          <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <Metric
               icon={CircleDollarSign}
-              label="Faturamento"
+              label="Faturamento em BRL"
               value={brl(revenue)}
               hint={`${paidBrl.length} venda(s) aprovadas`}
               tone="primary"
@@ -523,158 +517,90 @@ function Dashboard() {
               icon={CheckCircle2}
               label="Vendas pagas"
               value={paid.length}
-              hint={`${conversionRate}% de conversão`}
+              hint={`${paidBrl.length} BRL · ${paidUsd.length} USD · ${paidEur.length} EUR`}
               tone="accent"
             />
             <Metric
-              icon={Wallet}
-              label="Saldo conectado"
-              value={brl(gatewayBalance)}
-              hint={`${data?.gateways.length ?? 0} gateway(s)`}
+              icon={UserPlus}
+              label="Leads"
+              value={data?.users.length ?? 0}
+              hint="Contatos cadastrados nos bots"
               tone="mint"
             />
             <Metric
-              icon={CircleDollarSign}
-              label="Vendas em USD"
-              value={formatInternational(usdRevenue, "USD")}
-              hint={`${paidUsd.length} venda(s)`}
-              tone="accent"
-            />
-            <Metric
-              icon={CircleDollarSign}
-              label="Vendas em EUR"
-              value={formatInternational(eurRevenue, "EUR")}
-              hint={`${paidEur.length} venda(s)`}
-              tone="amber"
-            />
-            <Metric
-              icon={Clock3}
-              label="Pix pendente"
-              value={brl(pendingAmount)}
-              hint={`${pending.length} cobrança(s) aguardando`}
+              icon={TrendingUp}
+              label="Conversão"
+              value={`${conversionRate}%`}
+              hint={`${startEvents.length} início(s) no período`}
               tone="amber"
             />
           </section>
 
           <section className="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(18rem,0.8fr)]">
-            <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(16rem,0.9fr)]">
-              <div className="order-2 min-w-0 lg:order-2">
-                <Panel title="Cobranças" subtitle="Situação no período" icon={Receipt}>
-                  <div className="relative h-56 sm:h-64">
-                    <ResponsiveContainer>
-                      <PieChart>
-                        <Pie
-                          data={chartStatusData}
-                          dataKey="value"
-                          nameKey="name"
-                          innerRadius={66}
-                          outerRadius={100}
-                          paddingAngle={5}
-                          stroke="var(--background)"
-                          strokeWidth={3}
-                          animationDuration={600}
-                          animationEasing="ease-out"
-                        >
-                          {chartStatusData.map((item, index) => (
-                            <Cell
-                              key={item.name}
-                              fill={hasStatusData ? chargeStatusColors[item.name] : "var(--muted)"}
-                            />
-                          ))}
-                        </Pie>
-                        {hasStatusData && <Tooltip contentStyle={tooltipStyle} />}
-                      </PieChart>
-                    </ResponsiveContainer>
-                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                      <span className="num text-2xl font-bold">{chargeCount}</span>
-                      <span className="text-[11px] text-muted-foreground">no período</span>
-                    </div>
-                    <div className="absolute inset-x-0 bottom-0 flex flex-wrap justify-center gap-3 text-xs">
-                      {statusData.map((item) => (
-                        <span
-                          key={item.name}
-                          className="flex items-center gap-1.5 text-muted-foreground"
-                        >
-                          <span
-                            className="size-2 rounded-full"
-                            style={{ backgroundColor: chargeStatusColors[item.name] }}
-                          />
-                          {item.name} ({item.value})
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </Panel>
-              </div>
-
-              <div className="order-1 min-w-0 lg:order-1">
-                <Panel
-                  title="Faturamento ao longo do tempo"
-                  subtitle="Vendas pagas · últimos 14 dias"
-                  icon={TrendingUp}
-                >
-                  <div className="h-48 sm:h-60 lg:h-72">
-                    <ResponsiveContainer>
-                      <AreaChart data={daily} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-                        <defs>
-                          <linearGradient id="revenue-fill" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.42} />
-                            <stop offset="100%" stopColor="var(--primary)" stopOpacity={0.02} />
-                          </linearGradient>
-                        </defs>
-                        <CartesianGrid
-                          strokeDasharray="3 3"
-                          stroke="var(--border)"
-                          vertical={false}
-                        />
-                        <XAxis
-                          dataKey="day"
-                          stroke="var(--muted-foreground)"
-                          fontSize={11}
-                          tickLine={false}
-                          axisLine={false}
-                          tickMargin={8}
-                          minTickGap={20}
-                        />
-                        <YAxis
-                          stroke="var(--muted-foreground)"
-                          fontSize={11}
-                          width={56}
-                          tickLine={false}
-                          axisLine={false}
-                          tickFormatter={(value: number) => formatCompactBrl(value)}
-                        />
-                        <Tooltip
-                          contentStyle={tooltipStyle}
-                          cursor={false}
-                          formatter={(value) => [
-                            brl(Math.round(Number(value) * 100)),
-                            "Faturamento",
-                          ]}
-                        />
-                        <Area
-                          type="monotone"
-                          dataKey="revenue"
-                          stroke="var(--primary)"
-                          strokeWidth={3}
-                          strokeLinecap="round"
-                          fill="url(#revenue-fill)"
-                          activeDot={{ r: 5, strokeWidth: 3, stroke: "var(--card)" }}
-                          animationBegin={100}
-                          animationDuration={900}
-                          animationEasing="ease-out"
-                        />
-                      </AreaChart>
-                    </ResponsiveContainer>
-                  </div>
-                </Panel>
-              </div>
+            <div className="min-w-0">
+              <Panel
+                title="Faturamento ao longo do tempo"
+                subtitle="Vendas pagas · últimos 14 dias"
+                icon={TrendingUp}
+              >
+                <div className="h-48 sm:h-60 lg:h-72">
+                  <ResponsiveContainer>
+                    <AreaChart data={daily} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="revenue-fill" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.42} />
+                          <stop offset="100%" stopColor="var(--primary)" stopOpacity={0.02} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid
+                        strokeDasharray="3 3"
+                        stroke="var(--border)"
+                        vertical={false}
+                      />
+                      <XAxis
+                        dataKey="day"
+                        stroke="var(--muted-foreground)"
+                        fontSize={11}
+                        tickLine={false}
+                        axisLine={false}
+                        tickMargin={8}
+                        minTickGap={20}
+                      />
+                      <YAxis
+                        stroke="var(--muted-foreground)"
+                        fontSize={11}
+                        width={56}
+                        tickLine={false}
+                        axisLine={false}
+                        tickFormatter={(value: number) => formatCompactBrl(value)}
+                      />
+                      <Tooltip
+                        contentStyle={tooltipStyle}
+                        cursor={false}
+                        formatter={(value) => [brl(Math.round(Number(value) * 100)), "Faturamento"]}
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="revenue"
+                        stroke="var(--primary)"
+                        strokeWidth={3}
+                        strokeLinecap="round"
+                        fill="url(#revenue-fill)"
+                        activeDot={{ r: 5, strokeWidth: 3, stroke: "var(--card)" }}
+                        animationBegin={100}
+                        animationDuration={900}
+                        animationEasing="ease-out"
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              </Panel>
             </div>
 
             <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-1">
               <div className="grid grid-cols-2 gap-2 sm:col-span-2 sm:gap-3 xl:col-span-1">
-                <Mini icon={TrendingUp} label="Taxa de conversão" value={`${conversionRate}%`} />
-                <Mini icon={Rocket} label="Cliques em /start" value={startEvents.length} />
+                <Mini icon={Wallet} label="Saldo conectado" value={brl(gatewayBalance)} />
+                <Mini icon={Clock3} label="Pix pendente" value={brl(pendingAmount)} />
               </div>
               <section className="glass flex h-[18rem] min-h-0 flex-col rounded-2xl p-3 sm:col-span-2 sm:h-[23rem] sm:p-4 xl:col-span-1">
                 <div className="flex items-center gap-3">
@@ -757,7 +683,53 @@ function Dashboard() {
             <Mini icon={QrCode} label="Cobranças no período" value={chargeCount} />
           </section>
 
-          <section className="grid gap-4">
+          <section className="grid gap-4 xl:grid-cols-2">
+            <Panel title="Cobranças" subtitle="Situação no período" icon={Receipt}>
+              <div className="relative h-56 sm:h-64">
+                <ResponsiveContainer>
+                  <PieChart>
+                    <Pie
+                      data={chartStatusData}
+                      dataKey="value"
+                      nameKey="name"
+                      innerRadius={66}
+                      outerRadius={100}
+                      paddingAngle={5}
+                      stroke="var(--background)"
+                      strokeWidth={3}
+                      animationDuration={600}
+                      animationEasing="ease-out"
+                    >
+                      {chartStatusData.map((item) => (
+                        <Cell
+                          key={item.name}
+                          fill={hasStatusData ? chargeStatusColors[item.name] : "var(--muted)"}
+                        />
+                      ))}
+                    </Pie>
+                    {hasStatusData && <Tooltip contentStyle={tooltipStyle} />}
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="num text-2xl font-bold">{chargeCount}</span>
+                  <span className="text-[11px] text-muted-foreground">no período</span>
+                </div>
+                <div className="absolute inset-x-0 bottom-0 flex flex-wrap justify-center gap-3 text-xs">
+                  {statusData.map((item) => (
+                    <span
+                      key={item.name}
+                      className="flex items-center gap-1.5 text-muted-foreground"
+                    >
+                      <span
+                        className="size-2 rounded-full"
+                        style={{ backgroundColor: chargeStatusColors[item.name] }}
+                      />
+                      {item.name} ({item.value})
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </Panel>
             <Panel
               title="Planos mais vendidos"
               subtitle="Ordenados por faturamento"

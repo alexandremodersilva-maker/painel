@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -16,6 +16,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import type { Database } from "@/integrations/supabase/types";
 import { LinkBioManager } from "@/components/link-bio-manager";
 import { RecoveryFunnelsPanel } from "./funis";
 import { PlanosPanel } from "./planos";
@@ -75,6 +76,7 @@ type BotSummary = {
   username?: string | null;
   photo_data?: string | null;
 };
+type BotSpoiler = Database["public"]["Tables"]["spoilers"]["Row"];
 
 function Avatar({ bot, size = 40 }: { bot: any; size?: number }) {
   return bot.photo_data ? (
@@ -763,8 +765,10 @@ function BotEditor({ bot }: { bot: any }) {
     featured_button_text_en: bot.featured_button_text_en ?? "",
     featured_button_text_es: bot.featured_button_text_es ?? "",
     featured_button_style: bot.featured_button_style ?? "success",
-    preview_media_auto_delete: bot.preview_media_auto_delete !== false,
   });
+  const [previewMediaAutoDelete, setPreviewMediaAutoDelete] = useState(
+    bot.preview_media_auto_delete !== false,
+  );
   const [notify, setNotify] = useState(bot.notify_chat_id ? String(bot.notify_chat_id) : "");
   const [exporting, setExporting] = useState(false);
   async function saveNotify() {
@@ -818,6 +822,29 @@ function BotEditor({ bot }: { bot: any }) {
     }
     toast.success("Mensagens salvas");
     await qc.invalidateQueries({ queryKey: ["bots"] });
+  }
+  async function savePreviewSettings() {
+    try {
+      const { error } = await sb
+        .from("bots")
+        .update({
+          preview_media_auto_delete: previewMediaAutoDelete,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", bot.id);
+      if (error) {
+        toast.error(`Não foi possível salvar a configuração da prévia: ${error.message}`);
+        return;
+      }
+      await qc.invalidateQueries({ queryKey: ["bots"] });
+      toast.success("Configuração da prévia salva.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? `Não foi possível salvar a configuração da prévia: ${error.message}`
+          : "Não foi possível salvar a configuração da prévia.",
+      );
+    }
   }
   async function exportBotConfig() {
     setExporting(true);
@@ -957,10 +984,11 @@ function BotEditor({ bot }: { bot: any }) {
   const steps = [
     ["setup", "1. Conexão"],
     ["welcome", "2. Mensagens"],
-    ["plans", "3. Planos"],
-    ["payment", "4. Pagamento"],
-    ["recovery", "5. Recuperação"],
-    ["automation", "6. Automações"],
+    ["media", "3. Mídias e spoilers"],
+    ["plans", "4. Planos"],
+    ["payment", "5. Pagamento"],
+    ["recovery", "6. Recuperação"],
+    ["automation", "7. Automações"],
   ] as const;
 
   return (
@@ -1262,24 +1290,40 @@ function BotEditor({ bot }: { bot: any }) {
               </div>
             )}
             <BotMessageMediaEditor bot={bot} stage="start" label="Mídia do /start" />
-            <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
-              <div>
-                <p className="text-sm font-medium">Apagar mídia da prévia após 10 segundos</p>
-                <p className="text-xs text-muted-foreground">
-                  Afeta apenas os spoilers enviados ao tocar em “Prévia grátis”. Salve as mensagens
-                  para aplicar.
-                </p>
-              </div>
-              <Switch
-                checked={s.preview_media_auto_delete}
-                onCheckedChange={(checked) => setS({ ...s, preview_media_auto_delete: checked })}
-                aria-label="Apagar mídia da prévia após 10 segundos"
-              />
-            </div>
           </div>
           <aside className="space-y-4 xl:sticky xl:top-4">
             <TelegramFlowPreview bot={bot} settings={s} plans={botPlans} />
           </aside>
+        </div>
+      )}
+      {activeStep === "media" && (
+        <div className="space-y-4">
+          <section className="space-y-4 rounded-xl border bg-card p-4">
+            <div>
+              <h2 className="font-semibold">Prévia grátis · @{bot.username}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Adicione fotos, vídeos e áudios enviados quando o lead tocar em “Prévia grátis”. A
+                mídia principal do /start continua configurada na etapa Mensagens.
+              </p>
+            </div>
+            <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
+              <div>
+                <p className="text-sm font-medium">Apagar mídia da prévia após 10 segundos</p>
+                <p className="text-xs text-muted-foreground">
+                  Desative para manter a prévia na conversa. Salve a configuração para aplicar.
+                </p>
+              </div>
+              <Switch
+                checked={previewMediaAutoDelete}
+                onCheckedChange={setPreviewMediaAutoDelete}
+                aria-label="Apagar mídia da prévia após 10 segundos"
+              />
+            </div>
+            <div className="flex justify-end">
+              <Button onClick={savePreviewSettings}>Salvar configuração</Button>
+            </div>
+          </section>
+          <BotSpoilersEditor bot={bot} />
         </div>
       )}
       {activeStep === "plans" && (
@@ -1526,6 +1570,317 @@ function BotMessageMediaEditor({ bot, stage, label }: { bot: any; stage: "start"
         </p>
       )}
     </div>
+  );
+}
+
+function BotSpoilersEditor({ bot }: { bot: Pick<BotSummary, "id"> }) {
+  const qc = useQueryClient();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [caption, setCaption] = useState("");
+  const [captionEn, setCaptionEn] = useState("");
+  const [captionEs, setCaptionEs] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingCaptions, setEditingCaptions] = useState({
+    caption: "",
+    caption_en: "",
+    caption_es: "",
+  });
+  const {
+    data: spoilers = [],
+    error,
+    isPending,
+  } = useQuery({
+    queryKey: ["bot-spoilers", bot.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("spoilers")
+        .select("*")
+        .or(`bot_id.is.null,bot_id.eq.${bot.id}`)
+        .order("position")
+        .order("created_at");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  async function add() {
+    if (!file) {
+      toast.error("Selecione uma foto, vídeo ou áudio para enviar.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!sessionData.session) throw new Error("Sua sessão expirou. Entre novamente.");
+      const form = new FormData();
+      form.set("file", file);
+      form.set("caption", caption);
+      form.set("captionEn", captionEn);
+      form.set("captionEs", captionEs);
+      form.set("botId", bot.id);
+      form.set("position", String(spoilers.length + 1));
+      const response = await fetch("/api/media/spoilers", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${sessionData.session.access_token}` },
+        body: form,
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Não foi possível enviar a mídia.");
+      setFile(null);
+      setCaption("");
+      setCaptionEn("");
+      setCaptionEs("");
+      if (fileInput.current) fileInput.current.value = "";
+      await qc.invalidateQueries({ queryKey: ["bot-spoilers", bot.id] });
+      if (result.status === "partial") {
+        toast.error("Mídia salva, mas houve falha ao sincronizar com o canal do bot.");
+      } else {
+        toast.success("Mídia adicionada à prévia grátis.");
+      }
+    } catch (uploadError) {
+      toast.error(
+        uploadError instanceof Error ? uploadError.message : "Não foi possível enviar a mídia.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggle(spoiler: BotSpoiler, active: boolean) {
+    try {
+      const { error } = await supabase
+        .from("spoilers")
+        .update({ active })
+        .eq("id", spoiler.id)
+        .eq("bot_id", bot.id);
+      if (error) {
+        toast.error(`Não foi possível atualizar a mídia: ${error.message}`);
+        return;
+      }
+      await qc.invalidateQueries({ queryKey: ["bot-spoilers", bot.id] });
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? `Não foi possível atualizar a mídia: ${error.message}`
+          : "Não foi possível atualizar a mídia.",
+      );
+    }
+  }
+
+  async function remove(spoiler: BotSpoiler) {
+    try {
+      const { error } = await supabase
+        .from("spoilers")
+        .delete()
+        .eq("id", spoiler.id)
+        .eq("bot_id", bot.id);
+      if (error) {
+        toast.error(`Não foi possível remover a mídia: ${error.message}`);
+        return;
+      }
+      await qc.invalidateQueries({ queryKey: ["bot-spoilers", bot.id] });
+      toast.success("Mídia removida da prévia.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? `Não foi possível remover a mídia: ${error.message}`
+          : "Não foi possível remover a mídia.",
+      );
+    }
+  }
+
+  async function saveCaptions(spoiler: BotSpoiler) {
+    try {
+      const { error } = await supabase
+        .from("spoilers")
+        .update(editingCaptions)
+        .eq("id", spoiler.id)
+        .eq("bot_id", bot.id);
+      if (error) {
+        toast.error(`Não foi possível salvar as traduções: ${error.message}`);
+        return;
+      }
+      setEditingId(null);
+      await qc.invalidateQueries({ queryKey: ["bot-spoilers", bot.id] });
+      toast.success("Legendas da prévia salvas.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? `Não foi possível salvar as traduções: ${error.message}`
+          : "Não foi possível salvar as traduções.",
+      );
+    }
+  }
+
+  return (
+    <section className="space-y-4 rounded-xl border bg-card p-4">
+      <div>
+        <h2 className="font-semibold">Mídias secundárias da prévia</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Estas mídias são enviadas ao tocar em “Prévia grátis”. Fotos, vídeos e áudios são
+          compatíveis; itens compartilhados com todos os bots continuam gerenciados em{" "}
+          <a className="text-primary underline underline-offset-4" href="/conteudo">
+            Conteúdo
+          </a>
+          .
+        </p>
+      </div>
+      <div className="grid gap-3 md:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor={`bot-spoiler-file-${bot.id}`}>Foto, vídeo ou áudio</Label>
+          <Input
+            ref={fileInput}
+            id={`bot-spoiler-file-${bot.id}`}
+            type="file"
+            accept="image/*,video/*,audio/mpeg,audio/mp4"
+            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor={`bot-spoiler-caption-${bot.id}`}>Legenda em português (opcional)</Label>
+          <Input
+            id={`bot-spoiler-caption-${bot.id}`}
+            maxLength={1024}
+            value={caption}
+            onChange={(event) => setCaption(event.target.value)}
+            placeholder="Legenda da mídia"
+          />
+        </div>
+      </div>
+      {file && (
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor={`bot-spoiler-caption-en-${bot.id}`}>Legenda em inglês (opcional)</Label>
+            <Input
+              id={`bot-spoiler-caption-en-${bot.id}`}
+              maxLength={1024}
+              value={captionEn}
+              onChange={(event) => setCaptionEn(event.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor={`bot-spoiler-caption-es-${bot.id}`}>
+              Legenda em espanhol (opcional)
+            </Label>
+            <Input
+              id={`bot-spoiler-caption-es-${bot.id}`}
+              maxLength={1024}
+              value={captionEs}
+              onChange={(event) => setCaptionEs(event.target.value)}
+            />
+          </div>
+        </div>
+      )}
+      <div className="flex justify-end">
+        <Button disabled={busy || !file} onClick={() => void add()}>
+          <Plus className="size-4" />
+          {busy ? "Enviando…" : "Adicionar mídia"}
+        </Button>
+      </div>
+      <div className="divide-y rounded-lg border">
+        {isPending ? (
+          <p className="p-3 text-sm text-muted-foreground">Carregando mídias…</p>
+        ) : error ? (
+          <p className="p-3 text-sm text-destructive">
+            Não foi possível carregar as mídias: {error.message}
+          </p>
+        ) : spoilers.length ? (
+          spoilers.map((spoiler) => {
+            const isBotSpecific = spoiler.bot_id === bot.id;
+            const mediaLabel =
+              spoiler.media_type === "photo"
+                ? "Foto"
+                : spoiler.media_type === "video"
+                  ? "Vídeo"
+                  : spoiler.media_type === "audio"
+                    ? "Áudio"
+                    : spoiler.media_type;
+            return (
+              <div key={spoiler.id} className="space-y-2 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">
+                      {mediaLabel} · {spoiler.caption || spoiler.file_name || "Sem legenda"}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {isBotSpecific ? "Somente neste bot" : "Compartilhada com todos os bots"}
+                      {spoiler.sync_status === "partial" ? " · sincronização parcial" : ""}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={!isBotSpecific}
+                      onClick={() => {
+                        setEditingId(editingId === spoiler.id ? null : spoiler.id);
+                        setEditingCaptions({
+                          caption: spoiler.caption ?? "",
+                          caption_en: spoiler.caption_en ?? "",
+                          caption_es: spoiler.caption_es ?? "",
+                        });
+                      }}
+                    >
+                      Legendas
+                    </Button>
+                    <Switch
+                      checked={spoiler.active}
+                      disabled={!isBotSpecific}
+                      onCheckedChange={(active) => void toggle(spoiler, active)}
+                      aria-label={`Ativar ${mediaLabel.toLowerCase()} na prévia`}
+                    />
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      disabled={!isBotSpecific}
+                      onClick={() => void remove(spoiler)}
+                      aria-label="Remover mídia da prévia"
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
+                </div>
+                {editingId === spoiler.id && (
+                  <div className="grid gap-3 rounded-lg border bg-background p-3 md:grid-cols-3">
+                    {(
+                      [
+                        ["caption", "Português"],
+                        ["caption_en", "Inglês"],
+                        ["caption_es", "Espanhol"],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <div key={key} className="space-y-2">
+                        <Label htmlFor={`spoiler-${spoiler.id}-${key}`}>{label}</Label>
+                        <Textarea
+                          id={`spoiler-${spoiler.id}-${key}`}
+                          maxLength={1024}
+                          value={editingCaptions[key]}
+                          onChange={(event) =>
+                            setEditingCaptions({ ...editingCaptions, [key]: event.target.value })
+                          }
+                        />
+                      </div>
+                    ))}
+                    <div className="md:col-span-3">
+                      <Button size="sm" onClick={() => void saveCaptions(spoiler)}>
+                        Salvar legendas
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })
+        ) : (
+          <p className="p-3 text-sm text-muted-foreground">
+            Nenhuma mídia secundária cadastrada para este bot.
+          </p>
+        )}
+      </div>
+    </section>
   );
 }
 
