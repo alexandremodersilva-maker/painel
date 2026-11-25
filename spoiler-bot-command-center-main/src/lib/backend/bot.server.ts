@@ -15,6 +15,7 @@ import {
   botCopy,
   currencyPrice,
   formatBotCurrency,
+  localizedBotMessage,
   localizedPlanField,
   planButtonRows,
   planStyle,
@@ -25,6 +26,7 @@ import {
   type TelegramButtonStyle,
 } from "@/lib/bot-offer";
 import { parsePixBuyerIdentity, type PixBuyerIdentity } from "@/lib/pix-buyer-identity";
+import { autoTranslateBotText, hasAutoTranslationProvider } from "./translation.server";
 
 const db = () => supabaseAdmin as any;
 const texts = () => currentBot().row;
@@ -198,47 +200,70 @@ async function availableCurrencies(plans: any[]) {
   return currencies;
 }
 
-const botMessage = (
+const botMessage = async (
   field: "welcome_text" | "cta_text" | "start_help_text" | "after_payment_text",
   locale: BotLocale,
 ) => {
   const row = texts();
   const translated = locale === "pt" ? row[field] : row[`${field}_${locale}`];
   if (typeof translated === "string" && translated.trim()) return translated.trim();
-  const defaults = {
-    welcome_text: {
-      pt: "Bem-vindo ao VIP!",
-      en: "Welcome to VIP!",
-      es: "¡Te damos la bienvenida al VIP!",
-    },
-    cta_text: {
-      pt: "Escolha seu plano",
-      en: "Choose your plan",
-      es: "Elige tu plan",
-    },
-    start_help_text: { pt: "", en: "", es: "" },
-    after_payment_text: {
-      pt: "Pagamento confirmado! Aqui está seu acesso:",
-      en: "Payment confirmed! Here is your access:",
-      es: "¡Pago confirmado! Aquí tienes tu acceso:",
-    },
-  };
-  return defaults[field][locale];
+  const source = row[field];
+  if (
+    locale !== "pt" &&
+    hasAutoTranslationProvider() &&
+    typeof source === "string" &&
+    source.trim()
+  )
+    return autoTranslateBotText(source, locale);
+  return localizedBotMessage(row, field, locale);
 };
 
-const plansButton = (locale: BotLocale) => [
-  {
-    text: String(
-      (locale === "pt" && texts().access_button_text) ||
-        texts()[`access_button_text_${locale}`] ||
-        (locale === "pt" ? "🔓 Liberar acesso" : botCopy(locale, "choosePlan")),
-    ).slice(0, 64),
-    callback_data: `menu:plans:${locale}`,
-    style: (texts().offer_button_style || "primary") as TelegramButtonStyle,
-  },
-];
+const plansButton = async (locale: BotLocale) => {
+  const row = texts();
+  const configuredTranslation =
+    locale === "pt" ? row.access_button_text : row[`access_button_text_${locale}`];
+  let text =
+    typeof configuredTranslation === "string" && configuredTranslation.trim()
+      ? configuredTranslation.trim()
+      : locale === "pt"
+        ? "🔓 Liberar acesso"
+        : botCopy(locale, "choosePlan");
+  if (
+    locale !== "pt" &&
+    !row[`access_button_text_${locale}`] &&
+    hasAutoTranslationProvider() &&
+    typeof row.access_button_text === "string" &&
+    row.access_button_text.trim()
+  ) {
+    text = await autoTranslateBotText(row.access_button_text, locale);
+  }
+  return [
+    {
+      text: text.slice(0, 64),
+      callback_data: `menu:plans:${locale}`,
+      style: (row.offer_button_style || "primary") as TelegramButtonStyle,
+    },
+  ];
+};
 
-function planKeyboard(
+async function localizedPlanText(
+  row: Record<string, unknown>,
+  field: "name" | "description",
+  locale: BotLocale,
+): Promise<string> {
+  const translated = locale === "pt" ? row[field] : row[`${field}_${locale}`];
+  if (typeof translated === "string" && translated.trim()) return translated.trim();
+  if (
+    locale !== "pt" &&
+    hasAutoTranslationProvider() &&
+    typeof row[field] === "string" &&
+    row[field].trim()
+  )
+    return autoTranslateBotText(row[field], locale);
+  return localizedPlanField(row, field, locale);
+}
+
+async function planKeyboard(
   plans: any[],
   layout: "stack" | "grid" = "stack",
   currency: BotCurrency,
@@ -246,16 +271,18 @@ function planKeyboard(
   locale: BotLocale,
   includeSelection = false,
 ) {
-  const buttons = plans.map((p, index) => ({
-    text: `${localizedPlanField(p, "name", locale)} · ${formatBotCurrency(
-      currencyPrice(p, currency, provider === "pix" ? undefined : provider)!,
-      currency,
-    )}`.slice(0, 64),
-    callback_data: includeSelection
-      ? `plan:${p.id}:${currency}:${locale}`
-      : `plan:${p.id}:${locale}`,
-    style: p.button_style || planStyle(index),
-  }));
+  const buttons = await Promise.all(
+    plans.map(async (p, index) => ({
+      text: `${await localizedPlanText(p, "name", locale)} · ${formatBotCurrency(
+        currencyPrice(p, currency, provider === "pix" ? undefined : provider)!,
+        currency,
+      )}`.slice(0, 64),
+      callback_data: includeSelection
+        ? `plan:${p.id}:${currency}:${locale}`
+        : `plan:${p.id}:${locale}`,
+      style: p.button_style || planStyle(index),
+    })),
+  );
   return { inline_keyboard: planButtonRows(buttons, layout) };
 }
 
@@ -344,9 +371,11 @@ async function sendOffer(
             (provider !== "lustify" || (price >= 100 && price <= 70_000))
           );
         });
-  const helpText = botMessage("start_help_text", locale);
-  const welcomeText = botMessage("welcome_text", locale);
-  const ctaText = botMessage("cta_text", locale);
+  const [helpText, welcomeText, ctaText] = await Promise.all([
+    botMessage("start_help_text", locale),
+    botMessage("welcome_text", locale),
+    botMessage("cta_text", locale),
+  ]);
   const help = mode === "intro" && helpText ? `\n\n<b>${esc(helpText)}</b>` : "";
   const head = `<b>${esc(welcomeText)}</b>${help}${ctaText ? `\n\n<b>${esc(ctaText)}</b>` : ""}`;
   const send = (text: string, replyMarkup?: Record<string, unknown>) =>
@@ -392,7 +421,7 @@ async function sendOffer(
     return send(head, {
       inline_keyboard: [
         [
-          ...plansButton(locale),
+          ...(await plansButton(locale)),
           {
             text: botCopy(locale, "freePreview"),
             callback_data: `menu:preview:${locale}`,
@@ -403,11 +432,20 @@ async function sendOffer(
     });
   if (mode === "intro" && template === "featured") {
     const featured = plans.find((plan: any) => plan.id === s.featured_plan_id) ?? plans[0];
-    const featuredName = localizedPlanField(featured, "name", locale);
-    const featuredButtonText =
-      (locale === "pt" && s.featured_button_text) ||
-      s[`featured_button_text_${locale}`] ||
+    const featuredName = await localizedPlanText(featured, "name", locale);
+    const savedFeaturedButtonText =
+      locale === "pt" ? s.featured_button_text : s[`featured_button_text_${locale}`];
+    let featuredButtonText =
+      (typeof savedFeaturedButtonText === "string" && savedFeaturedButtonText.trim()) ||
       (locale === "en" ? `Buy ${featuredName}` : `Comprar ${featuredName}`);
+    if (
+      locale !== "pt" &&
+      !savedFeaturedButtonText &&
+      hasAutoTranslationProvider() &&
+      typeof s.featured_button_text === "string" &&
+      s.featured_button_text.trim()
+    )
+      featuredButtonText = await autoTranslateBotText(s.featured_button_text, locale);
     return send(
       `${head}\n\n✨ <b>${locale === "en" ? "Featured" : locale === "es" ? "Destacado" : "Em destaque"}</b>\n${esc(featuredName)} · ${featured.duration_days ? `${featured.duration_days} ${locale === "en" ? "days" : locale === "es" ? "días" : "dias"}` : botCopy(locale, "lifetime")}`,
       {
@@ -421,7 +459,7 @@ async function sendOffer(
                 "success") as TelegramButtonStyle,
             },
           ],
-          plansButton(locale),
+          await plansButton(locale),
         ],
       },
     );
@@ -441,17 +479,17 @@ async function sendOffer(
   }
   if (mode === "intro" && template === "classic") {
     const fallbackCurrency = "BRL";
-    return send(head, planKeyboard(plans, "stack", fallbackCurrency, "pix", locale, true));
+    return send(head, await planKeyboard(plans, "stack", fallbackCurrency, "pix", locale, true));
   }
   if (mode === "intro" && template === "catalog_grid") {
-    return send(head, planKeyboard(plans, "grid", "BRL", "pix", locale, true));
+    return send(head, await planKeyboard(plans, "grid", "BRL", "pix", locale, true));
   }
 
   const layout = mode === "intro" && template === "catalog_grid" ? "grid" : "stack";
   return send(
     mode === "intro" ? head : `<b>${esc(botCopy(locale, "choosePlan"))}</b>`,
     currency && provider
-      ? planKeyboard(plans, layout, currency, provider, locale, true)
+      ? await planKeyboard(plans, layout, currency, provider, locale, true)
       : { inline_keyboard: [] },
   );
 }
@@ -467,9 +505,9 @@ async function sendStart(chatId: number, locale: BotLocale) {
   await Promise.all(bg);
 }
 
-const localizedName = (row: any, locale: BotLocale) => localizedPlanField(row, "name", locale);
+const localizedName = (row: any, locale: BotLocale) => localizedPlanText(row, "name", locale);
 const localizedDescription = (row: any, locale: BotLocale) =>
-  localizedPlanField(row, "description", locale);
+  localizedPlanText(row, "description", locale);
 
 function upsellPriceFor(
   upsell: any,
@@ -521,8 +559,10 @@ async function sendUpsellOffer(
     pending_currency: currency,
     pending_upsell_id: upsell.id,
   });
-  const name = localizedName(upsell, locale);
-  const description = localizedDescription(upsell, locale);
+  const [name, description] = await Promise.all([
+    localizedName(upsell, locale),
+    localizedDescription(upsell, locale),
+  ]);
   const currencyName = formatBotCurrency(price, currency);
   const lines = [
     `<b>${botCopy(locale, "chooseUpsell")}</b>`,
@@ -571,8 +611,10 @@ async function createPlanCheckout(
     await tg("sendMessage", { chat_id: chatId, text: botCopy(locale, "planUnavailable") });
     return;
   }
-  const planName = localizedName(plan, locale);
-  const upsellName = upsell ? localizedName(upsell, locale) : null;
+  const [planName, upsellName] = await Promise.all([
+    localizedName(plan, locale),
+    upsell ? localizedName(upsell, locale) : null,
+  ]);
   const paymentName = [planName, upsellName].filter(Boolean).join(" + ");
   const totalBrlCents = Number(plan.price_cents) + Number(upsell?.price_cents ?? 0);
   const totalProviderCents = planPrice + upsellPrice;
@@ -583,11 +625,19 @@ async function createPlanCheckout(
     await tg("sendMessage", { chat_id: chatId, text: botCopy(locale, "priceUnavailable") });
     return;
   }
-  const upsellContent = upsell
-    ? String(
-        (locale === "pt" ? upsell.content : upsell[`content_${locale}`]) || upsell.content || "",
-      )
+  const savedUpsellContent = upsell
+    ? locale === "pt"
+      ? upsell.content
+      : upsell[`content_${locale}`]
     : null;
+  const upsellContent =
+    typeof savedUpsellContent === "string" && savedUpsellContent.trim()
+      ? savedUpsellContent
+      : upsell && locale !== "pt" && hasAutoTranslationProvider() && upsell.content
+        ? await autoTranslateBotText(String(upsell.content), locale)
+        : upsell
+          ? String(upsell.content ?? "")
+          : null;
   if (provider === "pix" && !buyerIdentity && !forceGatewayId) {
     const gatewayId = await gatewayRequiringPixBuyerDetails(ownerId(), totalBrlCents);
     if (gatewayId) {
@@ -849,17 +899,19 @@ async function sendMySubs(chatId: number, userId: number, locale: BotLocale = "p
           : locale === "es"
             ? "Aún no tienes acceso VIP activo."
             : "Você ainda não tem acesso VIP ativo.",
-      reply_markup: { inline_keyboard: [plansButton(locale)] },
+      reply_markup: { inline_keyboard: [await plansButton(locale)] },
     });
-  const lines = data.map(
-    (s: any) =>
-      `• <b>${esc(s.plans ? localizedPlanField(s.plans, "name", locale) : botCopy(locale, "plan"))}</b> — ${s.expires_at ? `${locale === "en" ? "until" : locale === "es" ? "hasta" : "até"} ${new Date(s.expires_at).toLocaleDateString(locale === "en" ? "en-US" : locale === "es" ? "es-ES" : "pt-BR", { timeZone: "America/Sao_Paulo" })}` : botCopy(locale, "lifetime")}`,
+  const lines = await Promise.all(
+    data.map(async (s: any) => {
+      const name = s.plans ? await localizedName(s.plans, locale) : botCopy(locale, "plan");
+      return `• <b>${esc(name)}</b> — ${s.expires_at ? `${locale === "en" ? "until" : locale === "es" ? "hasta" : "até"} ${new Date(s.expires_at).toLocaleDateString(locale === "en" ? "en-US" : locale === "es" ? "es-ES" : "pt-BR", { timeZone: "America/Sao_Paulo" })}` : botCopy(locale, "lifetime")}`;
+    }),
   );
   return tg("sendMessage", {
     chat_id: chatId,
     parse_mode: "HTML",
     text: `${locale === "en" ? "🔓 Your access:" : locale === "es" ? "🔓 Tus accesos:" : "🔓 Seus acessos:"}\n${lines.join("\n")}`,
-    reply_markup: { inline_keyboard: [plansButton(locale)] },
+    reply_markup: { inline_keyboard: [await plansButton(locale)] },
   });
 }
 
@@ -883,48 +935,52 @@ async function sendReceipts(chatId: number, userId: number, locale: BotLocale = 
           : locale === "es"
             ? "Aún no tienes comprobantes de pago."
             : "Você ainda não tem comprovantes de pagamento.",
-      reply_markup: { inline_keyboard: [plansButton(locale)] },
+      reply_markup: { inline_keyboard: [await plansButton(locale)] },
     });
-  const blocks = data.map((t: any) => {
-    const d = new Date(t.paid_at ?? t.created_at).toLocaleString(
-      locale === "en" ? "en-US" : locale === "es" ? "es-ES" : "pt-BR",
-      {
-        timeZone: "America/Sao_Paulo",
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      },
-    );
-    const label =
-      t.kind === "tax"
-        ? locale === "en"
-          ? "Bot-Tax fee"
-          : locale === "es"
-            ? "Tasa fija Bot-Taxa"
-            : "Taxa fixa Bot-Taxa"
-        : t.plans
-          ? localizedPlanField(t.plans, "name", locale)
-          : botCopy(locale, "plan");
-    const amount =
-      (t.payment_currency === "USD" || t.payment_currency === "EUR") &&
-      t.provider_amount_minor != null
-        ? formatBotCurrency(Number(t.provider_amount_minor), t.payment_currency)
-        : brl(t.amount_cents);
-    return `🧾 <b>${esc(label)}</b>\n💵 ${amount} · ✅ ${locale === "en" ? "Paid" : locale === "es" ? "Pagado" : "Pago"}\n📅 ${d}\n🔖 ${locale === "en" ? "Order" : locale === "es" ? "Pedido" : "Pedido"} <code>${t.id.slice(0, 8)}</code>${t.payment_currency === "USD" || t.payment_currency === "EUR" ? `\n🏦 ${t.payment_currency === "EUR" ? "Lustify" : "Fanvue"} <code>${esc(String(t.provider_ref ?? ""))}</code>` : t.provider_ref ? `\n🏦 ID Pix <code>${esc(String(t.provider_ref))}</code>` : ""}`;
-  });
+  const blocks = await Promise.all(
+    data.map(async (t: any) => {
+      const d = new Date(t.paid_at ?? t.created_at).toLocaleString(
+        locale === "en" ? "en-US" : locale === "es" ? "es-ES" : "pt-BR",
+        {
+          timeZone: "America/Sao_Paulo",
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        },
+      );
+      const label =
+        t.kind === "tax"
+          ? locale === "en"
+            ? "Bot-Tax fee"
+            : locale === "es"
+              ? "Tasa fija Bot-Taxa"
+              : "Taxa fixa Bot-Taxa"
+          : t.plans
+            ? await localizedName(t.plans, locale)
+            : botCopy(locale, "plan");
+      const amount =
+        (t.payment_currency === "USD" || t.payment_currency === "EUR") &&
+        t.provider_amount_minor != null
+          ? formatBotCurrency(Number(t.provider_amount_minor), t.payment_currency)
+          : brl(t.amount_cents);
+      return `🧾 <b>${esc(label)}</b>\n💵 ${amount} · ✅ ${locale === "en" ? "Paid" : locale === "es" ? "Pagado" : "Pago"}\n📅 ${d}\n🔖 ${locale === "en" ? "Order" : locale === "es" ? "Pedido" : "Pedido"} <code>${t.id.slice(0, 8)}</code>${t.payment_currency === "USD" || t.payment_currency === "EUR" ? `\n🏦 ${t.payment_currency === "EUR" ? "Lustify" : "Fanvue"} <code>${esc(String(t.provider_ref ?? ""))}</code>` : t.provider_ref ? `\n🏦 ID Pix <code>${esc(String(t.provider_ref))}</code>` : ""}`;
+    }),
+  );
   return tg("sendMessage", {
     chat_id: chatId,
     parse_mode: "HTML",
     text: `🧾 <b>${locale === "en" ? "Your receipts" : locale === "es" ? "Tus comprobantes" : "Seus comprovantes"}</b>\n\n${blocks.join("\n\n")}`,
-    reply_markup: { inline_keyboard: [plansButton(locale)] },
+    reply_markup: { inline_keyboard: [await plansButton(locale)] },
   });
 }
 
 async function sendPix(chatId: number, tx: any, plan: any, locale: BotLocale, upsell?: any) {
-  const planName = localizedPlanField(plan, "name", locale);
-  const upsellName = upsell ? localizedPlanField(upsell, "name", locale) : tx.upsell_name;
+  const [planName, upsellName] = await Promise.all([
+    localizedName(plan, locale),
+    upsell ? localizedName(upsell, locale) : tx.upsell_name,
+  ]);
   const caption = [
     `💳 <b>${esc(planName)}</b> — ${brl(plan.price_cents)}`,
     upsell && `✨ <b>${esc(upsellName)}</b> — ${brl(upsell.price_cents)}`,
@@ -986,8 +1042,10 @@ async function sendForeignCheckout(
 ) {
   const currency = tx.payment_currency === "EUR" ? "EUR" : "USD";
   const amount = formatBotCurrency(Number(tx.provider_amount_minor), currency);
-  const planName = localizedPlanField(plan, "name", locale);
-  const upsellName = upsell ? localizedPlanField(upsell, "name", locale) : tx.upsell_name;
+  const [planName, upsellName] = await Promise.all([
+    localizedName(plan, locale),
+    upsell ? localizedName(upsell, locale) : tx.upsell_name,
+  ]);
   const lines = [
     `💳 <b>${esc(planName)}</b>`,
     upsellName ? `✨ <b>${esc(upsellName)}</b>` : "",

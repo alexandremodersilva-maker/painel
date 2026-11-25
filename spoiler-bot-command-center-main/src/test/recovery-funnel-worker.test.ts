@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   sendMessage: vi.fn(),
   updates: [] as Array<{ table: string; values: Record<string, unknown> }>,
   queryErrors: {} as Record<string, { code: string; message: string }>,
+  userLocale: null as string | null,
 }));
 
 function query(table: string) {
@@ -39,6 +40,8 @@ function query(table: string) {
       if (mocks.queryErrors[table]) {
         return { data: null, error: mocks.queryErrors[table] };
       }
+      if (table === "telegram_users")
+        return { data: mocks.userLocale ? { locale: mocks.userLocale } : null, error: null };
       if (table === "bots") return { data: { owner_id: "owner-1", active: true }, error: null };
       if (table === "recovery_funnel_bots") return { data: { funnel_id: "funnel-1" }, error: null };
       if (table === "recovery_funnel_steps") {
@@ -92,6 +95,7 @@ beforeEach(() => {
   mocks.rpc.mockReset().mockResolvedValue({ data: mocks.jobs, error: null });
   mocks.sendMessage.mockReset().mockResolvedValue({});
   mocks.updates.length = 0;
+  mocks.userLocale = null;
   for (const table of Object.keys(mocks.queryErrors)) delete mocks.queryErrors[table];
   vi.mocked(sendRecoveryFunnelMessage).mockClear();
 });
@@ -104,6 +108,7 @@ describe("recovery funnel worker", () => {
     expect(sendRecoveryFunnelMessage).toHaveBeenCalledWith(
       42,
       expect.objectContaining({ id: "step-1", message_text: "Volte para conferir os planos" }),
+      "pt",
     );
     expect(mocks.sendMessage).not.toHaveBeenCalledWith("deleteMessage", expect.anything());
     const nextRun = mocks.updates.find(
@@ -139,5 +144,16 @@ describe("recovery funnel worker", () => {
     );
     expect(mocks.updates.some(({ values }) => values["next_at"])).toBe(true);
     errorLog.mockRestore();
+  });
+
+  it("uses the Telegram user's language for automatic funnel-message translation", async () => {
+    mocks.userLocale = "en";
+
+    await expect(processBotFollowups()).resolves.toEqual({ sent: 1, failed: 0 });
+    expect(sendRecoveryFunnelMessage).toHaveBeenCalledWith(
+      42,
+      expect.objectContaining({ message_text: "Volte para conferir os planos" }),
+      "en",
+    );
   });
 });

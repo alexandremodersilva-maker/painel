@@ -68,6 +68,16 @@ function blankStep(position: number): FunnelStep {
 }
 
 function FunisPage() {
+  return <RecoveryFunnelsPanel />;
+}
+
+export function RecoveryFunnelsPanel({
+  botId,
+  embedded = false,
+}: {
+  botId?: string;
+  embedded?: boolean;
+} = {}) {
   const qc = useQueryClient();
   const testFunnelFn = useServerFn(testRecoveryFunnel);
   const [draft, setDraft] = useState<FunnelDraft | null>(null);
@@ -76,19 +86,20 @@ function FunisPage() {
   const [testChatId, setTestChatId] = useState("");
   const [testBotId, setTestBotId] = useState("");
   const { data, error, isPending, refetch } = useQuery<FunnelPageData>({
-    queryKey: ["recovery-funnels"],
+    queryKey: ["recovery-funnels", botId ?? "all"],
     queryFn: async () => {
       const { data: userResult, error: userError } = await supabase.auth.getUser();
       if (userError) throw userError;
       if (!userResult.user)
         throw new Error("Entre na sua conta para configurar as sequências de recuperação.");
       const ownerId = userResult.user.id;
+      let botsQuery = supabase
+        .from("bots")
+        .select("id, name, username, active")
+        .eq("owner_id", ownerId);
+      if (botId) botsQuery = botsQuery.eq("id", botId);
       const [botsResult, funnelsResult] = await Promise.all([
-        supabase
-          .from("bots")
-          .select("id, name, username, active")
-          .eq("owner_id", ownerId)
-          .order("created_at"),
+        botsQuery.order("created_at"),
         supabase
           .from("recovery_funnels")
           .select("id, name, created_at")
@@ -101,17 +112,19 @@ function FunisPage() {
       const funnelIds = (funnelsResult.data ?? []).map((funnel) => funnel.id);
       if (!funnelIds.length) return { ownerId, bots: botsResult.data ?? [], funnels: [] };
 
+      let assignmentsQuery = supabase
+        .from("recovery_funnel_bots")
+        .select("funnel_id, bot_id")
+        .eq("owner_id", ownerId)
+        .in("funnel_id", funnelIds);
+      if (botId) assignmentsQuery = assignmentsQuery.eq("bot_id", botId);
       const [stepsResult, assignmentsResult] = await Promise.all([
         supabase
           .from("recovery_funnel_steps")
           .select("id, funnel_id, position, delay_minutes, message_text, media_type, media_url")
           .in("funnel_id", funnelIds)
           .order("position"),
-        supabase
-          .from("recovery_funnel_bots")
-          .select("funnel_id, bot_id")
-          .eq("owner_id", ownerId)
-          .in("funnel_id", funnelIds),
+        assignmentsQuery,
       ]);
       for (const result of [stepsResult, assignmentsResult]) {
         if (result.error) throw result.error;
@@ -130,31 +143,39 @@ function FunisPage() {
       return {
         ownerId,
         bots: botsResult.data ?? [],
-        funnels: (funnelsResult.data ?? []).map((funnel) => ({
-          ...funnel,
-          steps: (stepsResult.data ?? [])
-            .filter((step) => step.funnel_id === funnel.id)
-            .map((step) => {
-              const media = (mediaResult.data ?? [])
-                .filter((item) => item.funnel_step_id === step.id)
-                .map((item) => ({
-                  id: item.id,
-                  media_type: item.media_type as FunnelMedia["media_type"],
-                  media_url: item.media_url,
-                }));
-              if (!media.length && step.media_type && step.media_url) {
-                media.push({
-                  id: crypto.randomUUID(),
-                  media_type: step.media_type as FunnelMedia["media_type"],
-                  media_url: step.media_url,
-                });
-              }
-              return { ...step, media };
-            }),
-          botIds: (assignmentsResult.data ?? [])
-            .filter((assignment) => assignment.funnel_id === funnel.id)
-            .map((assignment) => assignment.bot_id),
-        })),
+        funnels: (funnelsResult.data ?? [])
+          .filter(
+            (funnel) =>
+              !botId ||
+              (assignmentsResult.data ?? []).some(
+                (assignment) => assignment.funnel_id === funnel.id && assignment.bot_id === botId,
+              ),
+          )
+          .map((funnel) => ({
+            ...funnel,
+            steps: (stepsResult.data ?? [])
+              .filter((step) => step.funnel_id === funnel.id)
+              .map((step) => {
+                const media = (mediaResult.data ?? [])
+                  .filter((item) => item.funnel_step_id === step.id)
+                  .map((item) => ({
+                    id: item.id,
+                    media_type: item.media_type as FunnelMedia["media_type"],
+                    media_url: item.media_url,
+                  }));
+                if (!media.length && step.media_type && step.media_url) {
+                  media.push({
+                    id: crypto.randomUUID(),
+                    media_type: step.media_type as FunnelMedia["media_type"],
+                    media_url: step.media_url,
+                  });
+                }
+                return { ...step, media };
+              }),
+            botIds: (assignmentsResult.data ?? [])
+              .filter((assignment) => assignment.funnel_id === funnel.id)
+              .map((assignment) => assignment.bot_id),
+          })),
       };
     },
     retry: 1,
@@ -162,18 +183,23 @@ function FunisPage() {
   });
 
   function createFunnel() {
-    setTestBotId("");
+    setTestBotId(botId ?? "");
     setTestChatId("");
-    setDraft({ id: crypto.randomUUID(), name: "", botIds: [], steps: [blankStep(1)] });
+    setDraft({
+      id: crypto.randomUUID(),
+      name: "",
+      botIds: botId ? [botId] : [],
+      steps: [blankStep(1)],
+    });
   }
 
   function editFunnel(funnel: RecoveryFunnel) {
-    setTestBotId(funnel.botIds[0] ?? "");
+    setTestBotId(botId ?? funnel.botIds[0] ?? "");
     setTestChatId("");
     setDraft({
       id: funnel.id,
       name: funnel.name,
-      botIds: [...funnel.botIds],
+      botIds: botId ? [botId] : [...funnel.botIds],
       steps:
         funnel.steps.length > 0
           ? funnel.steps.map((step, index) => ({
@@ -352,8 +378,12 @@ function FunisPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Lead Recovery"
-        desc="Crie sequências de recuperação com mensagens, imagens ou vídeos e vincule-as aos bots."
+        title={embedded ? "Recuperação de leads" : "Lead Recovery"}
+        desc={
+          embedded
+            ? "Configure as mensagens e os intervalos que fazem parte deste fluxo."
+            : "Crie sequências de recuperação com mensagens, imagens ou vídeos e vincule-as aos bots."
+        }
         actions={
           <Button onClick={createFunnel}>
             <Plus className="size-4" /> Nova sequência
@@ -449,36 +479,42 @@ function FunisPage() {
                   />
                 </div>
 
-                <fieldset className="space-y-2">
-                  <legend className="text-sm font-medium">Usar esta sequência nos bots</legend>
-                  {data.bots.length === 0 && (
-                    <p className="text-sm text-muted-foreground">Cadastre um bot primeiro.</p>
-                  )}
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {data.bots.map((bot) => (
-                      <label
-                        key={bot.id}
-                        className="flex cursor-pointer items-center gap-2 rounded-lg border p-3 text-sm"
-                      >
-                        <Checkbox
-                          checked={draft.botIds.includes(bot.id)}
-                          onCheckedChange={(checked) =>
-                            setDraft({
-                              ...draft,
-                              botIds: checked
-                                ? [...draft.botIds, bot.id]
-                                : draft.botIds.filter((id) => id !== bot.id),
-                            })
-                          }
-                        />
-                        <span>@{bot.username}</span>
-                        {!bot.active && (
-                          <span className="text-xs text-muted-foreground">(desligado)</span>
-                        )}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
+                {embedded ? (
+                  <p className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">
+                    Esta sequência será executada pelo bot selecionado.
+                  </p>
+                ) : (
+                  <fieldset className="space-y-2">
+                    <legend className="text-sm font-medium">Usar esta sequência nos bots</legend>
+                    {data.bots.length === 0 && (
+                      <p className="text-sm text-muted-foreground">Cadastre um bot primeiro.</p>
+                    )}
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {data.bots.map((bot) => (
+                        <label
+                          key={bot.id}
+                          className="flex cursor-pointer items-center gap-2 rounded-lg border p-3 text-sm"
+                        >
+                          <Checkbox
+                            checked={draft.botIds.includes(bot.id)}
+                            onCheckedChange={(checked) =>
+                              setDraft({
+                                ...draft,
+                                botIds: checked
+                                  ? [...draft.botIds, bot.id]
+                                  : draft.botIds.filter((id) => id !== bot.id),
+                              })
+                            }
+                          />
+                          <span>@{bot.username}</span>
+                          {!bot.active && (
+                            <span className="text-xs text-muted-foreground">(desligado)</span>
+                          )}
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                )}
 
                 {data.funnels.some((funnel) => funnel.id === draft.id) && (
                   <section className="space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
@@ -492,22 +528,28 @@ function FunisPage() {
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div>
                         <Label htmlFor="funnel-test-bot">Bot vinculado</Label>
-                        <select
-                          id="funnel-test-bot"
-                          className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                          value={testBotId}
-                          onChange={(event) => setTestBotId(event.target.value)}
-                        >
-                          <option value="">Selecione um bot</option>
-                          {draft.botIds.map((botId) => {
-                            const bot = data.bots.find((item) => item.id === botId);
-                            return (
-                              <option key={botId} value={botId}>
-                                @{bot?.username ?? bot?.name ?? "bot"}
-                              </option>
-                            );
-                          })}
-                        </select>
+                        {embedded ? (
+                          <p className="mt-2 text-sm text-muted-foreground">
+                            @{data.bots.find((item) => item.id === testBotId)?.username ?? "bot"}
+                          </p>
+                        ) : (
+                          <select
+                            id="funnel-test-bot"
+                            className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                            value={testBotId}
+                            onChange={(event) => setTestBotId(event.target.value)}
+                          >
+                            <option value="">Selecione um bot</option>
+                            {draft.botIds.map((botId) => {
+                              const bot = data.bots.find((item) => item.id === botId);
+                              return (
+                                <option key={botId} value={botId}>
+                                  @{bot?.username ?? bot?.name ?? "bot"}
+                                </option>
+                              );
+                            })}
+                          </select>
+                        )}
                       </div>
                       <div>
                         <Label htmlFor="funnel-test-chat-id">Seu ID numérico no Telegram</Label>

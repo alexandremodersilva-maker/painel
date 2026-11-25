@@ -21,6 +21,30 @@ async function assertOwns(
 
 const botIdSchema = z.object({ botId: z.string().uuid() });
 
+const translateBotPreviewSchema = z.object({
+  botId: z.string().uuid(),
+  locale: z.enum(["en", "es"]),
+  texts: z.array(z.string().max(5_000)).max(100),
+});
+
+export const translateBotPreview = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: z.infer<typeof translateBotPreviewSchema>) =>
+    translateBotPreviewSchema.parse(data),
+  )
+  .handler(async ({ context, data }) => {
+    await assertOwns(context, "bots", data.botId);
+    const { autoTranslateBotText, hasAutoTranslationProvider } =
+      await import("@/lib/backend/translation.server");
+    const enabled = hasAutoTranslationProvider();
+    return {
+      enabled,
+      translations: enabled
+        ? await Promise.all(data.texts.map((text) => autoTranslateBotText(text, data.locale)))
+        : [],
+    };
+  });
+
 export const addBot = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { token: string; origin: string; cloneFromBotId?: string }) =>
