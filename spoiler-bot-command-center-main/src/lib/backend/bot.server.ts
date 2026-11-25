@@ -299,9 +299,11 @@ async function sendLanguagePrompt(chatId: number) {
     text: "🌐",
     reply_markup: {
       inline_keyboard: [
-        [{ text: "🇧🇷 Português", callback_data: "language:pt" }],
-        [{ text: "🇺🇸 English", callback_data: "language:en" }],
-        [{ text: "🇪🇸 Español", callback_data: "language:es" }],
+        [
+          { text: "PT 🇧🇷", callback_data: "language:pt" },
+          { text: "EN 🇺🇸", callback_data: "language:en" },
+          { text: "ES 🇪🇸", callback_data: "language:es" },
+        ],
       ],
     },
   });
