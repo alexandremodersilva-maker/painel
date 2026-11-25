@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { lustify } from "@/lib/backend/gateways/lustify";
-import { ProviderError, type GatewayCtx } from "@/lib/backend/gateways/types";
+import { type GatewayCtx } from "@/lib/backend/gateways/types";
 
 const webhookSecret = "whsec_lustify_test";
 const ctx = {
@@ -57,76 +57,21 @@ describe("Lustify payment gateway", () => {
     );
   });
 
-  it("creates a checkout using the selected euro amount and currency", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValue(
-        new Response(
-          JSON.stringify({ id: "link_eur", url: "https://checkout.lustify.dev/link_eur" }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        ),
-      );
+  it("rejects EUR checkouts without contacting the provider", async () => {
+    const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await lustify.createCharge(ctx, {
-      amountCents: 1500,
-      checkoutAmountMinor: 1299,
-      checkoutCurrency: "EUR",
-      correlationId: "transaction-1",
-      description: "Plano VIP",
-      expiresInSec: 0,
-      previewUrl: "https://shop.example/plan.webp",
-    });
-
-    expect(result).toMatchObject({
-      providerRef: "link_eur",
-      checkoutUrl: "https://checkout.lustify.dev/link_eur",
-      paymentCurrency: "EUR",
-      providerAmountMinor: 1299,
-    });
-    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toMatchObject({
-      amount_minor: 1299,
-      currency: "EUR",
-    });
-  });
-
-  it("explains an unavailable EUR route and marks the rejected link as safe to retry", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            type: "provider_error",
-            code: "no_route_available",
-            message:
-              "No payment provider is currently available for EUR in test mode. No link was created.",
-            param: null,
-          }),
-          { status: 503, headers: { "Content-Type": "application/json" } },
-        ),
-      ),
-    );
-
-    let thrown: unknown;
-    try {
-      await lustify.createCharge(ctx, {
+    await expect(
+      lustify.createCharge(ctx, {
         amountCents: 1500,
         checkoutAmountMinor: 1299,
         checkoutCurrency: "EUR",
-        correlationId: "transaction-eur-no-route",
+        correlationId: "transaction-eur",
         description: "Plano VIP",
         expiresInSec: 0,
         previewUrl: "https://shop.example/plan.webp",
-      });
-    } catch (error) {
-      thrown = error;
-    }
-    expect(thrown).toBeInstanceOf(ProviderError);
-    if (!(thrown instanceof ProviderError)) throw new Error("Expected a provider error.");
-    expect(thrown.message).toContain(
-      "A Lustify não possui rota para EUR no ambiente de teste. Nenhum checkout foi criado.",
-    );
-    expect(thrown.safeToRetry).toBe(true);
-    expect(thrown.status).toBe(503);
+      }),
+    ).rejects.toThrow("A Lustify está disponível apenas em USD.");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

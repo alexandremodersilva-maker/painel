@@ -14,6 +14,8 @@ function mediaSpec(file: File): { type: string; method: string; field: string } 
     return { type: "animation", method: "sendAnimation", field: "animation" };
   if (file.type.startsWith("image/")) return { type: "photo", method: "sendPhoto", field: "photo" };
   if (file.type.startsWith("video/")) return { type: "video", method: "sendVideo", field: "video" };
+  if (file.type === "audio/mpeg" || file.type === "audio/mp4")
+    return { type: "audio", method: "sendAudio", field: "audio" };
   if (file.type === "application/pdf")
     return { type: "document", method: "sendDocument", field: "document" };
   return null;
@@ -66,7 +68,7 @@ export const Route = createFileRoute("/api/media/spoilers")({
           return jsonError("O arquivo deve ter até 50 MB.", 400);
         const spec = mediaSpec(file);
         if (!spec)
-          return jsonError("Formato não suportado. Envie uma foto, vídeo, GIF ou PDF.", 400);
+          return jsonError("Formato não suportado. Envie uma foto, vídeo, áudio, GIF ou PDF.", 400);
 
         const captionValue = form.get("caption");
         const caption =
@@ -132,6 +134,7 @@ export const Route = createFileRoute("/api/media/spoilers")({
                     video?: { file_id: string };
                     animation?: { file_id: string };
                     document?: { file_id: string };
+                    audio?: { file_id: string };
                   }>(spec.method, spec.field, uploadFile, filename, {
                     chat_id: String(bot.media_chat_id),
                     caption: channelCaption,

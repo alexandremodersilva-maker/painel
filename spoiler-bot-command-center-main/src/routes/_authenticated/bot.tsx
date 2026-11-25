@@ -763,6 +763,7 @@ function BotEditor({ bot }: { bot: any }) {
     featured_button_text_en: bot.featured_button_text_en ?? "",
     featured_button_text_es: bot.featured_button_text_es ?? "",
     featured_button_style: bot.featured_button_style ?? "success",
+    preview_media_auto_delete: bot.preview_media_auto_delete !== false,
   });
   const [notify, setNotify] = useState(bot.notify_chat_id ? String(bot.notify_chat_id) : "");
   const [exporting, setExporting] = useState(false);
@@ -1261,6 +1262,20 @@ function BotEditor({ bot }: { bot: any }) {
               </div>
             )}
             <BotMessageMediaEditor bot={bot} stage="start" label="Mídia do /start" />
+            <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
+              <div>
+                <p className="text-sm font-medium">Apagar mídia da prévia após 10 segundos</p>
+                <p className="text-xs text-muted-foreground">
+                  Afeta apenas os spoilers enviados ao tocar em “Prévia grátis”. Salve as mensagens
+                  para aplicar.
+                </p>
+              </div>
+              <Switch
+                checked={s.preview_media_auto_delete}
+                onCheckedChange={(checked) => setS({ ...s, preview_media_auto_delete: checked })}
+                aria-label="Apagar mídia da prévia após 10 segundos"
+              />
+            </div>
           </div>
           <aside className="space-y-4 xl:sticky xl:top-4">
             <TelegramFlowPreview bot={bot} settings={s} plans={botPlans} />

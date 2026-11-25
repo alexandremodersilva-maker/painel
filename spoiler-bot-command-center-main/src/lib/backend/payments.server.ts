@@ -578,7 +578,7 @@ export async function createLustifyCheckout(input: {
   gatewayId: string;
   amountCents: number;
   lustifyPriceCents: number;
-  currency: "USD" | "EUR";
+  currency: "USD";
   planId: string;
   planName: string;
   storeCustomerId?: string;
@@ -587,7 +587,7 @@ export async function createLustifyCheckout(input: {
   upsell?: {
     id: string;
     priceCents: number;
-    currency: "USD" | "EUR";
+    currency: "USD";
     name: string;
     content: string | null;
   };
@@ -607,9 +607,7 @@ export async function createLustifyCheckout(input: {
     input.lustifyPriceCents < 100 ||
     input.lustifyPriceCents > 70_000
   )
-    throw new Error(
-      `Configure um preço Lustify entre ${input.currency === "EUR" ? "€" : "US$"} 1,00 e ${input.currency === "EUR" ? "€" : "US$"} 700,00 neste plano.`,
-    );
+    throw new Error("Configure um preço Lustify entre US$ 1,00 e US$ 700,00 neste plano.");
 
   const { data: gateway, error: gatewayError } = await db()
     .from("gateways")
@@ -626,9 +624,6 @@ export async function createLustifyCheckout(input: {
     throw new Error(`Não foi possível carregar o gateway Lustify: ${gatewayError.message}`);
   if (!gateway)
     throw new Error("Ative um gateway Lustify na aba Gateways para vender em moeda estrangeira.");
-  if (input.currency === "EUR" && gateway.config?.eur_enabled !== "true")
-    throw new Error("Ative EUR na configuração do gateway Lustify antes de aceitar essa moeda.");
-
   const ctx = await gatewayCtx(gateway);
   requireWebhook(ctx);
   if (!ctx.credentials.webhook_secret?.trim())

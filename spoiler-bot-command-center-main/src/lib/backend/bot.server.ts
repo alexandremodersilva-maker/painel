@@ -8,7 +8,7 @@ import {
   syncCharge,
 } from "./payments.server";
 import { fanvueSalesEnabled } from "./fanvue.server";
-import { sendConfiguredBotMessage, sendSpoilers } from "./media.server";
+import { scheduleSpoilerDeletion, sendConfiguredBotMessage, sendSpoilers } from "./media.server";
 import { brl } from "@/lib/providers-meta";
 import {
   OFFER_TEMPLATES,
@@ -100,7 +100,7 @@ async function botPlans() {
 const localeValue = (value: unknown): BotLocale =>
   value === "en" || value === "es" ? value : "pt";
 const currencyValue = (value: unknown): BotCurrency | null =>
-  value === "BRL" || value === "USD" || value === "EUR" ? value : null;
+  value === "BRL" || value === "USD" ? value : null;
 const userPreferences = async (tgUserId: number) => {
   const { data, error } = await db()
     .from("telegram_users")
@@ -143,6 +143,7 @@ async function activePaymentProviders() {
 }
 
 async function providerForCurrency(currency: BotCurrency, plans: any[]) {
+  if (currency === "EUR") return null;
   if (currency === "BRL") return "pix";
   const providers = await activePaymentProviders();
   if (currency === "USD" && (await fanvueSalesEnabled(ownerId()))) {
@@ -152,14 +153,11 @@ async function providerForCurrency(currency: BotCurrency, plans: any[]) {
     });
     if (hasFanvuePrice) return "fanvue";
   }
-  const hasLustify = providers.some(
-    (gateway: any) =>
-      gateway.provider === "lustify" &&
-      (currency !== "EUR" || gateway.config?.eur_enabled === "true"),
-  );
+  const hasLustify = providers.some((gateway: any) => gateway.provider === "lustify");
   if (!hasLustify) return null;
-  const priceKey = currency === "EUR" ? "lustify_price_eur_cents" : "lustify_price_cents";
-  return plans.some((plan) => Number(plan[priceKey]) >= 100 && Number(plan[priceKey]) <= 70_000)
+  return plans.some(
+    (plan) => Number(plan.lustify_price_cents) >= 100 && Number(plan.lustify_price_cents) <= 70_000,
+  )
     ? "lustify"
     : null;
 }
@@ -184,9 +182,6 @@ async function availableCurrencies(plans: any[]) {
   )
     currencies.push({ currency: "USD", provider: "fanvue" });
   const hasLustify = providers.some((gateway: any) => gateway.provider === "lustify");
-  const hasLustifyEur = providers.some(
-    (gateway: any) => gateway.provider === "lustify" && gateway.config?.eur_enabled === "true",
-  );
   if (
     hasLustify &&
     plans.some((plan) => {
@@ -196,14 +191,6 @@ async function availableCurrencies(plans: any[]) {
     !currencies.some((item) => item.currency === "USD")
   )
     currencies.push({ currency: "USD", provider: "lustify" });
-  if (
-    hasLustifyEur &&
-    plans.some((plan) => {
-      const price = currencyPrice(plan, "EUR");
-      return price !== null && price >= 100 && price <= 70_000;
-    })
-  )
-    currencies.push({ currency: "EUR", provider: "lustify" });
   return currencies;
 }
 
@@ -296,7 +283,7 @@ async function planKeyboard(
 async function sendLanguagePrompt(chatId: number) {
   return tg("sendMessage", {
     chat_id: chatId,
-    text: "🌎 Escolha seu idioma / Choose your language / Elige tu idioma:",
+    text: "🌐",
     reply_markup: {
       inline_keyboard: [
         [
@@ -309,7 +296,12 @@ async function sendLanguagePrompt(chatId: number) {
   });
 }
 
-async function sendCurrencyPrompt(chatId: number, locale: BotLocale, userId: number) {
+async function sendCurrencyPrompt(
+  chatId: number,
+  locale: BotLocale,
+  userId: number,
+  featuredPlanId?: string,
+) {
   const plans = await botPlans();
   const options = await availableCurrencies(plans);
   if (!options.length)
@@ -338,7 +330,7 @@ async function sendCurrencyPrompt(chatId: number, locale: BotLocale, userId: num
       inline_keyboard: options.map(({ currency }) => [
         {
           text: labels[locale][currency],
-          callback_data: `currency:${currency}:${locale}`,
+          callback_data: `currency:${currency}:${locale}${featuredPlanId ? `:${featuredPlanId}` : ""}`,
         },
       ]),
     },
@@ -460,7 +452,7 @@ async function sendOffer(
           [
             {
               text: String(featuredButtonText).slice(0, 64),
-              callback_data: `plan:${featured.id}:BRL:${locale}`,
+              callback_data: `featured:${featured.id}:${locale}`,
               style: (s.featured_button_style ||
                 featured.button_style ||
                 "success") as TelegramButtonStyle,
@@ -503,13 +495,7 @@ async function sendOffer(
 
 /** Sends the localized welcome and free-preview media after language selection. */
 async function sendStart(chatId: number, locale: BotLocale) {
-  const [plans, spoilers] = await Promise.all([botPlans(), botSpoilers()]);
-  const bg: Promise<unknown>[] = [];
-  await Promise.all([
-    sendOffer(chatId, Promise.resolve(plans), "intro", locale),
-    sendSpoilers(chatId, spoilers, bg, locale),
-  ]);
-  await Promise.all(bg);
+  await sendOffer(chatId, botPlans(), "intro", locale);
 }
 
 const localizedName = (row: any, locale: BotLocale) => localizedPlanText(row, "name", locale);
@@ -722,7 +708,7 @@ async function createPlanCheckout(
       await tg("sendMessage", { chat_id: chatId, text: botCopy(locale, "noCurrencies") });
       return;
     }
-    const lustifyCurrency = currency === "EUR" ? "EUR" : "USD";
+    const lustifyCurrency = "USD" as const;
     tx = await createLustifyCheckout({
       ownerId: ownerId(),
       gatewayId: gateway.id,
@@ -848,8 +834,66 @@ async function handlePixBuyerDataReply(
 
 async function sendPreview(chatId: number, locale: BotLocale) {
   const bg: Promise<unknown>[] = [];
-  await sendSpoilers(chatId, await botSpoilers(), bg, locale);
+  const messageIds = await sendSpoilers(chatId, await botSpoilers(), bg, locale);
   await Promise.all(bg);
+  await tg("sendMessage", {
+    chat_id: chatId,
+    text: botCopy(locale, "subscribe"),
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: botCopy(locale, "subscribe"), callback_data: `menu:plans:${locale}` }],
+      ],
+    },
+  });
+  if (texts().preview_media_auto_delete !== false)
+    scheduleSpoilerDeletion(chatId, messageIds, 10_000);
+}
+
+async function continueFeaturedCheckout(
+  chatId: number,
+  tgUserId: number,
+  locale: BotLocale,
+  currency: BotCurrency,
+  planId: string,
+) {
+  const plans = await botPlans();
+  const plan = plans.find((candidate: any) => candidate.id === planId);
+  if (!plan) {
+    await tg("sendMessage", { chat_id: chatId, text: botCopy(locale, "planUnavailable") });
+    return;
+  }
+  if (await isTestAccount(tgUserId)) {
+    await tg("sendMessage", { chat_id: chatId, text: botCopy(locale, "testAccount") });
+    return;
+  }
+  const provider = await providerForCurrency(currency, plans);
+  const price = provider
+    ? currencyPrice(plan, currency, provider === "pix" ? undefined : provider)
+    : null;
+  if (!provider || price === null) {
+    await tg("sendMessage", { chat_id: chatId, text: botCopy(locale, "planUnavailable") });
+    return;
+  }
+  const upsell = await activeBotUpsell();
+  const upsellPrice = upsell ? upsellPriceFor(upsell, currency, provider) : null;
+  try {
+    if (upsell && upsellPrice !== null) {
+      const shown = await sendUpsellOffer(
+        chatId,
+        tgUserId,
+        locale,
+        currency,
+        provider,
+        plan,
+        upsell,
+      );
+      if (shown) return;
+    }
+    await createPlanCheckout(chatId, tgUserId, locale, currency, plan, null);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    await tg("sendMessage", { chat_id: chatId, text: `⚠️ ${message}` });
+  }
 }
 
 async function queueFollowup(tgUserId: number, chatId: number) {
@@ -1175,6 +1219,12 @@ export async function handleUpdate(update: any) {
       await sendStart(chatId, locale);
       return;
     }
+    if (kind === "featured" && id) {
+      const locale = localeValue(token ?? (await userPreferences(q.from.id)).locale);
+      await quiet(tg("answerCallbackQuery", { callback_query_id: q.id }));
+      await sendCurrencyPrompt(chatId, locale, q.from.id, id);
+      return;
+    }
     if (kind === "currency" && currencyValue(id)) {
       const locale = localeValue(token ?? (await userPreferences(q.from.id)).locale);
       const currency = currencyValue(id)!;
@@ -1201,6 +1251,10 @@ export async function handleUpdate(update: any) {
           awaiting_pix_customer_data: false,
         }),
       ]);
+      if (localeArg) {
+        await continueFeaturedCheckout(chatId, q.from.id, locale, currency, localeArg);
+        return;
+      }
       await sendOffer(chatId, Promise.resolve(plans), "plans", locale, currency);
       return;
     }

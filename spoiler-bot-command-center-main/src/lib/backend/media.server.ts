@@ -99,15 +99,24 @@ export async function sendSpoiler(
   }
 }
 
-async function sendAlbum(chatId: number, items: any[], bg: Promise<unknown>[], locale: BotLocale) {
+async function sendAlbum(
+  chatId: number,
+  items: any[],
+  bg: Promise<unknown>[],
+  locale: BotLocale,
+): Promise<number[]> {
   const attempt = async (useCache: boolean) => {
     const refs = await Promise.all(items.map((sp) => ref(sp, useCache)));
     if (refs.some((media) => !media))
       throw new Error("Álbum contém mídia sem cópia sincronizada para este bot.");
     const list = items.map((sp, i) => ({ sp, media: refs[i]! }));
     if (list.length < 2) {
-      for (const x of list) await sendSpoiler(chatId, x.sp, bg, locale);
-      return;
+      const sent: number[] = [];
+      for (const x of list) {
+        const message = await sendSpoiler(chatId, x.sp, bg, locale);
+        if (typeof message?.message_id === "number") sent.push(message.message_id);
+      }
+      return sent;
     }
     const media = await Promise.all(
       list.map(async ({ sp, media }) => ({
@@ -125,12 +134,15 @@ async function sendAlbum(chatId: number, items: any[], bg: Promise<unknown>[], l
     list.forEach(({ sp, media }, i) => {
       if (media !== cachedId(sp)) bg.push(remember(sp, fileIdOf(msgs?.[i], sp.media_type)));
     });
+    return msgs
+      .map((message) => message?.message_id)
+      .filter((messageId): messageId is number => typeof messageId === "number");
   };
   try {
-    await attempt(true);
+    return await attempt(true);
   } catch (e) {
     if (!items.some((sp) => cachedId(sp) && sp.media_url)) throw e;
-    await attempt(false);
+    return attempt(false);
   }
 }
 
@@ -140,21 +152,39 @@ export async function sendSpoilers(
   spoilers: any[],
   bg: Promise<unknown>[],
   locale: BotLocale = "pt",
-) {
+): Promise<number[]> {
   const row = currentBot().row;
+  const messageIds: number[] = [];
   const units = groupSpoilers(spoilers, {
     photos: row.group_photos !== false,
     videos: row.group_videos !== false,
   });
   for (const unit of units) {
     try {
-      unit.length > 1
-        ? await sendAlbum(chatId, unit, bg, locale)
-        : await sendSpoiler(chatId, unit[0], bg, locale);
+      if (unit.length > 1) {
+        messageIds.push(...(await sendAlbum(chatId, unit, bg, locale)));
+      } else {
+        const message = await sendSpoiler(chatId, unit[0], bg, locale);
+        if (typeof message?.message_id === "number") messageIds.push(message.message_id);
+      }
     } catch (e) {
       console.error("spoiler", e);
     }
   }
+  return messageIds;
+}
+
+export function scheduleSpoilerDeletion(chatId: number, messageIds: number[], delayMs = 10_000) {
+  if (!messageIds.length) return;
+  setTimeout(() => {
+    void Promise.all(
+      messageIds.map((messageId) =>
+        tg("deleteMessage", { chat_id: chatId, message_id: messageId }).catch((error) => {
+          console.error("Could not delete preview message", error);
+        }),
+      ),
+    );
+  }, delayMs);
 }
 
 export async function sendConfiguredBotMessage(
