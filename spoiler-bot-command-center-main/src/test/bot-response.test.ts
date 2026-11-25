@@ -242,7 +242,7 @@ describe("/start sales layout", () => {
     expect(mocks.send).toHaveBeenCalledWith(
       "sendMessage",
       expect.objectContaining({
-        text: "🌐 Escolha seu idioma / Choose your language / Elige tu idioma",
+        text: "🌐",
         reply_markup: expect.objectContaining({
           inline_keyboard: [
             [

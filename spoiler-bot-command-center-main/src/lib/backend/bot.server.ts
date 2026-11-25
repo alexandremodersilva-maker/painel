@@ -296,7 +296,7 @@ async function introPlanKeyboard(plans: IntroPlan[], layout: "stack" | "grid", l
 async function sendLanguagePrompt(chatId: number) {
   return tg("sendMessage", {
     chat_id: chatId,
-    text: "🌐 Escolha seu idioma / Choose your language / Elige tu idioma",
+    text: "🌐",
     reply_markup: {
       inline_keyboard: [
         [
