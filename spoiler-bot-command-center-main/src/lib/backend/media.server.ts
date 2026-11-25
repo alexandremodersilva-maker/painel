@@ -211,6 +211,7 @@ export async function sendConfiguredBotMessage(
     });
   }
 
+  const sendTextAfterMedia = stage === "start";
   let lastMessage: any;
   for (const [index, media] of mediaItems.entries()) {
     const spec = SEND[media.media_type];
@@ -231,9 +232,12 @@ export async function sendConfiguredBotMessage(
       tg<any>(spec[0], {
         chat_id: chatId,
         [spec[1]]: source,
-        caption: index === 0 && text.length <= 1024 ? text || undefined : undefined,
-        parse_mode: index === 0 && text.length <= 1024 ? parseMode : undefined,
-        reply_markup: index === 0 && text.length <= 1024 ? replyMarkup : undefined,
+        caption:
+          index === 0 && !sendTextAfterMedia && text.length <= 1024 ? text || undefined : undefined,
+        parse_mode:
+          index === 0 && !sendTextAfterMedia && text.length <= 1024 ? parseMode : undefined,
+        reply_markup:
+          index === 0 && !sendTextAfterMedia && text.length <= 1024 ? replyMarkup : undefined,
       });
     if (media.telegram_file_id) {
       try {
@@ -257,8 +261,8 @@ export async function sendConfiguredBotMessage(
       if (cacheError) console.error("Could not cache Telegram message media", cacheError.message);
     }
   }
-  if (text.length > 1024) {
-    await tg("sendMessage", {
+  if (sendTextAfterMedia || text.length > 1024) {
+    lastMessage = await tg("sendMessage", {
       chat_id: chatId,
       parse_mode: parseMode,
       text,

@@ -253,7 +253,7 @@ function Layout() {
               <img
                 src="/tigerbot-brand-horizontal.png"
                 alt="TigerBot"
-                className="h-12 w-auto max-w-[15rem] object-contain object-left lg:hidden"
+                className="h-12 w-auto max-w-[15rem] object-contain object-left"
               />
             </div>
 

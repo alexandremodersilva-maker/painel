@@ -359,20 +359,26 @@ describe("/start sales layout", () => {
         "sendPhoto",
         "sendVideo",
         "sendAudio",
+        "sendMessage",
       ]);
       expect(mocks.send.mock.calls[0]![1]).toEqual(
         expect.objectContaining({
           photo: "https://files/owner/start.jpg",
-          caption: "Boas-vindas",
-          parse_mode: "HTML",
-          reply_markup: { inline_keyboard: [[{ text: "Abrir prévia" }]] },
         }),
       );
+      expect(mocks.send.mock.calls[0]![1].caption).toBeUndefined();
       expect(mocks.send.mock.calls[1]![1]).toEqual(
         expect.objectContaining({ video: "https://files/owner/start.mp4" }),
       );
       expect(mocks.send.mock.calls[2]![1]).toEqual(
         expect.objectContaining({ audio: "https://files/owner/start.mp3" }),
+      );
+      expect(mocks.send.mock.calls[3]![1]).toEqual(
+        expect.objectContaining({
+          text: "Boas-vindas",
+          parse_mode: "HTML",
+          reply_markup: { inline_keyboard: [[{ text: "Abrir prévia" }]] },
+        }),
       );
     });
   });
@@ -1219,11 +1225,19 @@ describe("/start sales layout", () => {
 
     await chooseLanguage("pt");
 
-    expect(mocks.send).toHaveBeenCalledWith(
-      "sendAudio",
+    const calls = mocks.send.mock.calls;
+    const audioIndex = calls.findIndex(([method]) => method === "sendAudio");
+    const offerIndex = calls.findIndex(
+      ([method, payload]) => method === "sendMessage" && String(payload.text).includes("Anual"),
+    );
+    expect(audioIndex).toBeGreaterThan(-1);
+    expect(offerIndex).toBeGreaterThan(audioIndex);
+    expect(calls[audioIndex]![1]).toEqual(
+      expect.objectContaining({ audio: "https://files/owner/audio.mp3" }),
+    );
+    expect(calls[offerIndex]![1]).toEqual(
       expect.objectContaining({
-        audio: "https://files/owner/audio.mp3",
-        caption: expect.stringContaining("Anual"),
+        text: expect.stringContaining("Anual"),
         reply_markup: {
           inline_keyboard: [
             [{ text: "Quero esse plano", callback_data: "featured:p2:pt", style: "danger" }],
