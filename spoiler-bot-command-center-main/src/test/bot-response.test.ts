@@ -242,13 +242,13 @@ describe("/start sales layout", () => {
     expect(mocks.send).toHaveBeenCalledWith(
       "sendMessage",
       expect.objectContaining({
-        text: "🌐",
+        text: "🌐 Escolha seu idioma / Choose your language / Elige tu idioma",
         reply_markup: expect.objectContaining({
           inline_keyboard: [
             [
-              expect.objectContaining({ text: "🇧🇷 PT", callback_data: "language:pt" }),
-              expect.objectContaining({ text: "🇺🇸 EN", callback_data: "language:en" }),
-              expect.objectContaining({ text: "🇪🇸 ES", callback_data: "language:es" }),
+              expect.objectContaining({ text: "Português 🇧🇷", callback_data: "language:pt" }),
+              expect.objectContaining({ text: "English 🇺🇸", callback_data: "language:en" }),
+              expect.objectContaining({ text: "Español 🇪🇸", callback_data: "language:es" }),
             ],
           ],
         }),
