@@ -296,13 +296,13 @@ async function introPlanKeyboard(plans: IntroPlan[], layout: "stack" | "grid", l
 async function sendLanguagePrompt(chatId: number) {
   return tg("sendMessage", {
     chat_id: chatId,
-    text: "🌐",
+    text: "🌐 🇧🇷 Português · 🇺🇸 English · 🇪🇸 Español",
     reply_markup: {
       inline_keyboard: [
         [
-          { text: "PT 🇧🇷", callback_data: "language:pt" },
-          { text: "EN 🇺🇸", callback_data: "language:en" },
-          { text: "ES 🇪🇸", callback_data: "language:es" },
+          { text: "PT", callback_data: "language:pt" },
+          { text: "EN", callback_data: "language:en" },
+          { text: "ES", callback_data: "language:es" },
         ],
       ],
     },
