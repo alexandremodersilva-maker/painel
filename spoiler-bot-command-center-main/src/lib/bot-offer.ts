@@ -46,6 +46,37 @@ export type OfferTemplate = (typeof OFFER_TEMPLATES)[number]["id"];
 export type BotLocale = "pt" | "en" | "es";
 export type BotCurrency = "BRL" | "USD" | "EUR";
 export type ForeignCheckoutProvider = "fanvue" | "lustify";
+export type BotMessageField =
+  "welcome_text" | "cta_text" | "start_help_text" | "after_payment_text";
+
+const DEFAULT_BOT_MESSAGES: Record<BotMessageField, Record<BotLocale, string>> = {
+  welcome_text: {
+    pt: "Bem-vindo ao VIP!",
+    en: "Welcome to VIP!",
+    es: "¡Te damos la bienvenida al VIP!",
+  },
+  cta_text: {
+    pt: "Escolha seu plano",
+    en: "Choose your plan",
+    es: "Elige tu plan",
+  },
+  start_help_text: { pt: "", en: "", es: "" },
+  after_payment_text: {
+    pt: "Pagamento confirmado! Aqui está seu acesso:",
+    en: "Payment confirmed! Here is your access:",
+    es: "¡Pago confirmado! Aquí tienes tu acceso:",
+  },
+};
+
+export function localizedBotMessage(
+  row: Record<string, unknown>,
+  field: BotMessageField,
+  locale: BotLocale,
+): string {
+  const translated = locale === "pt" ? row[field] : row[`${field}_${locale}`];
+  if (typeof translated === "string" && translated.trim()) return translated.trim();
+  return DEFAULT_BOT_MESSAGES[field][locale];
+}
 
 const BOT_COPY = {
   pt: {

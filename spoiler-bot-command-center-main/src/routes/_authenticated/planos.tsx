@@ -103,9 +103,19 @@ const empty = {
 };
 
 function Planos() {
+  return <PlanosPanel />;
+}
+
+export function PlanosPanel({
+  botId: initialBotId,
+  embedded = false,
+}: {
+  botId?: string;
+  embedded?: boolean;
+} = {}) {
   const qc = useQueryClient();
   const [section, setSection] = useState<"plans" | "upsells">("plans");
-  const [selectedBotId, setSelectedBotId] = useState("");
+  const [selectedBotId, setSelectedBotId] = useState(initialBotId ?? "");
   const fanvueStatusFn = useServerFn(fanvueStatus);
   const fanvueAccess = useQuery({
     queryKey: ["fanvue-status"],
@@ -141,12 +151,18 @@ function Planos() {
     },
   });
   useEffect(() => {
+    if (initialBotId) {
+      if (data?.bots.some((bot: any) => bot.id === initialBotId)) {
+        setSelectedBotId(initialBotId);
+      }
+      return;
+    }
     if (!data?.bots.length) {
       setSelectedBotId("");
     } else if (!data.bots.some((bot: any) => bot.id === selectedBotId)) {
       setSelectedBotId(data.bots[0].id);
     }
-  }, [data?.bots, selectedBotId]);
+  }, [data?.bots, selectedBotId, initialBotId]);
   const visiblePlans = (data?.plans ?? []).filter((plan: any) =>
     Boolean(selectedBotId && (plan.bot_ids ?? []).includes(selectedBotId)),
   );
@@ -374,6 +390,7 @@ function Planos() {
       toast.success("Plano salvo");
       setForm(null);
       qc.invalidateQueries({ queryKey: ["plans"] });
+      qc.invalidateQueries({ queryKey: ["bot-customization-plans"] });
     } catch (error) {
       if (uploadedPath && !savedPlan) {
         const { error: cleanupError } = await supabase.storage
@@ -417,7 +434,8 @@ function Planos() {
           ) : undefined
         }
       />
-      <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3">
+      {!embedded && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3">
         <Label htmlFor="plans-bot-filter" className="shrink-0">
           Gerenciar produtos do bot
         </Label>
@@ -439,7 +457,8 @@ function Planos() {
             Conecte um bot para gerenciar produtos.
           </span>
         )}
-      </div>
+        </div>
+      )}
       <div className="mb-5 flex gap-2 rounded-xl border bg-card p-1">
         <Button
           variant={section === "plans" ? "default" : "ghost"}

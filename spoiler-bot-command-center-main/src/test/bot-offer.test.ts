@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { groupSpoilers, localizedSpoilerCaption, planStyle } from "@/lib/bot-offer";
+import {
+  groupSpoilers,
+  localizedBotMessage,
+  localizedSpoilerCaption,
+  planStyle,
+} from "@/lib/bot-offer";
 
 const m = (media_type: string, id: string) => ({ media_type, id });
 const ids = (units: { id: string }[][]) => units.map((u) => u.map((x) => x.id));
@@ -32,6 +37,28 @@ describe("preview media grouping", () => {
       const spoiler = { caption: "Prévia", caption_en: "Preview", caption_es: null };
       expect(localizedSpoilerCaption(spoiler, "en")).toBe("Preview");
       expect(localizedSpoilerCaption(spoiler, "es")).toBe("Prévia");
+    });
+  });
+
+  describe("localized bot messages", () => {
+    it("uses a non-empty saved translation and trims whitespace", () => {
+      expect(
+        localizedBotMessage(
+          { welcome_text: "Bem-vindo!", welcome_text_en: "  Welcome!  " },
+          "welcome_text",
+          "en",
+        ),
+      ).toBe("Welcome!");
+    });
+
+    it("uses the same localized default as the bot when a translation is missing", () => {
+      expect(
+        localizedBotMessage(
+          { welcome_text: "Boas-vindas personalizadas", welcome_text_en: "" },
+          "welcome_text",
+          "en",
+        ),
+      ).toBe("Welcome to VIP!");
     });
   });
 

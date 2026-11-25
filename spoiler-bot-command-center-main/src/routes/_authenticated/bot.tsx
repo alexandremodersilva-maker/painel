@@ -6,6 +6,8 @@ import { toast } from "sonner";
 import {
   Bot as BotIcon,
   Copy,
+  Download,
+  Eye,
   Link2,
   Plus,
   Power,
@@ -16,7 +18,17 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { LinkBioManager } from "@/components/link-bio-manager";
-import { OFFER_TEMPLATES, PLAN_BUTTON_STYLES } from "@/lib/bot-offer";
+import { RecoveryFunnelsPanel } from "./funis";
+import { PlanosPanel } from "./planos";
+import {
+  OFFER_TEMPLATES,
+  PLAN_BUTTON_STYLES,
+  botCopy,
+  formatBotCurrency,
+  localizedBotMessage,
+  localizedPlanField,
+  type BotLocale,
+} from "@/lib/bot-offer";
 import {
   activateBot,
   addBot,
@@ -26,6 +38,7 @@ import {
   saveMediaSettings,
   sendTestStart,
   syncSpoilerMedia,
+  translateBotPreview,
 } from "@/lib/panel.functions";
 import { Switch } from "@/components/ui/switch";
 import { canAddBot } from "@/lib/limits";
@@ -103,6 +116,318 @@ function BotButtonStyleSelect({
         Prévia: {PLAN_BUTTON_STYLES.find((style) => style.value === value)?.label ?? "Azul"}
       </span>
     </div>
+  );
+}
+
+type PreviewBot = {
+  id: string;
+  name?: string | null;
+  username?: string | null;
+  photo_data?: string | null;
+};
+type PreviewPlan = Record<string, unknown> & {
+  id: string;
+  name: string;
+  name_en?: string | null;
+  name_es?: string | null;
+  price_cents: number;
+  duration_days?: number | null;
+  button_style?: string | null;
+};
+type PreviewSettings = Record<string, string> & {
+  offer_template: string;
+  featured_plan_id: string;
+  offer_button_style: string;
+  access_button_text: string;
+  featured_button_style: string;
+  featured_button_text: string;
+};
+type ExportFunnelStep = {
+  id: string;
+  funnel_id: string;
+  position: number;
+  delay_minutes: number;
+  message_text: string;
+  media_type: string | null;
+  media_url: string | null;
+};
+type ExportFunnelMedia = {
+  funnel_step_id: string;
+  position: number;
+  media_type: string;
+  media_url: string;
+};
+type ExportMedia = { position?: number; media_type: string; media_url: string };
+
+function TelegramFlowPreview({
+  bot,
+  settings,
+  plans,
+}: {
+  bot: PreviewBot;
+  settings: PreviewSettings;
+  plans: PreviewPlan[];
+}) {
+  const [locale, setLocale] = useState<BotLocale>("pt");
+  const [stage, setStage] = useState<"welcome" | "plans" | "payment">("welcome");
+  const translatePreviewFn = useServerFn(translateBotPreview);
+  const previewTexts = [
+    settings.welcome_text,
+    settings.start_help_text,
+    settings.cta_text,
+    settings.after_payment_text,
+    ...plans.map((plan) => plan.name),
+    settings.access_button_text,
+    settings.featured_button_text,
+  ];
+  const translationQuery = useQuery({
+    queryKey: ["bot-preview-translations", bot.id, locale, previewTexts],
+    enabled: locale !== "pt" && previewTexts.some((text) => Boolean(text?.trim())),
+    queryFn: () =>
+      translatePreviewFn({
+        data: {
+          botId: bot.id,
+          locale: locale as "en" | "es",
+          texts: previewTexts,
+        },
+      }),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  const translationsEnabled = translationQuery.data?.enabled === true;
+  const translatedAt = (index: number) =>
+    translationsEnabled ? translationQuery.data?.translations[index] : undefined;
+  const messageText = (
+    field: "welcome_text" | "start_help_text" | "cta_text" | "after_payment_text",
+    index: number,
+  ) => {
+    const saved = locale === "pt" ? settings[field] : settings[`${field}_${locale}`];
+    return (
+      saved?.trim() || translatedAt(index)?.trim() || localizedBotMessage(settings, field, locale)
+    );
+  };
+  const welcomeText = messageText("welcome_text", 0);
+  const helpText = messageText("start_help_text", 1);
+  const ctaText = messageText("cta_text", 2);
+  const paymentText = messageText("after_payment_text", 3);
+  const planName = (plan: PreviewPlan) => {
+    const index = plans.findIndex((item) => item.id === plan.id);
+    const saved = locale === "pt" ? plan.name : plan[`name_${locale}`];
+    return (
+      (typeof saved === "string" && saved.trim()) ||
+      translatedAt(index + 4)?.trim() ||
+      localizedPlanField(plan, "name", locale)
+    );
+  };
+  const accessButtonText =
+    (locale === "pt"
+      ? settings.access_button_text
+      : settings[`access_button_text_${locale}`]
+    )?.trim() ||
+    translatedAt(plans.length + 4)?.trim() ||
+    (locale === "pt" ? settings.access_button_text : botCopy(locale, "choosePlan"));
+  const featuredButtonText =
+    (locale === "pt"
+      ? settings.featured_button_text
+      : settings[`featured_button_text_${locale}`]
+    )?.trim() || translatedAt(plans.length + 5)?.trim();
+  const message =
+    stage === "payment"
+      ? paymentText
+      : stage === "plans"
+        ? plans.length
+          ? botCopy(locale, "choosePlan")
+          : botCopy(locale, "noPlans")
+        : [welcomeText, helpText, ctaText, ...(plans.length ? [] : [botCopy(locale, "noPlans")])]
+            .filter(Boolean)
+            .join("\n\n");
+  const template = settings.offer_template;
+  const buttonStyle = (value?: string) =>
+    PLAN_BUTTON_STYLES.find((style) => style.value === value)?.className ??
+    PLAN_BUTTON_STYLES[1].className;
+  const planButton = (plan: PreviewPlan) => (
+    <div
+      key={plan.id}
+      className={`rounded-lg border px-3 py-2 text-center text-xs font-medium ${buttonStyle(plan.button_style ?? "primary")}`}
+    >
+      {planName(plan)} · {formatBotCurrency(Number(plan.price_cents ?? 0), "BRL")}
+    </div>
+  );
+  const featuredPlan: PreviewPlan | undefined =
+    plans.find((plan) => plan.id === settings.featured_plan_id) ?? plans[0];
+  const missingCustomTranslations =
+    locale !== "pt" &&
+    (
+      [
+        "welcome_text",
+        "start_help_text",
+        "cta_text",
+        "after_payment_text",
+        "access_button_text",
+        "featured_button_text",
+      ] as const
+    ).some((field) => Boolean(settings[field]?.trim()) && !settings[`${field}_${locale}`]?.trim());
+  const missingPlanTranslations =
+    locale !== "pt" &&
+    plans.some((plan) => {
+      const translatedName = plan[`name_${locale}`];
+      return (
+        Boolean(plan.name.trim()) && !(typeof translatedName === "string" && translatedName.trim())
+      );
+    });
+
+  return (
+    <section className="rounded-2xl border bg-card p-4" aria-label="Prévia do Telegram">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 font-semibold">
+          <Eye className="size-4 text-primary" />
+          Prévia ao vivo do Telegram
+        </div>
+        <select
+          aria-label="Idioma da prévia"
+          className="h-9 rounded-md border bg-background px-2 text-sm"
+          value={locale}
+          onChange={(event) => setLocale(event.target.value as BotLocale)}
+        >
+          <option value="pt">Português</option>
+          <option value="en">English</option>
+          <option value="es">Español</option>
+        </select>
+      </div>
+      <div className="mb-3 flex gap-1 rounded-lg bg-muted/50 p-1">
+        {(
+          [
+            ["welcome", "Início"],
+            ["plans", "Planos"],
+            ["payment", "Pagamento"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={stage === value}
+            onClick={() => setStage(value)}
+            className={`flex-1 rounded-md px-2 py-1.5 text-xs font-medium ${
+              stage === value ? "bg-background text-foreground shadow-sm" : "text-muted-foreground"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="rounded-[1.4rem] border border-sky-900/50 bg-[#17212b] p-3 text-white shadow-inner">
+        <div className="mb-3 flex items-center gap-2 border-b border-white/10 pb-2">
+          {bot.photo_data ? (
+            <img src={bot.photo_data} alt="" className="size-8 rounded-full object-cover" />
+          ) : (
+            <span className="flex size-8 items-center justify-center rounded-full bg-primary/30">
+              <BotIcon className="size-4" />
+            </span>
+          )}
+          <div className="min-w-0">
+            <p className="truncate text-xs font-semibold">{bot.name || "Bot"}</p>
+            <p className="truncate text-[10px] text-slate-400">@{bot.username || "bot"}</p>
+          </div>
+          <span className="ml-auto text-[10px] text-slate-400">agora</span>
+        </div>
+        <div className="space-y-2 rounded-xl rounded-tl-sm bg-[#263442] p-3 text-sm leading-relaxed">
+          <p className="whitespace-pre-wrap break-words">{message}</p>
+          {stage === "welcome" && template === "featured" && featuredPlan && (
+            <p className="border-t border-white/10 pt-2 text-xs">
+              ✨ {locale === "en" ? "Featured" : locale === "es" ? "Destacado" : "Em destaque"}
+              <br />
+              {planName(featuredPlan)} ·{" "}
+              {featuredPlan.duration_days
+                ? `${featuredPlan.duration_days} ${locale === "en" ? "days" : locale === "es" ? "días" : "dias"}`
+                : botCopy(locale, "lifetime")}
+            </p>
+          )}
+          {stage === "welcome" && (
+            <>
+              {!plans.length && (
+                <div
+                  className={`rounded-lg border px-3 py-2 text-center text-xs font-medium ${buttonStyle("danger")}`}
+                >
+                  {botCopy(locale, "takeOffer")}
+                </div>
+              )}
+              {plans.length > 0 && template === "button_reveal" && (
+                <div className="grid gap-1.5">
+                  <div
+                    className={`rounded-lg border px-3 py-2 text-center text-xs font-medium ${buttonStyle(settings.offer_button_style)}`}
+                  >
+                    {accessButtonText}
+                  </div>
+                  <div
+                    className={`rounded-lg border px-3 py-2 text-center text-xs font-medium ${buttonStyle("danger")}`}
+                  >
+                    {botCopy(locale, "freePreview")}
+                  </div>
+                </div>
+              )}
+              {plans.length > 0 && template === "compact" && (
+                <div
+                  className={`rounded-lg border px-3 py-2 text-center text-xs font-medium ${buttonStyle("danger")}`}
+                >
+                  {botCopy(locale, "takeOffer")}
+                </div>
+              )}
+              {plans.length > 0 && template === "featured" && featuredPlan && (
+                <div className="grid gap-1.5">
+                  <div
+                    className={`rounded-lg border px-3 py-2 text-center text-xs font-medium ${buttonStyle(settings.featured_button_style)}`}
+                  >
+                    {featuredButtonText ||
+                      (locale === "en"
+                        ? `Buy ${planName(featuredPlan)}`
+                        : `Comprar ${planName(featuredPlan)}`)}
+                  </div>
+                  <div
+                    className={`rounded-lg border px-3 py-2 text-center text-xs font-medium ${buttonStyle(settings.offer_button_style)}`}
+                  >
+                    {accessButtonText}
+                  </div>
+                </div>
+              )}
+              {plans.length > 0 && (template === "classic" || template === "catalog_grid") && (
+                <div className={`grid gap-1.5 ${template === "catalog_grid" ? "grid-cols-2" : ""}`}>
+                  {plans.map(planButton)}
+                </div>
+              )}
+            </>
+          )}
+          {stage === "plans" &&
+            (plans.length ? (
+              <div className="grid gap-1.5">{plans.map(planButton)}</div>
+            ) : (
+              <p className="text-xs text-slate-300">{botCopy(locale, "noPlans")}</p>
+            ))}
+          {stage === "payment" && (
+            <div
+              className={`rounded-lg border px-3 py-2 text-center text-xs font-medium ${buttonStyle("success")}`}
+            >
+              {accessButtonText || botCopy(locale, "accessLink")}
+            </div>
+          )}
+          <p className="text-right text-[9px] text-slate-400">prévia local · 12:00</p>
+        </div>
+      </div>
+      {(missingCustomTranslations || missingPlanTranslations) && (
+        <p className="mt-2 rounded-lg border border-warning/30 bg-warning/5 p-2 text-xs text-muted-foreground">
+          {translationQuery.isPending
+            ? "Gerando traduções automáticas para a prévia…"
+            : translationsEnabled
+              ? "Os textos sem tradução salva estão sendo traduzidos automaticamente."
+              : translationQuery.isError
+                ? "Não foi possível gerar a tradução automática. Verifique a configuração do DeepL; a prévia usa o texto original ou o padrão do idioma."
+                : "Configure DEEPL_AUTH_KEY no servidor para traduzir automaticamente os textos personalizados e nomes dos planos."}
+        </p>
+      )}
+      <p className="mt-2 text-[11px] text-muted-foreground">
+        A prévia acompanha as alterações não salvas e mostra traduções automáticas quando
+        habilitadas.
+      </p>
+    </section>
   );
 }
 
@@ -465,7 +790,9 @@ function BotEditor({ bot }: { bot: any }) {
     queryFn: async () => {
       const { data, error } = await sb
         .from("plans")
-        .select("id, name, price_cents, chat_id, all_bots, bot_ids")
+        .select(
+          "id, name, name_en, name_es, description, description_en, description_es, price_cents, fanvue_price_cents, lustify_price_cents, lustify_price_eur_cents, duration_days, button_style, chat_id, all_bots, bot_ids",
+        )
         .eq("owner_id", bot.owner_id)
         .eq("active", true)
         .in(
@@ -503,6 +830,7 @@ function BotEditor({ bot }: { bot: any }) {
     featured_button_style: bot.featured_button_style ?? "success",
   });
   const [notify, setNotify] = useState(bot.notify_chat_id ? String(bot.notify_chat_id) : "");
+  const [exporting, setExporting] = useState(false);
   async function saveNotify() {
     const v = notify.trim();
     if (v && !/^-?\d+$/.test(v)) {
@@ -551,6 +879,140 @@ function BotEditor({ bot }: { bot: any }) {
     }
     toast.success("Mensagens salvas");
     await qc.invalidateQueries({ queryKey: ["bots"] });
+  }
+  async function exportBotConfig() {
+    setExporting(true);
+    try {
+      const [plansResult, upsellsResult, mediaResult, assignmentsResult] = await Promise.all([
+        sb
+          .from("plans")
+          .select(
+            "id, name, name_en, name_es, description, description_en, description_es, price_cents, fanvue_price_cents, lustify_price_cents, lustify_price_eur_cents, duration_days, button_style, chat_id, active, position, bot_ids, benefits, benefits_en, benefits_es, content_included, content_included_en, content_included_es, image_url",
+          )
+          .eq("owner_id", bot.owner_id)
+          .contains("bot_ids", [bot.id])
+          .order("position"),
+        sb
+          .from("bot_upsells")
+          .select(
+            "id, name, name_en, name_es, description, description_en, description_es, content, content_en, content_es, price_cents, fanvue_price_cents, lustify_price_cents, lustify_price_eur_cents, active",
+          )
+          .eq("bot_id", bot.id),
+        sb
+          .from("bot_message_media")
+          .select("stage, media_type, media_url, telegram_file_id")
+          .eq("bot_id", bot.id)
+          .order("stage"),
+        sb.from("recovery_funnel_bots").select("funnel_id").eq("bot_id", bot.id),
+      ]);
+      for (const result of [plansResult, upsellsResult, mediaResult, assignmentsResult]) {
+        if (result.error) throw result.error;
+      }
+
+      const funnelIds = (assignmentsResult.data ?? []).map(
+        (assignment: { funnel_id: string }) => assignment.funnel_id,
+      );
+      let recoveryFunnels: {
+        name: string;
+        steps: {
+          position: number;
+          delay_minutes: number;
+          message_text: string;
+          media: ExportMedia[];
+        }[];
+      }[] = [];
+      if (funnelIds.length) {
+        const [funnelsResult, stepsResult] = await Promise.all([
+          sb.from("recovery_funnels").select("id, name").in("id", funnelIds).order("created_at"),
+          sb
+            .from("recovery_funnel_steps")
+            .select("id, funnel_id, position, delay_minutes, message_text, media_type, media_url")
+            .in("funnel_id", funnelIds)
+            .order("position"),
+        ]);
+        if (funnelsResult.error) throw funnelsResult.error;
+        if (stepsResult.error) throw stepsResult.error;
+        const stepIds = (stepsResult.data ?? []).map(
+          (step: Pick<ExportFunnelStep, "id">) => step.id,
+        );
+        const stepMediaResult = stepIds.length
+          ? await sb
+              .from("recovery_funnel_step_media")
+              .select("funnel_step_id, position, media_type, media_url")
+              .in("funnel_step_id", stepIds)
+              .order("position")
+          : { data: [], error: null };
+        if (stepMediaResult.error) throw stepMediaResult.error;
+        recoveryFunnels = (funnelsResult.data ?? []).map(
+          (funnel: { id: string; name: string }) => ({
+            name: funnel.name,
+            steps: (stepsResult.data ?? [])
+              .filter((step: ExportFunnelStep) => step.funnel_id === funnel.id)
+              .map((step: ExportFunnelStep) => {
+                const media = (stepMediaResult.data ?? [])
+                  .filter(
+                    (item: Pick<ExportFunnelMedia, "funnel_step_id">) =>
+                      item.funnel_step_id === step.id,
+                  )
+                  .map((item: ExportFunnelMedia) => ({
+                    position: item.position,
+                    media_type: item.media_type,
+                    media_url: item.media_url,
+                  }));
+                if (!media.length && step.media_type && step.media_url) {
+                  media.push({ media_type: step.media_type, media_url: step.media_url });
+                }
+                return {
+                  position: step.position,
+                  delay_minutes: step.delay_minutes,
+                  message_text: step.message_text,
+                  media,
+                };
+              }),
+          }),
+        );
+      }
+
+      const exportData = {
+        format: "tigerbot-flow",
+        version: 1,
+        exported_at: new Date().toISOString(),
+        bot: {
+          name: bot.name,
+          username: bot.username,
+          settings: s,
+          media: {
+            channel_id: bot.media_chat_id,
+            group_photos: bot.group_photos,
+            group_videos: bot.group_videos,
+            messages: mediaResult.data ?? [],
+          },
+        },
+        plans: plansResult.data ?? [],
+        upsells: upsellsResult.data ?? [],
+        recovery_funnels: recoveryFunnels,
+      };
+      const file = new Blob([JSON.stringify(exportData, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(file);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `tigerbot-${bot.username || bot.id}-config.json`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+      toast.success("Configuração do bot exportada.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? `Não foi possível exportar a configuração: ${error.message}`
+          : "Não foi possível exportar a configuração do bot.",
+      );
+    } finally {
+      setExporting(false);
+    }
   }
   const on = bot.active && !!status.data?.webhookUrl;
 
@@ -717,197 +1179,254 @@ function BotEditor({ bot }: { bot: any }) {
 
       <MediaChannel bot={bot} chats={chats} />
 
-      <div className="space-y-3 rounded-xl border bg-card p-4">
-        <p className="font-semibold">Mensagens de @{bot.username}</p>
-        <p className="text-sm text-muted-foreground">
-          A cada /start, o bot pergunta o idioma. No modelo Aproveitar, os preços só aparecem depois
-          que a pessoa escolhe a moeda; uma oferta adicional pode ser aceita ou recusada antes do
-          pagamento. As mídias são enviadas em paralelo para responder mais rápido.
-        </p>
-        <div>
-          <Label>Título da chamada</Label>
-          <Textarea
-            value={s.welcome_text}
-            onChange={(e) => setS({ ...s, welcome_text: e.target.value })}
-          />
-        </div>
-        <div>
-          <Label>Como começar (aparece em negrito no Telegram)</Label>
-          <Textarea
-            value={s.start_help_text}
-            onChange={(e) => setS({ ...s, start_help_text: e.target.value })}
-            placeholder="Explique como consultar planos, acessos e comprovantes."
-          />
-        </div>
-        <div>
-          <Label>Texto da chamada</Label>
-          <Textarea value={s.cta_text} onChange={(e) => setS({ ...s, cta_text: e.target.value })} />
-        </div>
-        <details className="rounded-xl border bg-background/40 p-3">
-          <summary className="cursor-pointer text-sm font-medium">
-            Traduções em inglês e espanhol
-          </summary>
-          <div className="mt-3 grid gap-4 sm:grid-cols-2">
-            {(["en", "es"] as const).map((locale) => (
-              <div key={locale} className="space-y-3">
-                <p className="text-xs font-semibold text-muted-foreground">
-                  {locale === "en" ? "English" : "Español"}
-                </p>
-                <div>
-                  <Label>Boas-vindas</Label>
-                  <Textarea
-                    value={s[`welcome_text_${locale}`]}
-                    onChange={(event) =>
-                      setS({ ...s, [`welcome_text_${locale}`]: event.target.value })
-                    }
-                  />
-                </div>
-                <div>
-                  <Label>Texto da chamada</Label>
-                  <Textarea
-                    value={s[`cta_text_${locale}`]}
-                    onChange={(event) => setS({ ...s, [`cta_text_${locale}`]: event.target.value })}
-                  />
-                </div>
-                <div>
-                  <Label>Texto do botão de acesso</Label>
-                  <Input
-                    maxLength={64}
-                    value={s[`access_button_text_${locale}`]}
-                    onChange={(event) =>
-                      setS({ ...s, [`access_button_text_${locale}`]: event.target.value })
-                    }
-                  />
-                </div>
-                <div>
-                  <Label>Texto do botão de destaque</Label>
-                  <Input
-                    maxLength={64}
-                    value={s[`featured_button_text_${locale}`]}
-                    onChange={(event) =>
-                      setS({ ...s, [`featured_button_text_${locale}`]: event.target.value })
-                    }
-                  />
-                </div>
-                <div>
-                  <Label>Ajuda inicial</Label>
-                  <Textarea
-                    value={s[`start_help_text_${locale}`]}
-                    onChange={(event) =>
-                      setS({ ...s, [`start_help_text_${locale}`]: event.target.value })
-                    }
-                  />
-                </div>
-                <div>
-                  <Label>Mensagem após o pagamento</Label>
-                  <Textarea
-                    value={s[`after_payment_text_${locale}`]}
-                    onChange={(event) =>
-                      setS({ ...s, [`after_payment_text_${locale}`]: event.target.value })
-                    }
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-          <p className="mt-3 text-xs text-muted-foreground">
-            Se algum campo ficar vazio, o bot usa a mensagem padrão traduzida.
+      <nav
+        aria-label="Etapas da configuração do fluxo"
+        className="flex flex-wrap gap-2 rounded-xl border bg-card p-3"
+      >
+        {[
+          ["flow-welcome", "1. Boas-vindas"],
+          ["flow-plans", "2. Oferta e planos"],
+          ["flow-payment", "3. Pagamento"],
+          ["flow-recovery", "4. Recuperação"],
+          ["flow-automations", "5. Integrações"],
+        ].map(([target, label]) => (
+          <a
+            key={target}
+            href={`#${target}`}
+            className="rounded-lg border px-3 py-2 text-sm font-medium transition hover:border-primary/40 hover:bg-primary/5"
+          >
+            {label}
+          </a>
+        ))}
+      </nav>
+
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,0.85fr)]">
+        <div id="flow-messages" className="space-y-3 rounded-xl border bg-card p-4">
+          <p className="font-semibold">Mensagens de @{bot.username}</p>
+          <p className="text-sm text-muted-foreground">
+            A cada /start, o bot pergunta o idioma. No modelo Aproveitar, os preços só aparecem
+            depois que a pessoa escolhe a moeda; uma oferta adicional pode ser aceita ou recusada
+            antes do pagamento. As mídias são enviadas em paralelo para responder mais rápido.
           </p>
-        </details>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <Label>Texto do botão Liberar acesso</Label>
-            <Input
-              maxLength={64}
-              value={s.access_button_text}
-              onChange={(e) => setS({ ...s, access_button_text: e.target.value })}
-              placeholder="🔓 Liberar acesso"
+          <div id="flow-welcome">
+            <Label>Título da chamada</Label>
+            <Textarea
+              value={s.welcome_text}
+              onChange={(e) => setS({ ...s, welcome_text: e.target.value })}
             />
           </div>
-          <BotButtonStyleSelect
-            label="Cor do botão Liberar acesso"
-            value={s.offer_button_style}
-            onChange={(value) => setS({ ...s, offer_button_style: value })}
-          />
-        </div>
-        <p className="text-xs text-muted-foreground">
-          O Telegram controla a transparência e oferece cores predefinidas; a prévia acima
-          representa os tons disponíveis no painel.
-        </p>
-        <div className="space-y-2">
-          <Label>Modelo de envio pelo Telegram</Label>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {OFFER_TEMPLATES.map((template) => (
-              <button
-                key={template.id}
-                type="button"
-                onClick={() => setS({ ...s, offer_template: template.id })}
-                className={`rounded-xl border p-3 text-left transition-all hover:-translate-y-0.5 hover:shadow-md ${
-                  s.offer_template === template.id
-                    ? "border-primary bg-primary/10 shadow-sm"
-                    : "bg-background/50 hover:border-primary/40"
-                }`}
-              >
-                <span className="text-sm font-semibold">{template.label}</span>
-                <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
-                  {template.description}
-                </span>
-              </button>
-            ))}
+          <div>
+            <Label>Como começar (aparece em negrito no Telegram)</Label>
+            <Textarea
+              value={s.start_help_text}
+              onChange={(e) => setS({ ...s, start_help_text: e.target.value })}
+              placeholder="Explique como consultar planos, acessos e comprovantes."
+            />
           </div>
-        </div>
-        {s.offer_template === "featured" && (
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div>
-              <Label>Plano em destaque antes de revelar os outros</Label>
-              <select
-                className="mt-1 h-9 w-full rounded-md border bg-background px-3 text-sm"
-                value={s.featured_plan_id}
-                onChange={(e) => setS({ ...s, featured_plan_id: e.target.value })}
-              >
-                <option value="">Destacar o primeiro plano da lista</option>
-                {botPlans.map((plan: any) => (
-                  <option key={plan.id} value={plan.id}>
-                    {plan.name}
-                  </option>
-                ))}
-              </select>
-              <p className="mt-1 text-xs text-muted-foreground">
-                A prévia terá um botão para comprar esse plano e outro para ver os demais planos.
-              </p>
+          <div>
+            <Label>Texto da chamada</Label>
+            <Textarea
+              value={s.cta_text}
+              onChange={(e) => setS({ ...s, cta_text: e.target.value })}
+            />
+          </div>
+          <details className="rounded-xl border bg-background/40 p-3">
+            <summary className="cursor-pointer text-sm font-medium">
+              Traduções em inglês e espanhol
+            </summary>
+            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+              {(["en", "es"] as const).map((locale) => (
+                <div key={locale} className="space-y-3">
+                  <p className="text-xs font-semibold text-muted-foreground">
+                    {locale === "en" ? "English" : "Español"}
+                  </p>
+                  <div>
+                    <Label>Boas-vindas</Label>
+                    <Textarea
+                      value={s[`welcome_text_${locale}`]}
+                      onChange={(event) =>
+                        setS({ ...s, [`welcome_text_${locale}`]: event.target.value })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <Label>Texto da chamada</Label>
+                    <Textarea
+                      value={s[`cta_text_${locale}`]}
+                      onChange={(event) =>
+                        setS({ ...s, [`cta_text_${locale}`]: event.target.value })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <Label>Texto do botão de acesso</Label>
+                    <Input
+                      maxLength={64}
+                      value={s[`access_button_text_${locale}`]}
+                      onChange={(event) =>
+                        setS({ ...s, [`access_button_text_${locale}`]: event.target.value })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <Label>Texto do botão de destaque</Label>
+                    <Input
+                      maxLength={64}
+                      value={s[`featured_button_text_${locale}`]}
+                      onChange={(event) =>
+                        setS({ ...s, [`featured_button_text_${locale}`]: event.target.value })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <Label>Ajuda inicial</Label>
+                    <Textarea
+                      value={s[`start_help_text_${locale}`]}
+                      onChange={(event) =>
+                        setS({ ...s, [`start_help_text_${locale}`]: event.target.value })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <Label>Mensagem após o pagamento</Label>
+                    <Textarea
+                      value={s[`after_payment_text_${locale}`]}
+                      onChange={(event) =>
+                        setS({ ...s, [`after_payment_text_${locale}`]: event.target.value })
+                      }
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Se algum campo ficar vazio, o bot usa a mensagem padrão traduzida.
+            </p>
+          </details>
+          <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <Label>Texto do botão de compra</Label>
+              <Label>Texto do botão Liberar acesso</Label>
               <Input
                 maxLength={64}
-                value={s.featured_button_text}
-                onChange={(e) => setS({ ...s, featured_button_text: e.target.value })}
-                placeholder="Comprar em destaque"
+                value={s.access_button_text}
+                onChange={(e) => setS({ ...s, access_button_text: e.target.value })}
+                placeholder="🔓 Liberar acesso"
               />
             </div>
             <BotButtonStyleSelect
-              label="Cor do botão em destaque"
-              value={s.featured_button_style}
-              onChange={(value) => setS({ ...s, featured_button_style: value })}
+              label="Cor do botão Liberar acesso"
+              value={s.offer_button_style}
+              onChange={(value) => setS({ ...s, offer_button_style: value })}
             />
           </div>
-        )}
-        <BotMessageMediaEditor bot={bot} stage="start" label="Mídia do /start" />
-        <div>
-          <Label>Mensagem após pagamento</Label>
-          <Textarea
-            value={s.after_payment_text}
-            onChange={(e) => setS({ ...s, after_payment_text: e.target.value })}
-          />
+          <p className="text-xs text-muted-foreground">
+            O Telegram controla a transparência e oferece cores predefinidas; a prévia acima
+            representa os tons disponíveis no painel.
+          </p>
+          <div id="flow-offer" className="space-y-2">
+            <Label>Modelo de envio pelo Telegram</Label>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {OFFER_TEMPLATES.map((template) => (
+                <button
+                  key={template.id}
+                  type="button"
+                  onClick={() => setS({ ...s, offer_template: template.id })}
+                  className={`rounded-xl border p-3 text-left transition-all hover:-translate-y-0.5 hover:shadow-md ${
+                    s.offer_template === template.id
+                      ? "border-primary bg-primary/10 shadow-sm"
+                      : "bg-background/50 hover:border-primary/40"
+                  }`}
+                >
+                  <span className="text-sm font-semibold">{template.label}</span>
+                  <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
+                    {template.description}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+          {s.offer_template === "featured" && (
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <Label>Plano em destaque antes de revelar os outros</Label>
+                <select
+                  className="mt-1 h-9 w-full rounded-md border bg-background px-3 text-sm"
+                  value={s.featured_plan_id}
+                  onChange={(e) => setS({ ...s, featured_plan_id: e.target.value })}
+                >
+                  <option value="">Destacar o primeiro plano da lista</option>
+                  {botPlans.map((plan: any) => (
+                    <option key={plan.id} value={plan.id}>
+                      {plan.name}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  A prévia terá um botão para comprar esse plano e outro para ver os demais planos.
+                </p>
+              </div>
+              <div>
+                <Label>Texto do botão de compra</Label>
+                <Input
+                  maxLength={64}
+                  value={s.featured_button_text}
+                  onChange={(e) => setS({ ...s, featured_button_text: e.target.value })}
+                  placeholder="Comprar em destaque"
+                />
+              </div>
+              <BotButtonStyleSelect
+                label="Cor do botão em destaque"
+                value={s.featured_button_style}
+                onChange={(value) => setS({ ...s, featured_button_style: value })}
+              />
+            </div>
+          )}
+          <BotMessageMediaEditor bot={bot} stage="start" label="Mídia do /start" />
+          <div id="flow-payment">
+            <Label>Mensagem após pagamento</Label>
+            <Textarea
+              value={s.after_payment_text}
+              onChange={(e) => setS({ ...s, after_payment_text: e.target.value })}
+            />
+          </div>
         </div>
+        <aside className="space-y-4 xl:sticky xl:top-4">
+          <TelegramFlowPreview bot={bot} settings={s} plans={botPlans} />
+        </aside>
       </div>
-      <div className="rounded-2xl border bg-card p-4">
-        <p className="font-semibold">Funis de recuperação</p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Crie funis, configure as etapas e associe este bot na aba Funis.
-        </p>
-      </div>
-      <div className="flex justify-end">
+      <section id="flow-plans" className="scroll-mt-4 rounded-2xl border bg-card p-4">
+        <PlanosPanel key={bot.id} botId={bot.id} embedded />
+      </section>
+      <section id="flow-recovery" className="scroll-mt-4 rounded-2xl border bg-card p-4">
+        <RecoveryFunnelsPanel key={bot.id} botId={bot.id} embedded />
+      </section>
+      <section id="flow-automations" className="grid scroll-mt-4 gap-3 md:grid-cols-2">
+        {[
+          {
+            title: "Integração n8n",
+            text: "Conecte etapas e serviços externos ao seu fluxo de vendas.",
+          },
+          {
+            title: "Fluxo humanizado",
+            text: "Configure conversas naturais e acompanhamento personalizado.",
+          },
+        ].map((flow) => (
+          <div key={flow.title} className="rounded-xl border bg-card p-4">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h3 className="font-semibold">{flow.title}</h3>
+              <span className="rounded-full border border-warning/30 bg-warning/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-warning">
+                Em desenvolvimento
+              </span>
+            </div>
+            <p className="text-sm text-muted-foreground">{flow.text}</p>
+          </div>
+        ))}
+      </section>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button variant="outline" disabled={exporting} onClick={exportBotConfig}>
+          <Download className="size-4" />
+          {exporting ? "Preparando exportação…" : "Exportar configuração"}
+        </Button>
         <Button onClick={saveTexts}>Salvar mensagens</Button>
       </div>
       <div className="space-y-3 rounded-2xl border bg-card p-4">

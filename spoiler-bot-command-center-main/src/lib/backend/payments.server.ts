@@ -13,6 +13,7 @@ import { esc, runWithBot, tg } from "./telegram.server";
 import { sendRecoveryFunnelMessage } from "./media.server";
 import { brl } from "@/lib/providers-meta";
 import { botCopy } from "@/lib/bot-offer";
+import { autoTranslateBotText, hasAutoTranslationProvider } from "./translation.server";
 import {
   sendInternationalPaymentPushNotification,
   sendPixPushNotification,
@@ -969,6 +970,14 @@ async function deliverClaimed(tx: any) {
   if (!claim) return;
   try {
     await deliver(tx);
+    if (tx.kind === "sale" && tx.delivery_mode === "store_token") {
+      try {
+        const { sendStorePurchaseMetaEvent } = await import("@/lib/backend/meta-pixel.server");
+        await sendStorePurchaseMetaEvent(tx);
+      } catch (error) {
+        console.error("Meta Pixel Purchase event delivery failed", tx.id, error);
+      }
+    }
   } catch (error) {
     const { error: releaseError } = await db()
       .from("transactions")
@@ -1189,11 +1198,12 @@ async function deliverInner(tx: any, notifyOwner = true) {
   const validity = expires
     ? `${locale === "en" ? "Valid until" : locale === "es" ? "Válido hasta" : "Válido até"} <b>${new Date(expires).toLocaleDateString(locale === "en" ? "en-US" : locale === "es" ? "es-ES" : "pt-BR", { timeZone: "America/Sao_Paulo" })}</b>`
     : botCopy(locale, "lifetime");
+  const savedPlanName = locale === "pt" ? plan.name : plan[`name_${locale}`];
   const localizedPlanName =
-    (locale !== "pt" &&
-      typeof plan[`name_${locale}`] === "string" &&
-      plan[`name_${locale}`].trim()) ||
-    plan.name;
+    (typeof savedPlanName === "string" && savedPlanName.trim()) ||
+    (locale !== "pt" && hasAutoTranslationProvider() && plan.name
+      ? await autoTranslateBotText(plan.name, locale)
+      : plan.name);
   const purchaseDetails = [
     `📦 ${botCopy(locale, "plan")}: <b>${esc(localizedPlanName)}</b>`,
     validity,
@@ -1202,11 +1212,18 @@ async function deliverInner(tx: any, notifyOwner = true) {
   ]
     .filter(Boolean)
     .join("\n");
+  const savedAfterPaymentText =
+    locale === "pt" ? botRow.after_payment_text : botRow[`after_payment_text_${locale}`];
   const afterPaymentText =
-    locale === "pt"
-      ? botRow.after_payment_text || "Pagamento confirmado! Aqui está seu acesso:"
-      : botRow[`after_payment_text_${locale}`] ||
-        (locale === "en"
+    (typeof savedAfterPaymentText === "string" && savedAfterPaymentText.trim()) ||
+    (locale !== "pt" &&
+    hasAutoTranslationProvider() &&
+    typeof botRow.after_payment_text === "string" &&
+    botRow.after_payment_text.trim()
+      ? await autoTranslateBotText(botRow.after_payment_text, locale)
+      : locale === "pt"
+        ? "Pagamento confirmado! Aqui está seu acesso:"
+        : locale === "en"
           ? "Payment confirmed! Here is your access:"
           : "¡Pago confirmado! Aquí tienes tu acceso:");
   await tg("sendMessage", {
@@ -1689,6 +1706,16 @@ export async function processBotFollowups() {
         continue;
       }
 
+      const { data: telegramUser, error: telegramUserError } = await db()
+        .from("telegram_users")
+        .select("locale")
+        .eq("bot_id", job.bot_id)
+        .eq("tg_user_id", job.tg_user_id)
+        .maybeSingle();
+      if (telegramUserError) throw new Error(telegramUserError.message);
+      const locale =
+        telegramUser?.locale === "en" || telegramUser?.locale === "es" ? telegramUser.locale : "pt";
+
       const { data: media, error: mediaError } = await db()
         .from("recovery_funnel_step_media")
         .select("id, media_type, media_url")
@@ -1697,7 +1724,7 @@ export async function processBotFollowups() {
       if (mediaError) throw new Error(mediaError.message);
 
       const sentMessage = await runWithBot(job.bot_id, () =>
-        sendRecoveryFunnelMessage(job.chat_id, { ...step, media: media ?? [] }),
+        sendRecoveryFunnelMessage(job.chat_id, { ...step, media: media ?? [] }, locale),
       );
 
       const { data: nextStep, error: nextStepError } = await db()

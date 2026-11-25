@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { currentBot, esc, tg, tgUploadFile } from "./telegram.server";
 import { groupSpoilers, localizedSpoilerCaption, type BotLocale } from "@/lib/bot-offer";
+import { autoTranslateBotText, hasAutoTranslationProvider } from "./translation.server";
 
 // Preview media is sent by Telegram file_id whenever possible (instant, no download).
 // file_ids belong to one bot, so they are cached per bot in spoilers.tg_file_ids.
@@ -19,6 +20,16 @@ const SEND: Record<string, [method: string, field: string]> = {
   animation: ["sendAnimation", "animation"],
   document: ["sendDocument", "document"],
 };
+
+async function spoilerCaption(sp: any, locale: BotLocale): Promise<string> {
+  const savedTranslation = locale === "pt" ? sp.caption_pt : sp[`caption_${locale}`];
+  if (typeof savedTranslation === "string" && savedTranslation.trim())
+    return savedTranslation.trim();
+  const source = String(sp.caption_pt || sp.caption || "").trim();
+  if (locale !== "pt" && source && hasAutoTranslationProvider())
+    return autoTranslateBotText(source, locale);
+  return localizedSpoilerCaption(sp, locale);
+}
 
 export function fileIdOf(msg: any, type: string): string | null {
   if (!msg) return null;
@@ -63,7 +74,7 @@ export async function sendSpoiler(
   bg: Promise<unknown>[] = [],
   locale: BotLocale = "pt",
 ) {
-  const caption = localizedSpoilerCaption(sp, locale);
+  const caption = await spoilerCaption(sp, locale);
   if (sp.media_type === "text") return tg("sendMessage", { chat_id: chatId, text: caption });
   const spec = SEND[sp.media_type];
   if (!spec) throw new Error(`Tipo de mídia não suportado: ${sp.media_type}`);
@@ -98,15 +109,18 @@ async function sendAlbum(chatId: number, items: any[], bg: Promise<unknown>[], l
       for (const x of list) await sendSpoiler(chatId, x.sp, bg, locale);
       return;
     }
+    const media = await Promise.all(
+      list.map(async ({ sp, media }) => ({
+        type: sp.media_type,
+        media,
+        caption: (await spoilerCaption(sp, locale)) || undefined,
+        has_spoiler: true,
+      })),
+    );
     const msgs = await tg<any[]>("sendMediaGroup", {
       chat_id: chatId,
       protect_content: true,
-      media: list.map(({ sp, media }) => ({
-        type: sp.media_type,
-        media,
-        caption: localizedSpoilerCaption(sp, locale) || undefined,
-        has_spoiler: true,
-      })),
+      media,
     });
     list.forEach(({ sp, media }, i) => {
       if (media !== cachedId(sp)) bg.push(remember(sp, fileIdOf(msgs?.[i], sp.media_type)));
@@ -225,8 +239,13 @@ export async function sendRecoveryFunnelMessage(
     message_text: string;
     media: Array<{ id: string; media_type: "photo" | "video"; media_url: string }>;
   },
+  locale: BotLocale = "pt",
 ) {
-  const text = `<b>${esc(String(step.message_text ?? ""))}</b>`;
+  const messageText =
+    locale !== "pt" && hasAutoTranslationProvider()
+      ? await autoTranslateBotText(String(step.message_text ?? ""), locale)
+      : String(step.message_text ?? "");
+  const text = `<b>${esc(messageText)}</b>`;
   const replyMarkup = {
     inline_keyboard: [[{ text: "🔥 Aproveitar", callback_data: "menu:plans", style: "danger" }]],
   };
