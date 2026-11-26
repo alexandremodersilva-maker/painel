@@ -37,7 +37,7 @@ function context(provider: "omegapay" | "onixpayments" | "smokepay"): GatewayCtx
       recipient_id: "",
       customer_email: "",
       customer_document: "",
-      customer_phone: provider === "smokepay" ? "" : "5511987654321",
+      customer_phone: "",
       split_json: "",
     },
     webhookUrl: "https://shop.example/api/public/pay/gateway/webhook-token",
@@ -86,7 +86,7 @@ describe.each([
     );
   });
 
-  it("creates a Pix with the fixed producer split and administrator email", async () => {
+  it("creates a Pix with real buyer details, the producer split, and configured email", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       jsonResponse({
         transactionId: "txn-123",
@@ -108,6 +108,8 @@ describe.each([
       description: "Plano VIP",
       expiresInSec: 1800,
       payerName: "Maria",
+      payerPhone: "11987654321",
+      payerDocument: "52998224725",
     });
 
     expect(result).toEqual({
@@ -124,7 +126,12 @@ describe.each([
     expect(payload).toMatchObject({
       identifier: "transaction-123",
       amount: 50,
-      client: { name: "Maria", email: "pagador@example.com", phone: "5511987654321" },
+      client: {
+        name: "Maria",
+        email: "pagador@example.com",
+        phone: "11987654321",
+        document: "52998224725",
+      },
       callbackUrl: "https://shop.example/api/public/pay/gateway/webhook-token",
       splits: [{ producerId: "producer-123", amount: 5 }],
     });
@@ -146,13 +153,15 @@ describe.each([
       description: "Plano VIP",
       expiresInSec: 1800,
       payerName: "Jo",
+      payerPhone: "11987654321",
+      payerDocument: "52998224725",
     });
 
     const payload = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
     expect(payload.client.name).toBe("Cliente");
   });
 
-  it("uses the configured phone without sending a buyer document", async () => {
+  it("sends the buyer's phone and document instead of gateway-configured identity", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       jsonResponse({
         transactionId: "txn-123",
@@ -167,18 +176,19 @@ describe.each([
       correlationId: "transaction-123",
       description: "Plano VIP",
       expiresInSec: 1800,
+      payerPhone: "11987654321",
+      payerDocument: "52998224725",
     });
 
     const payload = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
-    expect(payload.client.phone).toBe("5511987654321");
-    expect(payload.client).not.toHaveProperty("document");
+    expect(payload.client.phone).toBe("11987654321");
+    expect(payload.client.document).toBe("52998224725");
   });
 
-  it("requires a configured phone before creating a Pix", async () => {
+  it("requires real buyer details before creating a Pix", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const ctx = context(provider);
-    ctx.config.customer_phone = "";
 
     await expect(
       adapter.createCharge(ctx, {
@@ -187,7 +197,24 @@ describe.each([
         description: "Plano VIP",
         expiresInSec: 1800,
       }),
-    ).rejects.toThrow("Configure no gateway");
+    ).rejects.toThrow("exige CPF/CNPJ válido e telefone real do pagador");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("does not submit invalid buyer details", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      adapter.createCharge(context(provider), {
+        amountCents: 5000,
+        correlationId: "transaction-123",
+        description: "Plano VIP",
+        expiresInSec: 1800,
+        payerPhone: "11987654321",
+        payerDocument: "11111111111",
+      }),
+    ).rejects.toThrow("exige CPF/CNPJ válido");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -206,6 +233,8 @@ describe.each([
           correlationId: "transaction-123",
           description: "Plano VIP",
           expiresInSec: 1800,
+          payerPhone: "11987654321",
+          payerDocument: "52998224725",
         },
       ),
     ).rejects.toThrow("menor que o valor da cobrança");

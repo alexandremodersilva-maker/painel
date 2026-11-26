@@ -100,19 +100,11 @@ export const PROVIDERS: ProviderMeta[] = [
         required: true,
       },
     ],
-    configFields: [
-      {
-        key: "customer_phone",
-        label: "Telefone real exigido pela API",
-        placeholder: "Telefone com DDD",
-        required: true,
-        help: "Enviado como client.phone. Configure um telefone real aqui; o comprador não será solicitado e nenhum dado aleatório será usado.",
-      },
-    ],
+    configFields: [],
     requirements: [
       "Use as chaves pública e secreta de Produção; a documentação não informa sandbox.",
-      "Configure no Admin o e-mail comercial enviado pela API; o comprador não precisa informar e-mail.",
-      "Configure um telefone real no gateway; a API exige client.phone.",
+      "Configure no Admin o e-mail padrão enviado pela API; o comprador não precisa informar e-mail.",
+      "A API exige CPF/CNPJ e telefone reais do pagador. O checkout solicita esses dados ao comprador apenas para a cobrança.",
     ],
     webhookHelp:
       "A URL de callback segura do TigerBot é enviada automaticamente em cada Pix; o status é confirmado pela API.",
@@ -137,19 +129,11 @@ export const PROVIDERS: ProviderMeta[] = [
         required: true,
       },
     ],
-    configFields: [
-      {
-        key: "customer_phone",
-        label: "Telefone real exigido pela API",
-        placeholder: "Telefone com DDD",
-        required: true,
-        help: "Enviado como client.phone. Configure um telefone real aqui; o comprador não será solicitado e nenhum dado aleatório será usado.",
-      },
-    ],
+    configFields: [],
     requirements: [
       "Use as chaves pública e secreta de Produção; a documentação não informa sandbox.",
-      "Configure no Admin o e-mail comercial enviado pela API; o comprador não precisa informar e-mail.",
-      "Configure um telefone real no gateway; a API exige client.phone.",
+      "Configure no Admin o e-mail padrão enviado pela API; o comprador não precisa informar e-mail.",
+      "A API exige CPF/CNPJ e telefone reais do pagador. O checkout solicita esses dados ao comprador apenas para a cobrança.",
     ],
     webhookHelp:
       "A URL de callback segura do TigerBot é enviada automaticamente em cada Pix; o status é confirmado pela API.",

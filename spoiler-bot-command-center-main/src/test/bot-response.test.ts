@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   createCharge: vi.fn(),
   createFanvueCharge: vi.fn(),
   createLustifyCheckout: vi.fn(),
+  pixBuyerDataRequirement: vi.fn(),
   fanvueSalesEnabled: vi.fn(),
   fetchTelegramUserPhoto: vi.fn(),
   botRow: {} as Record<string, any>,
@@ -61,6 +62,7 @@ vi.mock("@/lib/backend/payments.server", () => ({
   createCharge: mocks.createCharge,
   createFanvueCharge: mocks.createFanvueCharge,
   createLustifyCheckout: mocks.createLustifyCheckout,
+  pixBuyerDataRequirement: mocks.pixBuyerDataRequirement,
   syncCharge: vi.fn(),
 }));
 vi.mock("@/lib/backend/fanvue.server", () => ({
@@ -94,6 +96,7 @@ beforeEach(() => {
   mocks.createCharge.mockReset();
   mocks.createFanvueCharge.mockReset();
   mocks.createLustifyCheckout.mockReset();
+  mocks.pixBuyerDataRequirement.mockReset().mockResolvedValue(null);
   mocks.fanvueSalesEnabled.mockReset().mockResolvedValue(false);
   mocks.fetchTelegramUserPhoto.mockReset().mockResolvedValue(null);
   mocks.botRow = {
@@ -1134,6 +1137,79 @@ describe("/start sales layout", () => {
     expect(chargeInput).not.toHaveProperty("payerDocument");
     expect(chargeInput).not.toHaveProperty("payerPhone");
   });
+
+  it.each([
+    ["omegapay", "omegapay-gateway"],
+    ["onixpayments", "onixpayments-gateway"],
+    ["omegapay", null],
+  ] as const)(
+    "requests and forwards real %s buyer details without persisting them",
+    async (provider, forceGatewayId) => {
+      const gatewayId = `${provider}-gateway`;
+      mocks.rows = {
+        gateways: [{ id: gatewayId, provider }],
+        telegram_chats: [{ chat_id: -100 }],
+        plans: [{ id: "p1", name: "Mensal", price_cents: 1990, all_bots: true }],
+        telegram_users: [{ locale: "pt", selected_currency: "BRL" }],
+      };
+      mocks.pixBuyerDataRequirement.mockResolvedValue({ forceGatewayId });
+      mocks.createCharge.mockResolvedValue({
+        id: "tx-provider",
+        amount_cents: 1990,
+        pix_code: "PIX-CODE",
+      });
+
+      await handleUpdate({
+        callback_query: {
+          id: `${provider}-plan`,
+          data: "plan:p1",
+          from: { id: 42 },
+          message: { chat: { id: 42 } },
+        },
+      });
+
+      expect(mocks.createCharge).not.toHaveBeenCalled();
+      expect(mocks.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          pending_plan_id: "p1",
+          pending_currency: "BRL",
+          pending_pix_gateway_id: forceGatewayId,
+          awaiting_pix_customer_data: true,
+        }),
+        { onConflict: "bot_id,tg_user_id" },
+      );
+
+      mocks.rows["telegram_users"] = [
+        {
+          locale: "pt",
+          awaiting_pix_customer_data: true,
+          pending_plan_id: "p1",
+          pending_currency: "BRL",
+          pending_pix_gateway_id: forceGatewayId,
+          pending_pix_upsell_selected: false,
+        },
+      ];
+      await handleUpdate({
+        message: {
+          message_id: 55,
+          chat: { id: 42, type: "private" },
+          from: { id: 42 },
+          text: "529.982.247-25; (11) 98765-4321",
+        },
+      });
+
+      const expectedCharge = {
+        payerDocument: "52998224725",
+        payerPhone: "11987654321",
+        ...(forceGatewayId ? { forceGatewayId } : {}),
+      };
+      expect(mocks.createCharge).toHaveBeenCalledWith(expect.objectContaining(expectedCharge));
+      for (const [values] of mocks.upsert.mock.calls) {
+        expect(values).not.toHaveProperty("payerDocument");
+        expect(values).not.toHaveProperty("payerPhone");
+      }
+    },
+  );
 
   it("queues every assigned funnel even if sending the /start message fails", async () => {
     mocks.rows = {

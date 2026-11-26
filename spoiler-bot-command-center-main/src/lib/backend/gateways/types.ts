@@ -47,6 +47,8 @@ export type ChargeInput = {
   description: string;
   expiresInSec: number;
   payerName?: string | undefined;
+  payerPhone?: string | undefined;
+  payerDocument?: string | undefined;
   checkoutAmountMinor?: number;
   checkoutCurrency?: "USD" | "EUR";
   previewUrl?: string;

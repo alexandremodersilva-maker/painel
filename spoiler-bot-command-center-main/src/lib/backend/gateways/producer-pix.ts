@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { parsePixBuyerIdentity } from "@/lib/pix-buyer-identity";
 import { http, ProviderError, reais, type GatewayAdapter, type GatewayCtx } from "./types";
 
 const terminalEvents = new Set([
@@ -65,16 +66,6 @@ function payerEmail(ctx: GatewayCtx, providerName: string) {
   return email;
 }
 
-function payerPhone(ctx: GatewayCtx, providerName: string) {
-  const phone = ctx.config.customer_phone?.trim();
-  if (!phone)
-    throw new ProviderError(
-      `Configure no gateway ${providerName} um telefone real para o campo exigido pela API; ele não será solicitado ao comprador.`,
-      true,
-    );
-  return phone;
-}
-
 function payerName(name?: string) {
   const trimmed = name?.trim();
   return trimmed && trimmed.length >= 3 ? trimmed : "Cliente";
@@ -120,7 +111,6 @@ export function createProducerPixAdapter(
       assertProduction(ctx, providerName);
       const headers = authHeaders(ctx);
       payerEmail(ctx, providerName);
-      payerPhone(ctx, providerName);
       const query = new URLSearchParams({ id: randomUUID() });
       try {
         await http(`${baseUrl}/gateway/transactions?${query}`, { headers });
@@ -134,7 +124,15 @@ export function createProducerPixAdapter(
       assertProduction(ctx, providerName);
       const headers = authHeaders(ctx);
       const email = payerEmail(ctx, providerName);
-      const phone = payerPhone(ctx, providerName);
+      const buyerIdentity =
+        input.payerPhone && input.payerDocument
+          ? parsePixBuyerIdentity(`${input.payerDocument};${input.payerPhone}`)
+          : null;
+      if (!buyerIdentity)
+        throw new ProviderError(
+          `${providerName} exige CPF/CNPJ válido e telefone real do pagador para criar a cobrança.`,
+          true,
+        );
       const split = splitPayload(ctx, input.amountCents);
       const response: unknown = await http(`${baseUrl}/gateway/pix/receive`, {
         method: "POST",
@@ -145,7 +143,8 @@ export function createProducerPixAdapter(
           client: {
             name: payerName(input.payerName),
             email,
-            phone,
+            phone: buyerIdentity.payerPhone,
+            document: buyerIdentity.payerDocument,
           },
           callbackUrl: ctx.webhookUrl,
           ...(split ? { splits: [split] } : {}),
