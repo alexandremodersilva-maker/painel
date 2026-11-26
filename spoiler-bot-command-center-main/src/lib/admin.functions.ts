@@ -106,6 +106,7 @@ const gatewaySplitProviders = [
   "omegapay",
   "onixpayments",
   "smokepay",
+  "syncpay",
   "tichupay",
 ] as const;
 export type GatewaySplitProvider = (typeof gatewaySplitProviders)[number];
@@ -113,6 +114,7 @@ export type GatewaySplitSetting = {
   provider: GatewaySplitProvider;
   enabled: boolean;
   amountCents: number;
+  splitPercent: number;
   recipient: string;
   payerEmail: string | null;
 };
@@ -122,6 +124,7 @@ const gatewaySplitSchema = z
     provider: z.enum(gatewaySplitProviders),
     enabled: z.boolean(),
     amountCents: z.number().int().min(0).max(100_000_000),
+    splitPercent: z.number().int().min(0).max(99),
     recipient: z.string().trim().max(255),
     payerEmail: z.string().trim().email().max(254).nullable(),
   })
@@ -133,7 +136,14 @@ const gatewaySplitSchema = z
         message: "Configure o e-mail padrão enviado nas cobranças deste gateway.",
       });
     if (!value.enabled) return;
-    if (value.amountCents <= 0)
+    if (value.provider === "syncpay") {
+      if (value.splitPercent <= 0)
+        context.addIssue({
+          code: "custom",
+          path: ["splitPercent"],
+          message: "Informe uma porcentagem inteira entre 1% e 99%.",
+        });
+    } else if (value.amountCents <= 0)
       context.addIssue({
         code: "custom",
         path: ["amountCents"],
@@ -148,6 +158,7 @@ const gatewaySplitSchema = z
     if (
       (value.provider === "nexuspag" ||
         value.provider === "smokepay" ||
+        value.provider === "syncpay" ||
         value.provider === "tichupay") &&
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
         value.recipient,
@@ -166,7 +177,7 @@ export const adminGatewaySplitSettings = createServerFn({ method: "POST" })
     const db = await requireAdmin(context);
     const { data, error } = await db
       .from("gateway_split_settings")
-      .select("provider,enabled,amount_cents,recipient,payer_email,updated_at,updated_by")
+      .select("provider,enabled,amount_cents,percent,recipient,payer_email,updated_at,updated_by")
       .in("provider", [...gatewaySplitProviders]);
     if (error)
       throw new Error(`Não foi possível carregar as configurações de split: ${error.message}`);
@@ -179,6 +190,7 @@ export const adminGatewaySplitSettings = createServerFn({ method: "POST" })
             provider,
             enabled: setting?.enabled ?? false,
             amountCents: setting?.amount_cents ?? 0,
+            splitPercent: Number(setting?.percent ?? 0),
             recipient: setting?.recipient ?? "",
             payerEmail: setting?.payer_email ?? null,
             updated_at: setting?.updated_at ?? null,
@@ -204,6 +216,7 @@ export const adminSetGatewaySplit = createServerFn({ method: "POST" })
         amount_cents: data.amountCents,
         recipient: data.recipient,
         payer_email: data.payerEmail,
+        ...(data.provider === "syncpay" ? { percent: data.splitPercent } : {}),
         updated_at: new Date().toISOString(),
         updated_by: context.userId,
       },
@@ -213,6 +226,7 @@ export const adminSetGatewaySplit = createServerFn({ method: "POST" })
     await audit(db, context.userId, "gateway.split.update", "gateway_provider", data.provider, {
       enabled: data.enabled,
       amount_cents: data.amountCents,
+      ...(data.provider === "syncpay" ? { percent: data.splitPercent } : {}),
       recipient: data.recipient,
       payer_email_configured: Boolean(data.payerEmail),
     });

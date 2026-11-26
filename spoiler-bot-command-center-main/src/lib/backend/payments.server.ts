@@ -1,7 +1,12 @@
 import { timingSafeEqual } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { getAdapter } from "./gateways/registry";
-import { ProviderError, redactBuyerData, type GatewayCtx } from "./gateways/types";
+import {
+  ProviderError,
+  redactBuyerData,
+  type ChargeStatus,
+  type GatewayCtx,
+} from "./gateways/types";
 import {
   orderGateways,
   feeFor,
@@ -172,10 +177,17 @@ const providersWithSplitSettings = new Set([
   "omegapay",
   "onixpayments",
   "smokepay",
+  "syncpay",
   "tichupay",
 ]);
 const providersUsingLegacySplitContext = new Set(["nxgate", "nexuspag"]);
-const providersUsingPaymentSettings = new Set(["omegapay", "onixpayments", "smokepay", "tichupay"]);
+const providersUsingPaymentSettings = new Set([
+  "omegapay",
+  "onixpayments",
+  "smokepay",
+  "syncpay",
+  "tichupay",
+]);
 
 export async function gatewayCtx(
   g: any,
@@ -190,7 +202,7 @@ export async function gatewayCtx(
     loadSplitSettings
       ? db()
           .from("gateway_split_settings")
-          .select("enabled,amount_cents,recipient,payer_email")
+          .select("enabled,amount_cents,percent,recipient,payer_email")
           .eq("provider", g.provider)
           .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
@@ -226,6 +238,7 @@ export async function gatewayCtx(
       splitRecipientId: String(splitResult.data.recipient ?? ""),
       payerEmail:
         typeof splitResult.data.payer_email === "string" ? splitResult.data.payer_email : null,
+      splitPercent: Number(splitResult.data.percent ?? 0),
     };
   }
   return {
@@ -930,8 +943,8 @@ export async function processFanvuePaymentEvent(
   }
 }
 
-/** Re-checks a charge with the provider (never trusts webhook payloads) and delivers exactly once. */
-export async function syncCharge(txId: string) {
+/** Re-checks provider status unless an adapter supplied an authenticated webhook status. */
+export async function syncCharge(txId: string, webhookStatus?: ChargeStatus) {
   const { data: tx } = await db()
     .from("transactions")
     .select("*, gateways(*)")
@@ -950,7 +963,10 @@ export async function syncCharge(txId: string) {
   if (tx.status !== "pending" || !tx.gateways) return tx;
   const adapter = getAdapter(tx.gateways.provider);
   if (!adapter) return tx;
-  const status = await adapter.getChargeStatus(await gatewayCtx(tx.gateways), tx.provider_ref);
+  if (tx.gateways.provider === "syncpay" && !webhookStatus) return tx;
+  const status =
+    webhookStatus ??
+    (await adapter.getChargeStatus(await gatewayCtx(tx.gateways), tx.provider_ref));
   if (status === "paid") {
     // conditional update = only one caller wins, so delivery happens once
     const { data: won, error: paymentUpdateError } = await db()
@@ -1550,7 +1566,7 @@ export async function handlePaymentWebhook(
       .eq("gateway_id", g.id)
       .eq("provider_ref", ref)
       .maybeSingle();
-    if (tx) await syncCharge(tx.id);
+    if (tx) await syncCharge(tx.id, refs.chargeStatuses?.[ref]);
   }
   for (const ref of refs.payouts) {
     const { data: w } = await db()

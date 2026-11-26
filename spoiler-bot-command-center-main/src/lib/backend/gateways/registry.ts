@@ -5,6 +5,7 @@ import { nexuspag } from "./nexuspag";
 import { nxgate } from "./nxgate";
 import { omegapay, onixpayments } from "./producer-pix";
 import { smokepay } from "./smokepay";
+import { syncpay } from "./syncpay";
 import { tichupay } from "./tichupay";
 
 const adapters: Record<string, GatewayAdapter> = {
@@ -13,6 +14,7 @@ const adapters: Record<string, GatewayAdapter> = {
   omegapay,
   onixpayments,
   smokepay,
+  syncpay,
   tichupay,
   lustify,
 };

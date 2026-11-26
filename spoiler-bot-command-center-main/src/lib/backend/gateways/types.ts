@@ -26,6 +26,7 @@ export type GatewayPaymentSettings = {
   splitAmountCents: number;
   splitRecipientId: string;
   payerEmail: string | null;
+  splitPercent?: number;
 };
 export type GatewayCtx = {
   id: string;
@@ -76,13 +77,18 @@ export interface GatewayAdapter {
   test(ctx: GatewayCtx): Promise<string>;
   createCharge(ctx: GatewayCtx, input: ChargeInput): Promise<ChargeResult>;
   getChargeStatus(ctx: GatewayCtx, providerRef: string): Promise<ChargeStatus>;
-  /** Extract provider references from a webhook body. Never trusted: status is always re-checked with the API. */
+  /** Extract references and authenticated statuses from a provider webhook. */
   webhookRefs(
     body: any,
     headers: Headers,
     ctx: GatewayCtx,
     rawBody: string,
-  ): { charges: string[]; payouts: string[]; authorized: boolean };
+  ): {
+    charges: string[];
+    payouts: string[];
+    authorized: boolean;
+    chargeStatuses?: Record<string, ChargeStatus>;
+  };
   getBalance?(ctx: GatewayCtx): Promise<number>;
   createPayout?(ctx: GatewayCtx, input: PayoutInput): Promise<PayoutResult>;
   getPayoutStatus?(ctx: GatewayCtx, providerRef: string): Promise<PayoutStatus>;

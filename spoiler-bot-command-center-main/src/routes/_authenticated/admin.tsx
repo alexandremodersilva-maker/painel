@@ -446,15 +446,22 @@ function AdminPage() {
   const [splitDraft, setSplitDraft] = useState<
     Record<
       GatewaySplitProvider,
-      { enabled: boolean; amount: string; recipient: string; payerEmail: string }
+      {
+        enabled: boolean;
+        amount: string;
+        percent: string;
+        recipient: string;
+        payerEmail: string;
+      }
     >
   >({
-    nxgate: { enabled: false, amount: "0,00", recipient: "", payerEmail: "" },
-    nexuspag: { enabled: false, amount: "0,00", recipient: "", payerEmail: "" },
-    omegapay: { enabled: false, amount: "0,00", recipient: "", payerEmail: "" },
-    onixpayments: { enabled: false, amount: "0,00", recipient: "", payerEmail: "" },
-    smokepay: { enabled: false, amount: "0,00", recipient: "", payerEmail: "" },
-    tichupay: { enabled: false, amount: "0,00", recipient: "", payerEmail: "" },
+    nxgate: { enabled: false, amount: "0,00", percent: "0", recipient: "", payerEmail: "" },
+    nexuspag: { enabled: false, amount: "0,00", percent: "0", recipient: "", payerEmail: "" },
+    omegapay: { enabled: false, amount: "0,00", percent: "0", recipient: "", payerEmail: "" },
+    onixpayments: { enabled: false, amount: "0,00", percent: "0", recipient: "", payerEmail: "" },
+    smokepay: { enabled: false, amount: "0,00", percent: "0", recipient: "", payerEmail: "" },
+    syncpay: { enabled: false, amount: "0,00", percent: "0", recipient: "", payerEmail: "" },
+    tichupay: { enabled: false, amount: "0,00", percent: "0", recipient: "", payerEmail: "" },
   });
 
   const access = useQuery({ queryKey: ["admin-access"], queryFn: () => accessFn() });
@@ -483,6 +490,7 @@ function AdminPage() {
           enabled: setting.enabled,
           amountCents:
             Number.isSafeInteger(parsedAmountCents) || setting.enabled ? parsedAmountCents : 0,
+          splitPercent: Number.isInteger(Number(setting.percent)) ? Number(setting.percent) : 0,
           recipient: setting.recipient.trim(),
           payerEmail: setting.payerEmail.trim() || null,
         },
@@ -503,38 +511,51 @@ function AdminPage() {
       nxgate: {
         enabled: gatewaySplitSettings.data.nxgate.enabled,
         amount: formatCentsForBrlInput(gatewaySplitSettings.data.nxgate.amountCents),
+        percent: String(gatewaySplitSettings.data.nxgate.splitPercent),
         recipient: gatewaySplitSettings.data.nxgate.recipient,
         payerEmail: gatewaySplitSettings.data.nxgate.payerEmail ?? "",
       },
       nexuspag: {
         enabled: gatewaySplitSettings.data.nexuspag.enabled,
         amount: formatCentsForBrlInput(gatewaySplitSettings.data.nexuspag.amountCents),
+        percent: String(gatewaySplitSettings.data.nexuspag.splitPercent),
         recipient: gatewaySplitSettings.data.nexuspag.recipient,
         payerEmail: gatewaySplitSettings.data.nexuspag.payerEmail ?? "",
       },
       omegapay: {
         enabled: gatewaySplitSettings.data.omegapay.enabled,
         amount: formatCentsForBrlInput(gatewaySplitSettings.data.omegapay.amountCents),
+        percent: String(gatewaySplitSettings.data.omegapay.splitPercent),
         recipient: gatewaySplitSettings.data.omegapay.recipient,
         payerEmail: gatewaySplitSettings.data.omegapay.payerEmail ?? "",
       },
       onixpayments: {
         enabled: gatewaySplitSettings.data.onixpayments.enabled,
         amount: formatCentsForBrlInput(gatewaySplitSettings.data.onixpayments.amountCents),
+        percent: String(gatewaySplitSettings.data.onixpayments.splitPercent),
         recipient: gatewaySplitSettings.data.onixpayments.recipient,
         payerEmail: gatewaySplitSettings.data.onixpayments.payerEmail ?? "",
       },
       smokepay: {
         enabled: gatewaySplitSettings.data.smokepay.enabled,
         amount: formatCentsForBrlInput(gatewaySplitSettings.data.smokepay.amountCents),
+        percent: String(gatewaySplitSettings.data.smokepay.splitPercent),
         recipient: gatewaySplitSettings.data.smokepay.recipient,
         payerEmail: gatewaySplitSettings.data.smokepay.payerEmail ?? "",
       },
       tichupay: {
         enabled: gatewaySplitSettings.data.tichupay.enabled,
         amount: formatCentsForBrlInput(gatewaySplitSettings.data.tichupay.amountCents),
+        percent: String(gatewaySplitSettings.data.tichupay.splitPercent),
         recipient: gatewaySplitSettings.data.tichupay.recipient,
         payerEmail: gatewaySplitSettings.data.tichupay.payerEmail ?? "",
+      },
+      syncpay: {
+        enabled: gatewaySplitSettings.data.syncpay.enabled,
+        amount: formatCentsForBrlInput(gatewaySplitSettings.data.syncpay.amountCents),
+        percent: String(gatewaySplitSettings.data.syncpay.splitPercent),
+        recipient: gatewaySplitSettings.data.syncpay.recipient,
+        payerEmail: gatewaySplitSettings.data.syncpay.payerEmail ?? "",
       },
     });
   }, [gatewaySplitSettings.data]);
@@ -1016,10 +1037,11 @@ function AdminPage() {
         {activeSection === "splits" && (
           <section className="animate-rise space-y-4 rounded-2xl border border-primary/20 bg-card p-5">
             <div>
-              <h2 className="text-lg font-semibold">Split Pix por valor fixo</h2>
+              <h2 className="text-lg font-semibold">Split Pix por gateway</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Defina separadamente quanto cada gateway repassa por cobrança Pix. Aplica-se a
-                vendas, depósitos e Bot-Taxa; o repasse só é contabilizado após a confirmação.
+                Defina quanto cada gateway repassa por cobrança Pix. A SyncPay recebe uma
+                porcentagem; os demais gateways usam valor fixo. Aplica-se a vendas, depósitos e
+                Bot-Taxa; o repasse só é contabilizado após a confirmação.
               </p>
             </div>
             {gatewaySplitSettings.error && (
@@ -1076,6 +1098,16 @@ function AdminPage() {
                       docs: "https://smokepay.com.br/docs",
                     },
                     {
+                      provider: "syncpay",
+                      title: "SyncPay",
+                      accountLabel: "Client ID UUID da conta de destino",
+                      accountHelp:
+                        "Informe o Client ID UUID SyncPay que receberá a porcentagem configurada.",
+                      amountHelp: "",
+                      docs: "https://docs.syncpayments.com.br",
+                      percentageHelp: "A SyncPay aceita split por porcentagem inteira (1% a 99%).",
+                    },
+                    {
                       provider: "tichupay",
                       title: "TichuPay",
                       accountLabel: "UUID do usuário de destino",
@@ -1089,6 +1121,9 @@ function AdminPage() {
                   const docs = "docs" in details ? details.docs : undefined;
                   const payerEmailRequired =
                     "payerEmailRequired" in details ? details.payerEmailRequired : false;
+                  const percentageHelp =
+                    "percentageHelp" in details ? details.percentageHelp : undefined;
+                  const percentageSplit = provider === "syncpay";
                   const setting = splitDraft[provider];
                   return (
                     <div
@@ -1126,23 +1161,32 @@ function AdminPage() {
                       <div className="grid gap-3 sm:grid-cols-2">
                         <div>
                           <Label htmlFor={`split-amount-${provider}`}>
-                            Valor fixo do split (R$)
+                            {percentageSplit
+                              ? "Porcentagem do split (%)"
+                              : "Valor fixo do split (R$)"}
                           </Label>
                           <Input
                             id={`split-amount-${provider}`}
-                            type="text"
-                            inputMode="decimal"
-                            placeholder="0,00"
+                            type={percentageSplit ? "number" : "text"}
+                            inputMode={percentageSplit ? "numeric" : "decimal"}
+                            min={percentageSplit ? 1 : undefined}
+                            max={percentageSplit ? 99 : undefined}
+                            step={percentageSplit ? 1 : undefined}
+                            placeholder={percentageSplit ? "1 a 99" : "0,00"}
                             disabled={!setting.enabled}
-                            value={setting.amount}
+                            value={percentageSplit ? setting.percent : setting.amount}
                             onChange={(event) =>
                               setSplitDraft((current) => ({
                                 ...current,
-                                [provider]: { ...current[provider], amount: event.target.value },
+                                [provider]: percentageSplit
+                                  ? { ...current[provider], percent: event.target.value }
+                                  : { ...current[provider], amount: event.target.value },
                               }))
                             }
                           />
-                          <p className="mt-1 text-xs text-muted-foreground">{amountHelp}</p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {percentageHelp ?? amountHelp}
+                          </p>
                         </div>
                         <div>
                           <Label htmlFor={`split-recipient-${provider}`}>{accountLabel}</Label>
@@ -1202,8 +1246,8 @@ function AdminPage() {
               </div>
             )}
             <p className="text-xs text-muted-foreground">
-              O valor do split precisa ser menor que o valor da cobrança. Se o split estiver ativo
-              sem valor ou conta de destino válidos, a cobrança será bloqueada.
+              Splits ativos exigem um valor ou porcentagem válidos e uma conta de destino correta;
+              cobranças com configuração inválida serão bloqueadas.
             </p>
           </section>
         )}

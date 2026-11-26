@@ -35,6 +35,7 @@ import nexuspagLogo from "@/assets/nexuspag-logo.png";
 import omegaPayLogo from "@/assets/omegapay_logo.png";
 import onixPaymentsLogo from "@/assets/onixpayments_logo.png";
 import smokePayLogo from "@/assets/smokepay_logo.webp";
+import syncPayLogo from "@/assets/syncpay.png";
 import tichuPayLogo from "@/assets/tichupay.png";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -454,8 +455,12 @@ function Gateways() {
             omegapay: omegaPayLogo,
             onixpayments: onixPaymentsLogo,
             smokepay: smokePayLogo,
+            syncpay: syncPayLogo,
             tichupay: tichuPayLogo,
-          }[g.provider as "nxgate" | "omegapay" | "onixpayments" | "smokepay" | "tichupay"];
+          }[
+            g.provider as
+              "nxgate" | "omegapay" | "onixpayments" | "smokepay" | "syncpay" | "tichupay"
+          ];
           const logoClassName =
             g.provider === "onixpayments"
               ? "bg-white object-contain p-2"
@@ -633,7 +638,9 @@ function Gateways() {
                 </div>
                 <div>
                   <Label>Ambiente</Label>
-                  {form.provider === "nexuspag" || form.provider === "tichupay" ? (
+                  {form.provider === "nexuspag" ||
+                  form.provider === "syncpay" ||
+                  form.provider === "tichupay" ? (
                     <p className="mt-1 flex h-9 items-center rounded-md border bg-muted/40 px-3 text-sm text-muted-foreground">
                       Produção
                     </p>
