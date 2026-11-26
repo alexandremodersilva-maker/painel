@@ -1195,39 +1195,39 @@ html[data-mobile-web="true"] .app-startup-screen__brand .brand-logo__image {
 .app-shell,
 .auth-page,
 .landing-page {
-  --background: oklch(0.075 0.006 343);
+  --background: oklch(0.115 0.012 343);
   --foreground: oklch(0.96 0.008 343);
-  --card: oklch(0.11 0.012 343 / 0.9);
+  --card: oklch(0.2 0.02 343 / 0.82);
   --card-foreground: oklch(0.96 0.008 343);
-  --popover: oklch(0.1 0.012 343 / 0.98);
+  --popover: oklch(0.17 0.02 343 / 0.94);
   --popover-foreground: oklch(0.96 0.008 343);
-  --primary: oklch(0.67 0.24 343);
+  --primary: oklch(0.71 0.24 343);
   --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.17 0.015 343 / 0.9);
+  --secondary: oklch(0.23 0.018 343 / 0.84);
   --secondary-foreground: oklch(0.93 0.01 343);
-  --muted: oklch(0.17 0.015 343 / 0.85);
-  --muted-foreground: oklch(0.73 0.018 343);
-  --accent: oklch(0.25 0.055 343 / 0.9);
+  --muted: oklch(0.22 0.018 343 / 0.78);
+  --muted-foreground: oklch(0.79 0.018 343);
+  --accent: oklch(0.3 0.055 343 / 0.86);
   --accent-foreground: oklch(0.96 0.008 343);
-  --border: oklch(0.4 0.06 343 / 0.46);
-  --input: oklch(0.15 0.015 343 / 0.9);
-  --ring: oklch(0.67 0.24 343);
-  --chart-1: oklch(0.67 0.24 343);
+  --border: oklch(0.5 0.06 343 / 0.58);
+  --input: oklch(0.2 0.018 343 / 0.82);
+  --ring: oklch(0.71 0.24 343);
+  --chart-1: oklch(0.71 0.24 343);
   --chart-2: oklch(0.76 0.16 325);
-  --sidebar: oklch(0.075 0.01 343 / 0.96);
-  --sidebar-foreground: oklch(0.9 0.012 343);
-  --sidebar-primary: oklch(0.67 0.24 343);
+  --sidebar: oklch(0.12 0.015 343 / 0.88);
+  --sidebar-foreground: oklch(0.94 0.012 343);
+  --sidebar-primary: oklch(0.71 0.24 343);
   --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.19 0.035 343 / 0.94);
+  --sidebar-accent: oklch(0.23 0.035 343 / 0.86);
   --sidebar-accent-foreground: oklch(0.96 0.008 343);
-  --sidebar-border: oklch(0.4 0.06 343 / 0.4);
-  --sidebar-ring: oklch(0.67 0.24 343);
-  --primary-glow: oklch(0.78 0.18 335);
-  --aurora-1: oklch(0.67 0.24 343);
-  --aurora-2: oklch(0.78 0.18 335);
-  --aurora-3: oklch(0.7 0.17 325);
-  --glass: oklch(0.1 0.014 343 / 0.84);
-  --glass-border: oklch(0.56 0.14 343 / 0.3);
+  --sidebar-border: oklch(0.5 0.06 343 / 0.5);
+  --sidebar-ring: oklch(0.71 0.24 343);
+  --primary-glow: oklch(0.81 0.18 335);
+  --aurora-1: oklch(0.71 0.24 343);
+  --aurora-2: oklch(0.81 0.18 335);
+  --aurora-3: oklch(0.74 0.17 325);
+  --glass: oklch(0.18 0.018 343 / 0.76);
+  --glass-border: oklch(0.65 0.14 343 / 0.35);
   --gradient-primary: linear-gradient(135deg, var(--primary), var(--primary-glow));
   --gradient-aurora: linear-gradient(120deg, var(--primary), var(--primary-glow));
 }
@@ -1238,9 +1238,9 @@ html[data-mobile-web="true"] .app-startup-screen__brand .brand-logo__image {
   background-image:
     linear-gradient(
       180deg,
-      oklch(0.04 0.006 343 / 0.04) 0%,
-      oklch(0.04 0.006 343 / 0.12) 48%,
-      oklch(0.04 0.006 343 / 0.24) 100%
+      oklch(0.04 0.006 343 / 0.025) 0%,
+      oklch(0.04 0.006 343 / 0.08) 48%,
+      oklch(0.04 0.006 343 / 0.17) 100%
     ),
     url("/tigerbot-background-desktop.jpg?v=20261125");
   background-position:
@@ -1254,7 +1254,7 @@ html[data-mobile-web="true"] .app-startup-screen__brand .brand-logo__image {
 .auth-page {
   background-color: var(--background);
   background-image:
-    linear-gradient(135deg, oklch(0.04 0.006 25 / 0.55), oklch(0.04 0.006 25 / 0.68)),
+    linear-gradient(135deg, oklch(0.04 0.006 25 / 0.4), oklch(0.04 0.006 25 / 0.52)),
     url("/tigerbot-background-desktop.jpg?v=20261125");
   background-position:
     center,
@@ -1268,12 +1268,12 @@ html[data-mobile-web="true"] .app-startup-screen__brand .brand-logo__image {
   isolation: isolate;
   background-color: var(--background);
   background-image:
-    radial-gradient(ellipse at 70% 24%, oklch(0.46 0.18 25 / 0.18), transparent 42rem),
+    radial-gradient(ellipse at 70% 24%, oklch(0.46 0.18 25 / 0.22), transparent 42rem),
     linear-gradient(
       90deg,
-      oklch(0.035 0.006 25 / 0.18) 0%,
-      oklch(0.035 0.006 25 / 0.34) 52%,
-      oklch(0.035 0.006 25 / 0.2) 100%
+      oklch(0.035 0.006 25 / 0.12) 0%,
+      oklch(0.035 0.006 25 / 0.24) 52%,
+      oklch(0.035 0.006 25 / 0.14) 100%
     ),
     url("/tigerbot-landing-background.jpg?v=20261125");
   background-position:
@@ -1295,28 +1295,28 @@ html[data-mobile-web="true"] .app-startup-screen__brand .brand-logo__image {
 }
 
 .auth-aside {
-  background: linear-gradient(145deg, oklch(0.06 0.008 25 / 0.62), oklch(0.06 0.008 25 / 0.12));
+  background: linear-gradient(145deg, oklch(0.1 0.012 25 / 0.5), oklch(0.1 0.012 25 / 0.08));
 }
 
 .mobile-menu-drawer {
-  --background: oklch(0.065 0.008 343);
+  --background: oklch(0.12 0.015 343);
   --foreground: oklch(0.96 0.008 343);
-  --popover: oklch(0.09 0.012 343 / 0.98);
+  --popover: oklch(0.17 0.02 343 / 0.94);
   --popover-foreground: oklch(0.96 0.008 343);
-  --primary: oklch(0.67 0.24 343);
+  --primary: oklch(0.71 0.24 343);
   --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.16 0.015 343 / 0.96);
+  --secondary: oklch(0.23 0.018 343 / 0.9);
   --secondary-foreground: oklch(0.93 0.01 343);
-  --muted: oklch(0.16 0.015 343 / 0.9);
-  --muted-foreground: oklch(0.73 0.018 343);
-  --accent: oklch(0.22 0.045 343 / 0.92);
+  --muted: oklch(0.22 0.018 343 / 0.84);
+  --muted-foreground: oklch(0.79 0.018 343);
+  --accent: oklch(0.3 0.045 343 / 0.88);
   --accent-foreground: oklch(0.96 0.008 343);
-  --border: oklch(0.4 0.06 343 / 0.55);
-  --ring: oklch(0.67 0.24 343);
+  --border: oklch(0.5 0.06 343 / 0.58);
+  --ring: oklch(0.71 0.24 343);
   color: var(--foreground);
   background:
-    radial-gradient(ellipse at 100% 0%, oklch(0.42 0.18 343 / 0.18), transparent 55%),
-    linear-gradient(160deg, oklch(0.07 0.008 343 / 0.99), oklch(0.09 0.018 343 / 0.99));
+    radial-gradient(ellipse at 100% 0%, oklch(0.46 0.19 343 / 0.22), transparent 55%),
+    linear-gradient(160deg, oklch(0.13 0.015 343 / 0.94), oklch(0.16 0.02 343 / 0.94));
 }
 
 .mobile-menu-drawer > button {
@@ -1340,15 +1340,15 @@ html[data-mobile-web="true"] .app-startup-screen__brand .brand-logo__image {
 @media (min-width: 861px) {
   .app-shell,
   .landing-page {
-    --background: oklch(0.12 0.02 343);
-    --card: oklch(0.17 0.025 343 / 0.94);
-    --popover: oklch(0.15 0.025 343 / 0.98);
-    --secondary: oklch(0.22 0.025 343 / 0.92);
-    --muted: oklch(0.22 0.025 343 / 0.88);
-    --accent: oklch(0.3 0.055 343 / 0.92);
-    --input: oklch(0.2 0.025 343 / 0.9);
-    --sidebar: oklch(0.105 0.015 343 / 0.96);
-    --glass: oklch(0.17 0.025 343 / 0.9);
+    --background: oklch(0.16 0.02 343);
+    --card: oklch(0.23 0.025 343 / 0.84);
+    --popover: oklch(0.2 0.025 343 / 0.94);
+    --secondary: oklch(0.27 0.025 343 / 0.86);
+    --muted: oklch(0.26 0.025 343 / 0.82);
+    --accent: oklch(0.34 0.055 343 / 0.9);
+    --input: oklch(0.24 0.025 343 / 0.84);
+    --sidebar: oklch(0.14 0.018 343 / 0.9);
+    --glass: oklch(0.22 0.025 343 / 0.8);
   }
 
   .landing-brand {
@@ -1367,9 +1367,9 @@ html[data-mobile-web="true"] .app-startup-screen__brand .brand-logo__image {
     background-image:
       linear-gradient(
         180deg,
-        oklch(0.04 0.006 343 / 0.06) 0%,
-        oklch(0.04 0.006 343 / 0.16) 55%,
-        oklch(0.04 0.006 343 / 0.28) 100%
+        oklch(0.04 0.006 343 / 0.04) 0%,
+        oklch(0.04 0.006 343 / 0.12) 55%,
+        oklch(0.04 0.006 343 / 0.2) 100%
       ),
       url("/tigerbot-background-mobile.jpg?v=20261125");
     background-position:
@@ -1381,9 +1381,9 @@ html[data-mobile-web="true"] .app-startup-screen__brand .brand-logo__image {
     background-image:
       linear-gradient(
         180deg,
-        oklch(0.04 0.006 343 / 0.06) 0%,
-        oklch(0.04 0.006 343 / 0.16) 52%,
-        oklch(0.04 0.006 343 / 0.3) 100%
+        oklch(0.04 0.006 343 / 0.04) 0%,
+        oklch(0.04 0.006 343 / 0.12) 52%,
+        oklch(0.04 0.006 343 / 0.2) 100%
       ),
       url("/tigerbot-landing-background.jpg?v=20261125");
     background-position:
