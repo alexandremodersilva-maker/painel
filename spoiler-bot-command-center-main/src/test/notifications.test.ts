@@ -52,6 +52,7 @@ describe("buildAdminPushPayload", () => {
     });
 
     expect(payload.android?.notification?.icon).toBe("ic_stat_tigerbot");
+    expect(payload.android?.notification?.color).toBe("#e89bb6");
     expect(payload.android?.notification?.image).toBe("https://tigerbot.info/tigerbot-logo.png");
   });
 

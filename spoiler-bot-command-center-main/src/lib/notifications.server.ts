@@ -105,7 +105,7 @@ export function buildAdminPushPayload(input: AdminPushInput) {
       notification: {
         channelId: "pix-alerts",
         icon: "ic_stat_tigerbot",
-        color: "#f59e0b",
+        color: "#e89bb6",
         image: logoUrl,
         sound: "default",
       },
@@ -173,7 +173,7 @@ async function sendToTokens(
                 notification: {
                   channelId: "pix-alerts",
                   icon: "ic_stat_tigerbot",
-                  color: "#f59e0b",
+                  color: "#e89bb6",
                   image: notificationImage,
                   sound: "default",
                 },
