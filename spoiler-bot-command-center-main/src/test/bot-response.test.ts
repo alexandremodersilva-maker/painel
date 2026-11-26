@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   send: vi.fn(),
+  upload: vi.fn(),
   upsert: vi.fn(),
   insert: vi.fn(),
   createCharge: vi.fn(),
@@ -54,7 +55,7 @@ vi.mock("@/lib/backend/telegram.server", () => ({
   esc: (s: string) => s,
   tg: mocks.send,
   fetchTelegramUserPhoto: mocks.fetchTelegramUserPhoto,
-  tgUpload: vi.fn(),
+  tgUpload: mocks.upload,
   tgUploadFile: vi.fn(),
 }));
 vi.mock("@/lib/backend/payments.server", () => ({
@@ -89,6 +90,7 @@ const chooseLanguage = (locale = "pt") =>
 
 beforeEach(() => {
   mocks.send.mockReset().mockResolvedValue({});
+  mocks.upload.mockReset().mockResolvedValue({ message_id: 77 });
   mocks.upsert.mockReset().mockResolvedValue({ error: null });
   mocks.insert.mockReset().mockResolvedValue({ error: null });
   mocks.createCharge.mockReset();
@@ -1089,14 +1091,13 @@ describe("/start sales layout", () => {
     expect(mocks.createCharge).toHaveBeenCalledWith(
       expect.objectContaining({ amountCents: 1990, taxFeeApplicable: true }),
     );
-    const pixMessage = mocks.send.mock.calls.find(
-      (call) =>
-        call[0] === "sendMessage" &&
-        typeof call[1].text === "string" &&
-        call[1].text.includes("Finalize seu pagamento"),
-    )?.[1];
-    expect(pixMessage.text).toMatch(/19,90/);
-    expect(pixMessage.text).not.toContain("30,00");
+    const qrMessage = mocks.upload.mock.calls.find((call) => call[0] === "sendPhoto");
+    expect(qrMessage[2]).toMatch(/^data:image\/png;base64,/);
+    expect(qrMessage[3].caption).toContain("Finalize seu pagamento");
+    expect(qrMessage[3].caption).toContain("Realize o pagamento utilizando o código Pix abaixo.");
+    expect(qrMessage[3].caption).toMatch(/Total: R\$\s?19,90/);
+    expect(qrMessage[3].caption).not.toContain("Mensal");
+    expect(qrMessage[3].caption).not.toContain("30,00");
   });
 
   it.each([

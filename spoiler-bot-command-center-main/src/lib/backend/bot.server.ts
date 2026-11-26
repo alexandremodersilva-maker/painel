@@ -1,3 +1,4 @@
+import QRCode from "qrcode";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { currentBot, esc, fetchTelegramUserPhoto, tg, tgUpload } from "./telegram.server";
 import {
@@ -715,7 +716,7 @@ async function createPlanCheckout(
   }
   const messageIds = tx.checkout_url
     ? await sendForeignCheckout(chatId, tx, plan, locale, paymentProvider!, upsell ?? undefined)
-    : await sendPix(chatId, tx, plan, locale, upsell ?? undefined);
+    : await sendPix(chatId, tx, locale);
   const { error: runError } = await db()
     .from("recovery_funnel_runs")
     .update({
@@ -926,21 +927,24 @@ async function sendReceipts(chatId: number, userId: number, locale: BotLocale = 
   });
 }
 
-async function sendPix(chatId: number, tx: any, plan: any, locale: BotLocale, upsell?: any) {
-  const [planName, upsellName] = await Promise.all([
-    localizedName(plan, locale),
-    upsell ? localizedName(upsell, locale) : tx.upsell_name,
-  ]);
+async function sendPix(chatId: number, tx: any, locale: BotLocale) {
   const caption = [
-    `💳 <b>${esc(planName)}</b> — ${brl(plan.price_cents)}`,
-    upsell && `✨ <b>${esc(upsellName)}</b> — ${brl(upsell.price_cents)}`,
-    `<b>${botCopy(locale, "total")}: ${brl(tx.amount_cents)}</b>`,
-    "",
     `💠 <b>${botCopy(locale, "finishPayment")}</b>`,
     botCopy(locale, "pixInstructions"),
-  ]
-    .filter(Boolean)
-    .join("\n");
+    `<b>${botCopy(locale, "total")}: ${brl(tx.amount_cents)}</b>`,
+  ].join("\n");
+  let qrImage = tx.qr_image;
+  if (!qrImage && typeof tx.pix_code === "string" && tx.pix_code.trim()) {
+    try {
+      qrImage = await QRCode.toDataURL(tx.pix_code, {
+        errorCorrectionLevel: "M",
+        margin: 2,
+        width: 320,
+      });
+    } catch (error) {
+      console.error("telegram: Pix QR generation failed; sending copy-and-paste code only", error);
+    }
+  }
   const kb = {
     inline_keyboard: [
       [{ text: botCopy(locale, "alreadyPaid"), callback_data: `check:${tx.id}`, style: "success" }],
@@ -949,16 +953,16 @@ async function sendPix(chatId: number, tx: any, plan: any, locale: BotLocale, up
   };
   let firstMessage: { message_id: number } | null = null;
   try {
-    if (tx.qr_image?.startsWith("data:"))
-      firstMessage = await tgUpload("sendPhoto", "photo", tx.qr_image, {
+    if (qrImage?.startsWith("data:"))
+      firstMessage = await tgUpload("sendPhoto", "photo", qrImage, {
         chat_id: String(chatId),
         caption,
         parse_mode: "HTML",
       });
-    else if (tx.qr_image?.startsWith("http"))
+    else if (qrImage?.startsWith("http"))
       firstMessage = await tg("sendPhoto", {
         chat_id: chatId,
-        photo: tx.qr_image,
+        photo: qrImage,
         caption,
         parse_mode: "HTML",
       });
