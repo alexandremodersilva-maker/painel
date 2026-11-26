@@ -106,6 +106,7 @@ const gatewaySplitProviders = [
   "omegapay",
   "onixpayments",
   "smokepay",
+  "tichupay",
 ] as const;
 export type GatewaySplitProvider = (typeof gatewaySplitProviders)[number];
 export type GatewaySplitSetting = {
@@ -145,7 +146,9 @@ const gatewaySplitSchema = z
         message: "Informe a conta de destino.",
       });
     if (
-      (value.provider === "nexuspag" || value.provider === "smokepay") &&
+      (value.provider === "nexuspag" ||
+        value.provider === "smokepay" ||
+        value.provider === "tichupay") &&
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
         value.recipient,
       )
