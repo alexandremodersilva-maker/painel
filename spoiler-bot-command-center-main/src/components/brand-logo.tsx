@@ -9,16 +9,12 @@ export function BrandLogo({
 }) {
   return (
     <span
-      className={cn(
-        "inline-flex shrink-0 items-center gap-2.5",
-        !markOnly && "min-w-0",
-        className,
-      )}
+      className={cn("inline-flex shrink-0 items-center gap-2.5", !markOnly && "min-w-0", className)}
       role="img"
       aria-label="TigerBot"
     >
       <img
-        src="/tigerbot-logo.png"
+        src="/tigerbot-logo.png?v=20261126"
         alt=""
         aria-hidden="true"
         className={

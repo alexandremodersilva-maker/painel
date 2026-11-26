@@ -766,7 +766,56 @@
   display: none;
 }
 
+.web-app-splash {
+  display: none;
+}
+
+html[data-mobile-web="true"] .app-startup-screen {
+  min-height: 100svh;
+  background: oklch(0.64 0.27 344);
+  --foreground: oklch(0.98 0 0);
+  --primary: oklch(0.98 0 0);
+  --muted-foreground: oklch(0.98 0 0 / 0.86);
+}
+
+html[data-mobile-web="true"] .app-startup-screen__brand {
+  gap: 1rem;
+}
+
+html[data-mobile-web="true"] .app-startup-screen__brand .brand-logo__image {
+  width: 7rem;
+  height: 7rem;
+}
+
 @media (max-width: 860px) {
+  .web-app-splash {
+    position: fixed;
+    z-index: 9999;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: oklch(0.64 0.27 344);
+    animation: web-app-splash-exit 240ms ease-out 680ms forwards;
+    pointer-events: none;
+    --foreground: oklch(0.98 0 0);
+    --primary: oklch(0.98 0 0);
+    --muted-foreground: oklch(0.98 0 0 / 0.86);
+  }
+
+  .web-app-splash__brand {
+    gap: 1rem;
+  }
+
+  .web-app-splash__brand .brand-logo__image {
+    width: 7rem;
+    height: 7rem;
+  }
+
+  .auth-mobile-brand .brand-logo__image {
+    width: 3.5rem;
+    height: 3.5rem;
+  }
+
   .auth-layout {
     display: flex;
     justify-content: center;
@@ -802,6 +851,13 @@
   .auth-page__texture {
     background-size: 64px 64px;
     opacity: 0.045;
+  }
+}
+
+@keyframes web-app-splash-exit {
+  to {
+    opacity: 0;
+    visibility: hidden;
   }
 }
 

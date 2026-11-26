@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Capacitor } from "@capacitor/core";
 import {
   Outlet,
   Link,
@@ -15,6 +16,7 @@ import { useServerFn } from "@tanstack/react-start";
 
 import appCss from "../styles.css?url";
 import { Toaster } from "@/components/ui/sonner";
+import { BrandLogo } from "@/components/brand-logo";
 import { supabase } from "@/integrations/supabase/client";
 import { initializeNativeApp, registerNativePushNotifications } from "@/lib/native-app";
 import { ShieldAlert, Snowflake, Wrench } from "lucide-react";
@@ -78,6 +80,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "theme-color", content: "oklch(0.64 0.27 344)" },
       { title: "TigerBot — Central de vendas no Telegram" },
       {
         name: "description",
@@ -104,7 +107,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap",
       },
       { rel: "stylesheet", href: appCss },
-      { rel: "icon", href: "/tigerbot-logo.png", type: "image/png" },
+      { rel: "icon", href: "/tigerbot-logo.png?v=20261126", type: "image/png" },
+      { rel: "apple-touch-icon", href: "/tigerbot-logo.png?v=20261126" },
     ],
   }),
   shellComponent: RootShell,
@@ -136,6 +140,18 @@ function RootComponent() {
     message: string;
     isAdmin: boolean;
   } | null>(null);
+  const [showWebSplash, setShowWebSplash] = useState(false);
+
+  useEffect(() => {
+    if (Capacitor.isNativePlatform() || !window.matchMedia("(max-width: 860px)").matches) return;
+    document.documentElement.dataset.mobileWeb = "true";
+    setShowWebSplash(true);
+    const timer = window.setTimeout(() => setShowWebSplash(false), 950);
+    return () => {
+      window.clearTimeout(timer);
+      delete document.documentElement.dataset.mobileWeb;
+    };
+  }, []);
 
   useEffect(() => {
     void initializeNativeApp().catch((error: unknown) => {
@@ -198,6 +214,11 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <SiteBranding />
       {showMaintenance ? <MaintenanceScreen message={maintenance?.message ?? ""} /> : <Outlet />}
+      {showWebSplash && (
+        <div className="web-app-splash" aria-hidden="true">
+          <BrandLogo className="web-app-splash__brand" />
+        </div>
+      )}
       <Toaster richColors position="top-right" />
     </QueryClientProvider>
   );

@@ -159,8 +159,8 @@ function Layout() {
 
   if (isLoading || (profile && onboarding === null))
     return (
-      <div className="flex min-h-screen items-center justify-center">
-        <BrandLogo className="h-20 animate-float" />
+      <div className="app-startup-screen flex min-h-screen items-center justify-center">
+        <BrandLogo className="app-startup-screen__brand h-20 animate-float" />
       </div>
     );
   if (error || !profile)
