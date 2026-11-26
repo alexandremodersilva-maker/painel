@@ -100,11 +100,34 @@ export const PROVIDERS: ProviderMeta[] = [
         required: true,
       },
     ],
-    configFields: [],
+    configFields: [
+      {
+        key: "customer_name",
+        label: "Nome exigido pela API",
+        placeholder: "Nome completo",
+        required: true,
+        help: "Enviado como client.name em todas as cobranças; o comprador não será questionado.",
+      },
+      {
+        key: "customer_document",
+        label: "CPF/CNPJ exigido pela API",
+        placeholder: "CPF ou CNPJ",
+        required: true,
+        help: "Enviado como client.document em todas as cobranças; use um documento válido.",
+      },
+      {
+        key: "customer_phone",
+        label: "Telefone exigido pela API",
+        placeholder: "DDD e número",
+        required: true,
+        help: "Enviado como client.phone em todas as cobranças; o comprador não será questionado.",
+      },
+    ],
     requirements: [
       "Use as chaves pública e secreta de Produção; a documentação não informa sandbox.",
       "Configure no Admin o e-mail padrão enviado pela API; o comprador não precisa informar e-mail.",
-      "A API exige CPF/CNPJ e telefone reais do pagador. O checkout solicita esses dados ao comprador apenas para a cobrança.",
+      "Configure no Admin os dados exigidos pela API. Esses valores serão enviados em todas as cobranças; o checkout não pergunta dados ao comprador.",
+      "Se ativar split, o destinatário deve ser outro produtor; a API rejeita dividir para a própria conta.",
     ],
     webhookHelp:
       "A URL de callback segura do TigerBot é enviada automaticamente em cada Pix; o status é confirmado pela API.",
@@ -129,11 +152,34 @@ export const PROVIDERS: ProviderMeta[] = [
         required: true,
       },
     ],
-    configFields: [],
+    configFields: [
+      {
+        key: "customer_name",
+        label: "Nome exigido pela API",
+        placeholder: "Nome completo",
+        required: true,
+        help: "Enviado como client.name em todas as cobranças; o comprador não será questionado.",
+      },
+      {
+        key: "customer_document",
+        label: "CPF/CNPJ exigido pela API",
+        placeholder: "CPF ou CNPJ",
+        required: true,
+        help: "Enviado como client.document em todas as cobranças; use um documento válido.",
+      },
+      {
+        key: "customer_phone",
+        label: "Telefone exigido pela API",
+        placeholder: "DDD e número",
+        required: true,
+        help: "Enviado como client.phone em todas as cobranças; o comprador não será questionado.",
+      },
+    ],
     requirements: [
       "Use as chaves pública e secreta de Produção; a documentação não informa sandbox.",
       "Configure no Admin o e-mail padrão enviado pela API; o comprador não precisa informar e-mail.",
-      "A API exige CPF/CNPJ e telefone reais do pagador. O checkout solicita esses dados ao comprador apenas para a cobrança.",
+      "Configure no Admin os dados exigidos pela API. Esses valores serão enviados em todas as cobranças; o checkout não pergunta dados ao comprador.",
+      "Se ativar split, o destinatário deve ser outro produtor; a API rejeita dividir para a própria conta.",
     ],
     webhookHelp:
       "A URL de callback segura do TigerBot é enviada automaticamente em cada Pix; o status é confirmado pela API.",

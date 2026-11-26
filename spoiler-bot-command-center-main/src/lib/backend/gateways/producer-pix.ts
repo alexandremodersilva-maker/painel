@@ -66,9 +66,30 @@ function payerEmail(ctx: GatewayCtx, providerName: string) {
   return email;
 }
 
-function payerName(name?: string) {
-  const trimmed = name?.trim();
-  return trimmed && trimmed.length >= 3 ? trimmed : "Cliente";
+function payerName(ctx: GatewayCtx, providerName: string) {
+  const name = ctx.config.customer_name?.trim();
+  if (!name || name.length < 3)
+    throw new ProviderError(`Configure no Admin o nome exigido pela API ${providerName}.`, true);
+  return name;
+}
+
+function payerIdentity(ctx: GatewayCtx, providerName: string) {
+  const identity =
+    ctx.config.customer_phone && ctx.config.customer_document
+      ? parsePixBuyerIdentity(`${ctx.config.customer_document};${ctx.config.customer_phone}`)
+      : null;
+  if (!identity)
+    throw new ProviderError(
+      `Configure no Admin um CPF/CNPJ e telefone válidos para o gateway ${providerName}.`,
+      true,
+    );
+  return identity;
+}
+
+function formattedDocument(document: string) {
+  return document.length === 11
+    ? `${document.slice(0, 3)}.${document.slice(3, 6)}.${document.slice(6, 9)}-${document.slice(9)}`
+    : `${document.slice(0, 2)}.${document.slice(2, 5)}.${document.slice(5, 8)}/${document.slice(8, 12)}-${document.slice(12)}`;
 }
 
 function splitPayload(ctx: GatewayCtx, amountCents: number) {
@@ -111,6 +132,8 @@ export function createProducerPixAdapter(
       assertProduction(ctx, providerName);
       const headers = authHeaders(ctx);
       payerEmail(ctx, providerName);
+      payerName(ctx, providerName);
+      payerIdentity(ctx, providerName);
       const query = new URLSearchParams({ id: randomUUID() });
       try {
         await http(`${baseUrl}/gateway/transactions?${query}`, { headers });
@@ -124,15 +147,7 @@ export function createProducerPixAdapter(
       assertProduction(ctx, providerName);
       const headers = authHeaders(ctx);
       const email = payerEmail(ctx, providerName);
-      const buyerIdentity =
-        input.payerPhone && input.payerDocument
-          ? parsePixBuyerIdentity(`${input.payerDocument};${input.payerPhone}`)
-          : null;
-      if (!buyerIdentity)
-        throw new ProviderError(
-          `${providerName} exige CPF/CNPJ válido e telefone real do pagador para criar a cobrança.`,
-          true,
-        );
+      const identity = payerIdentity(ctx, providerName);
       const split = splitPayload(ctx, input.amountCents);
       const response: unknown = await http(`${baseUrl}/gateway/pix/receive`, {
         method: "POST",
@@ -141,10 +156,10 @@ export function createProducerPixAdapter(
           identifier: input.correlationId,
           amount: Number(reais(input.amountCents)),
           client: {
-            name: payerName(input.payerName),
+            name: payerName(ctx, providerName),
             email,
-            phone: buyerIdentity.payerPhone,
-            document: buyerIdentity.payerDocument,
+            phone: `+55${identity.payerPhone}`,
+            document: formattedDocument(identity.payerDocument),
           },
           callbackUrl: ctx.webhookUrl,
           ...(split ? { splits: [split] } : {}),
@@ -166,11 +181,19 @@ export function createProducerPixAdapter(
         );
 
       const providerRef = stringValue(transaction?.["transactionId"]);
-      const order = asObject(transaction?.["order"]);
-      const pix = asObject(order?.["pix"]);
+      const pix =
+        asObject(transaction?.["pix"]) ?? asObject(asObject(transaction?.["order"])?.["pix"]);
       const pixCode = stringValue(pix?.["code"]);
-      if (!providerRef || !pixCode || !pix)
-        throw new ProviderError(`${providerName} não retornou o ID e o código Pix.`, false);
+      if (!providerRef || !pixCode) {
+        const missing = [
+          !providerRef ? "transactionId" : null,
+          !pixCode ? "pix.code" : null,
+        ].filter(Boolean);
+        throw new ProviderError(
+          `${providerName} não retornou ${missing.join(" e ")} na resposta de criação.`,
+          false,
+        );
+      }
 
       const image = stringValue(pix["image"]) ?? "";
       let qrImage: string | null = null;
@@ -182,6 +205,12 @@ export function createProducerPixAdapter(
         } catch {
           qrImage = null;
         }
+      }
+      if (!qrImage) {
+        const base64 = stringValue(pix["base64"])?.replace(/\s/g, "") ?? "";
+        const encoded = base64.replace(/^data:image\/png;base64,/, "");
+        if (encoded && /^[A-Za-z0-9+/]*={0,2}$/.test(encoded))
+          qrImage = `data:image/png;base64,${encoded}`;
       }
 
       const providerExpiresAt = pix["expiresAt"];

@@ -302,38 +302,6 @@ async function candidates(op: Op, ownerId: string): Promise<{ list: Candidate[];
   return { list, rows: rows ?? [] };
 }
 
-export async function pixBuyerDataRequirement(ownerId: string, amountCents: number) {
-  const settings = await getOwnerSettings(ownerId);
-  const { list, rows } = await candidates("cashin", ownerId);
-  const ordered = orderGateways(
-    list,
-    "cashin",
-    amountCents,
-    settings.cashin_mode as SelectMode,
-    settings.cashin_manual_gateway,
-  ).filter(
-    (candidate) =>
-      rows.find((gateway: { id: string; provider: string }) => gateway.id === candidate.id)
-        ?.provider !== "lustify",
-  );
-  const requiresBuyerData = (provider: string | undefined) =>
-    provider === "omegapay" || provider === "onixpayments";
-  const firstGateway = rows.find(
-    (gateway: { id: string; provider: string }) => gateway.id === ordered[0]?.id,
-  );
-  const hasRequiredProvider = ordered.some((candidate) =>
-    requiresBuyerData(
-      rows.find((gateway: { id: string; provider: string }) => gateway.id === candidate.id)
-        ?.provider,
-    ),
-  );
-  if (!hasRequiredProvider) return null;
-  return {
-    forceGatewayId:
-      firstGateway && requiresBuyerData(firstGateway.provider) ? firstGateway.id : null,
-  };
-}
-
 /* ---------------------------------- CASH-IN ---------------------------------- */
 
 export async function createCharge(input: {
@@ -362,8 +330,6 @@ export async function createCharge(input: {
   };
   originalTransactionId?: string;
   forceGatewayId?: string | undefined;
-  payerPhone?: string | undefined;
-  payerDocument?: string | undefined;
   baseHint?: string | null;
 }) {
   if (
@@ -502,8 +468,6 @@ export async function createCharge(input: {
         description: input.description,
         expiresInSec,
         payerName,
-        payerPhone: input.payerPhone,
-        payerDocument: input.payerDocument,
       });
       providerChargeCreated = true;
       providerRef = r.providerRef;

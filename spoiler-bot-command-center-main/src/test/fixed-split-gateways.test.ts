@@ -30,14 +30,14 @@ function context(provider: "omegapay" | "onixpayments" | "smokepay"): GatewayCtx
       hmac_secret: "",
     },
     config: {
-      customer_name: "",
+      customer_name: "Maria da Silva",
       customer_cpf_cnpj: "",
       pix_key: "",
       mtls_proxy_url: "",
       recipient_id: "",
       customer_email: "",
-      customer_document: "",
-      customer_phone: "",
+      customer_document: "529.982.247-25",
+      customer_phone: "(11) 98765-4321",
       split_json: "",
     },
     webhookUrl: "https://shop.example/api/public/pay/gateway/webhook-token",
@@ -86,17 +86,25 @@ describe.each([
     );
   });
 
-  it("creates a Pix with real buyer details, the producer split, and configured email", async () => {
+  it("does not validate the gateway while required payer fields are missing", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const ctx = context(provider);
+    ctx.config.customer_phone = "";
+
+    await expect(adapter.test(ctx)).rejects.toThrow("Configure no Admin um CPF/CNPJ e telefone");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("creates a Pix using Admin-configured details, the producer split, and configured email", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       jsonResponse({
         transactionId: "txn-123",
         transactionStatus: "PENDING",
-        order: {
-          pix: {
-            code: "000201-pix-code",
-            image: "https://payments.example/qr.png",
-            expiresAt: "2026-11-24T12:30:00.000Z",
-          },
+        pix: {
+          code: "000201-pix-code",
+          base64: "cWItY29kZQ==",
+          expiresAt: "2026-11-24T12:30:00.000Z",
         },
       }),
     );
@@ -107,15 +115,12 @@ describe.each([
       correlationId: "transaction-123",
       description: "Plano VIP",
       expiresInSec: 1800,
-      payerName: "Maria",
-      payerPhone: "11987654321",
-      payerDocument: "52998224725",
     });
 
     expect(result).toEqual({
       providerRef: "txn-123",
       pixCode: "000201-pix-code",
-      qrImage: "https://payments.example/qr.png",
+      qrImage: "data:image/png;base64,cWItY29kZQ==",
       expiresAt: "2026-11-24T12:30:00.000Z",
     });
     expect(fetchMock).toHaveBeenCalledWith(
@@ -127,68 +132,21 @@ describe.each([
       identifier: "transaction-123",
       amount: 50,
       client: {
-        name: "Maria",
+        name: "Maria da Silva",
         email: "pagador@example.com",
-        phone: "11987654321",
-        document: "52998224725",
+        phone: "+5511987654321",
+        document: "529.982.247-25",
       },
       callbackUrl: "https://shop.example/api/public/pay/gateway/webhook-token",
       splits: [{ producerId: "producer-123", amount: 5 }],
     });
   });
 
-  it("uses a provider-valid fallback when the Telegram name is too short", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      jsonResponse({
-        transactionId: "txn-123",
-        transactionStatus: "PENDING",
-        order: { pix: { code: "000201-pix-code" } },
-      }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-
-    await adapter.createCharge(context(provider), {
-      amountCents: 5000,
-      correlationId: "transaction-123",
-      description: "Plano VIP",
-      expiresInSec: 1800,
-      payerName: "Jo",
-      payerPhone: "11987654321",
-      payerDocument: "52998224725",
-    });
-
-    const payload = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
-    expect(payload.client.name).toBe("Cliente");
-  });
-
-  it("sends the buyer's phone and document instead of gateway-configured identity", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      jsonResponse({
-        transactionId: "txn-123",
-        transactionStatus: "PENDING",
-        order: { pix: { code: "000201-pix-code" } },
-      }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-
-    await adapter.createCharge(context(provider), {
-      amountCents: 5000,
-      correlationId: "transaction-123",
-      description: "Plano VIP",
-      expiresInSec: 1800,
-      payerPhone: "11987654321",
-      payerDocument: "52998224725",
-    });
-
-    const payload = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
-    expect(payload.client.phone).toBe("11987654321");
-    expect(payload.client.document).toBe("52998224725");
-  });
-
-  it("requires real buyer details before creating a Pix", async () => {
+  it("does not create a Pix without valid Admin-configured identity details", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const ctx = context(provider);
+    ctx.config.customer_document = "";
 
     await expect(
       adapter.createCharge(ctx, {
@@ -197,24 +155,7 @@ describe.each([
         description: "Plano VIP",
         expiresInSec: 1800,
       }),
-    ).rejects.toThrow("exige CPF/CNPJ válido e telefone real do pagador");
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it("does not submit invalid buyer details", async () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
-
-    await expect(
-      adapter.createCharge(context(provider), {
-        amountCents: 5000,
-        correlationId: "transaction-123",
-        description: "Plano VIP",
-        expiresInSec: 1800,
-        payerPhone: "11987654321",
-        payerDocument: "11111111111",
-      }),
-    ).rejects.toThrow("exige CPF/CNPJ válido");
+    ).rejects.toThrow("Configure no Admin um CPF/CNPJ e telefone válidos");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -233,8 +174,6 @@ describe.each([
           correlationId: "transaction-123",
           description: "Plano VIP",
           expiresInSec: 1800,
-          payerPhone: "11987654321",
-          payerDocument: "52998224725",
         },
       ),
     ).rejects.toThrow("menor que o valor da cobrança");
