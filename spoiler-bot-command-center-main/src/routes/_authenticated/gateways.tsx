@@ -35,7 +35,7 @@ import nexuspagLogo from "@/assets/nexuspag-logo.png";
 import omegaPayLogo from "@/assets/omegapay_logo.png";
 import onixPaymentsLogo from "@/assets/onixpayments_logo.png";
 import smokePayLogo from "@/assets/smokepay_logo.webp";
-import tichuPayLogo from "@/assets/tichupay.webp";
+import tichuPayLogo from "@/assets/tichupay.png";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export const Route = createFileRoute("/_authenticated/gateways")({

@@ -100,10 +100,19 @@ export const PROVIDERS: ProviderMeta[] = [
         required: true,
       },
     ],
-    configFields: [],
+    configFields: [
+      {
+        key: "customer_phone",
+        label: "Telefone real exigido pela API",
+        placeholder: "Telefone com DDD",
+        required: true,
+        help: "Enviado como client.phone. Configure um telefone real aqui; o comprador não será solicitado e nenhum dado aleatório será usado.",
+      },
+    ],
     requirements: [
       "Use as chaves pública e secreta de Produção; a documentação não informa sandbox.",
       "Configure no Admin o e-mail comercial enviado pela API; o comprador não precisa informar e-mail.",
+      "Configure um telefone real no gateway; a API exige client.phone.",
     ],
     webhookHelp:
       "A URL de callback segura do TigerBot é enviada automaticamente em cada Pix; o status é confirmado pela API.",
@@ -128,10 +137,19 @@ export const PROVIDERS: ProviderMeta[] = [
         required: true,
       },
     ],
-    configFields: [],
+    configFields: [
+      {
+        key: "customer_phone",
+        label: "Telefone real exigido pela API",
+        placeholder: "Telefone com DDD",
+        required: true,
+        help: "Enviado como client.phone. Configure um telefone real aqui; o comprador não será solicitado e nenhum dado aleatório será usado.",
+      },
+    ],
     requirements: [
       "Use as chaves pública e secreta de Produção; a documentação não informa sandbox.",
       "Configure no Admin o e-mail comercial enviado pela API; o comprador não precisa informar e-mail.",
+      "Configure um telefone real no gateway; a API exige client.phone.",
     ],
     webhookHelp:
       "A URL de callback segura do TigerBot é enviada automaticamente em cada Pix; o status é confirmado pela API.",

@@ -37,7 +37,7 @@ function context(provider: "omegapay" | "onixpayments" | "smokepay"): GatewayCtx
       recipient_id: "",
       customer_email: "",
       customer_document: "",
-      customer_phone: "",
+      customer_phone: provider === "smokepay" ? "" : "5511987654321",
       split_json: "",
     },
     webhookUrl: "https://shop.example/api/public/pay/gateway/webhook-token",
@@ -124,7 +124,7 @@ describe.each([
     expect(payload).toMatchObject({
       identifier: "transaction-123",
       amount: 50,
-      client: { name: "Maria", email: "pagador@example.com" },
+      client: { name: "Maria", email: "pagador@example.com", phone: "5511987654321" },
       callbackUrl: "https://shop.example/api/public/pay/gateway/webhook-token",
       splits: [{ producerId: "producer-123", amount: 5 }],
     });
@@ -152,7 +152,7 @@ describe.each([
     expect(payload.client.name).toBe("Cliente");
   });
 
-  it("does not submit buyer phone or document", async () => {
+  it("uses the configured phone without sending a buyer document", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       jsonResponse({
         transactionId: "txn-123",
@@ -170,8 +170,25 @@ describe.each([
     });
 
     const payload = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
-    expect(payload.client).not.toHaveProperty("phone");
+    expect(payload.client.phone).toBe("5511987654321");
     expect(payload.client).not.toHaveProperty("document");
+  });
+
+  it("requires a configured phone before creating a Pix", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const ctx = context(provider);
+    ctx.config.customer_phone = "";
+
+    await expect(
+      adapter.createCharge(ctx, {
+        amountCents: 5000,
+        correlationId: "transaction-123",
+        description: "Plano VIP",
+        expiresInSec: 1800,
+      }),
+    ).rejects.toThrow("Configure no gateway");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("does not submit a split equal to the full charge", async () => {
