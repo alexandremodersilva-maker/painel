@@ -680,6 +680,7 @@ const gatewaySchema = z.object({
     "omegapay",
     "onixpayments",
     "smokepay",
+    "syncpay",
     "tichupay",
     "lustify",
   ]),
@@ -810,7 +811,7 @@ export const gatewayAction = createServerFn({ method: "POST" })
       if (gatewayError) throw new Error(gatewayError.message);
       if (
         gateway.provider === "lustify" ||
-        ["omegapay", "onixpayments", "smokepay", "tichupay"].includes(gateway.provider)
+        ["omegapay", "onixpayments", "smokepay", "syncpay", "tichupay"].includes(gateway.provider)
       ) {
         const adapter = getAdapter(gateway.provider);
         if (!adapter) throw new Error(`O adapter ${gateway.provider} não está disponível.`);
