@@ -59,7 +59,7 @@ function payerEmail(ctx: GatewayCtx, providerName: string) {
   const email = ctx.paymentSettings?.payerEmail?.trim();
   if (!email)
     throw new ProviderError(
-      `Configure no Admin o e-mail padrão enviado nas cobranças ${providerName}.`,
+      `Configure no Admin o e-mail padrão de contato enviado nas cobranças ${providerName}.`,
       true,
     );
   return email;
@@ -133,8 +133,6 @@ export function createProducerPixAdapter(
           client: {
             name: payerName(input.payerName),
             email,
-            ...(input.payerPhone ? { phone: input.payerPhone } : {}),
-            ...(input.payerDocument ? { document: input.payerDocument } : {}),
           },
           callbackUrl: ctx.webhookUrl,
           ...(split ? { splits: [split] } : {}),

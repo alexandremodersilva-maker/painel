@@ -35,6 +35,7 @@ import nexuspagLogo from "@/assets/nexuspag-logo.png";
 import omegaPayLogo from "@/assets/omegapay_logo.png";
 import onixPaymentsLogo from "@/assets/onixpayments_logo.png";
 import smokePayLogo from "@/assets/smokepay_logo.webp";
+import tichuPayLogo from "@/assets/tichupay.webp";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export const Route = createFileRoute("/_authenticated/gateways")({
@@ -267,7 +268,10 @@ function Gateways() {
           id: form.id,
           provider: form.provider,
           name: form.name,
-          environment: form.provider === "nexuspag" ? "production" : form.environment,
+          environment:
+            form.provider === "nexuspag" || form.provider === "tichupay"
+              ? "production"
+              : form.environment,
           cashin_enabled: form.cashin_enabled,
           cashout_enabled: form.cashout_enabled,
           weight_cashin: Number(form.weight_cashin) || 0,
@@ -450,13 +454,16 @@ function Gateways() {
             omegapay: omegaPayLogo,
             onixpayments: onixPaymentsLogo,
             smokepay: smokePayLogo,
-          }[g.provider as "nxgate" | "omegapay" | "onixpayments" | "smokepay"];
+            tichupay: tichuPayLogo,
+          }[g.provider as "nxgate" | "omegapay" | "onixpayments" | "smokepay" | "tichupay"];
           const logoClassName =
             g.provider === "onixpayments"
               ? "bg-white object-contain p-2"
               : g.provider === "smokepay"
                 ? "bg-slate-950 object-contain p-2"
-                : "object-cover";
+                : g.provider === "tichupay"
+                  ? "bg-white object-contain p-2"
+                  : "object-cover";
           return (
             <div
               key={g.id}
@@ -626,7 +633,7 @@ function Gateways() {
                 </div>
                 <div>
                   <Label>Ambiente</Label>
-                  {form.provider === "nexuspag" ? (
+                  {form.provider === "nexuspag" || form.provider === "tichupay" ? (
                     <p className="mt-1 flex h-9 items-center rounded-md border bg-muted/40 px-3 text-sm text-muted-foreground">
                       Produção
                     </p>

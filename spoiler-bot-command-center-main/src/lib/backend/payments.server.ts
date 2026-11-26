@@ -172,9 +172,10 @@ const providersWithSplitSettings = new Set([
   "omegapay",
   "onixpayments",
   "smokepay",
+  "tichupay",
 ]);
 const providersUsingLegacySplitContext = new Set(["nxgate", "nexuspag"]);
-const providersUsingPaymentSettings = new Set(["omegapay", "onixpayments", "smokepay"]);
+const providersUsingPaymentSettings = new Set(["omegapay", "onixpayments", "smokepay", "tichupay"]);
 
 export async function gatewayCtx(
   g: any,
@@ -301,26 +302,6 @@ async function candidates(op: Op, ownerId: string): Promise<{ list: Candidate[];
   return { list, rows: rows ?? [] };
 }
 
-export async function gatewayRequiringPixBuyerDetails(ownerId: string, amountCents: number) {
-  const settings = await getOwnerSettings(ownerId);
-  const { list, rows } = await candidates("cashin", ownerId);
-  const ordered = orderGateways(
-    list,
-    "cashin",
-    amountCents,
-    settings.cashin_mode as SelectMode,
-    settings.cashin_manual_gateway,
-  ).filter(
-    (candidate) =>
-      rows.find((gateway: { id: string; provider: string }) => gateway.id === candidate.id)
-        ?.provider !== "lustify",
-  );
-  const firstGateway = rows.find(
-    (gateway: { id: string; provider: string }) => gateway.id === ordered[0]?.id,
-  );
-  return firstGateway?.provider === "omegapay" ? firstGateway.id : null;
-}
-
 /* ---------------------------------- CASH-IN ---------------------------------- */
 
 export async function createCharge(input: {
@@ -350,8 +331,6 @@ export async function createCharge(input: {
   originalTransactionId?: string;
   forceGatewayId?: string | undefined;
   baseHint?: string | null;
-  payerPhone?: string;
-  payerDocument?: string;
 }) {
   if (
     input.kind === "tax" &&
@@ -489,8 +468,6 @@ export async function createCharge(input: {
         description: input.description,
         expiresInSec,
         payerName,
-        payerPhone: input.payerPhone,
-        payerDocument: input.payerDocument,
       });
       providerChargeCreated = true;
       providerRef = r.providerRef;

@@ -103,7 +103,7 @@ export const PROVIDERS: ProviderMeta[] = [
     configFields: [],
     requirements: [
       "Use as chaves pública e secreta de Produção; a documentação não informa sandbox.",
-      "Configure no Admin o e-mail padrão enviado como contato do pagador.",
+      "Configure no Admin o e-mail comercial enviado pela API; o comprador não precisa informar e-mail.",
     ],
     webhookHelp:
       "A URL de callback segura do TigerBot é enviada automaticamente em cada Pix; o status é confirmado pela API.",
@@ -131,7 +131,7 @@ export const PROVIDERS: ProviderMeta[] = [
     configFields: [],
     requirements: [
       "Use as chaves pública e secreta de Produção; a documentação não informa sandbox.",
-      "Configure no Admin o e-mail padrão enviado como contato do pagador.",
+      "Configure no Admin o e-mail comercial enviado pela API; o comprador não precisa informar e-mail.",
     ],
     webhookHelp:
       "A URL de callback segura do TigerBot é enviada automaticamente em cada Pix; o status é confirmado pela API.",
@@ -164,6 +164,36 @@ export const PROVIDERS: ProviderMeta[] = [
     ],
     webhookHelp:
       "A URL e o prazo de expiração são enviados em cada cobrança. Webhooks são validados com HMAC-SHA256.",
+  },
+  {
+    id: "tichupay",
+    label: "TichuPay",
+    docs: "https://tichupay.com/docs",
+    color: "chart-2",
+    capabilities: { cashin: true, cashout: false, balance: false, split: true, subaccounts: false },
+    credentialFields: [
+      {
+        key: "api_key",
+        label: "Chave de API",
+        type: "password",
+        required: true,
+        help: "Chave de API server-to-server em Dashboard → Integrações → API Keys.",
+      },
+      {
+        key: "webhook_secret",
+        label: "Segredo HMAC do webhook",
+        type: "password",
+        required: true,
+        help: "Configure o segredo em Dashboard → Integrações → Webhooks para validar notificações.",
+      },
+    ],
+    configFields: [],
+    requirements: [
+      "Use o ambiente de produção; a documentação não informa sandbox.",
+      "O split fixo usa o UUID de usuário TichuPay configurado no Admin.",
+    ],
+    webhookHelp:
+      "A URL de callback é enviada em cada cobrança. Webhooks payment.confirmed são validados com HMAC-SHA256.",
   },
   {
     id: "lustify",

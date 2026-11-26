@@ -674,7 +674,15 @@ export const syncRecoveryFunnelMedia = createServerFn({ method: "POST" })
 
 const gatewaySchema = z.object({
   id: z.string().uuid().optional(),
-  provider: z.enum(["nxgate", "nexuspag", "omegapay", "onixpayments", "smokepay", "lustify"]),
+  provider: z.enum([
+    "nxgate",
+    "nexuspag",
+    "omegapay",
+    "onixpayments",
+    "smokepay",
+    "tichupay",
+    "lustify",
+  ]),
   name: z.string().min(1).max(80),
   environment: z.enum(["production", "sandbox"]),
   cashin_enabled: z.boolean(),
@@ -802,7 +810,7 @@ export const gatewayAction = createServerFn({ method: "POST" })
       if (gatewayError) throw new Error(gatewayError.message);
       if (
         gateway.provider === "lustify" ||
-        ["omegapay", "onixpayments", "smokepay"].includes(gateway.provider)
+        ["omegapay", "onixpayments", "smokepay", "tichupay"].includes(gateway.provider)
       ) {
         const adapter = getAdapter(gateway.provider);
         if (!adapter) throw new Error(`O adapter ${gateway.provider} não está disponível.`);
