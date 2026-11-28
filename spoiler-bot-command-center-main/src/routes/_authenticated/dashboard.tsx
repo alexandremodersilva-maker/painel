@@ -10,6 +10,8 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  Line,
+  LineChart,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -272,42 +274,47 @@ function Dashboard() {
     };
   }, [period, queryClient]);
 
-  const { data, error, isPending, isFetching, refetch } = useQuery<DashboardData>({
-    queryKey: ["dashboard-v3", period],
-    refetchInterval: period === "all" ? 5 * 60_000 : 30_000,
-    queryFn: async () => {
-      const [transactions, starts, users, bots, plans, gateways, activityClears] =
-        await Promise.all([
-          loadSales(period),
-          supabase
-            .from("bot_start_events")
-            .select("id,bot_id,tg_user_id,first_name,username,created_at")
-            .order("created_at", { ascending: false })
-            .limit(10000),
-          supabase
-            .from("telegram_users")
-            .select("tg_user_id,first_name,username,created_at,last_seen_at,bot_id")
-            .order("created_at", { ascending: false })
-            .limit(5000),
-          supabase.from("bots").select("id,name,username,active,webhook_url").order("created_at"),
-          supabase.from("plans").select("id,name,price_cents,active").order("position"),
-          supabase.from("gateways").select("id,status,last_balance_cents").neq("status", "removed"),
-          supabase.from("admin_activity_clears").select("scope_key,bot_id,cleared_at"),
-        ]);
-      for (const result of [starts, users, bots, plans, gateways, activityClears]) {
-        if (result.error) throw result.error;
-      }
-      return {
-        transactions,
-        startEvents: starts.data ?? [],
-        users: users.data ?? [],
-        bots: bots.data ?? [],
-        plans: plans.data ?? [],
-        gateways: gateways.data ?? [],
-        activityClears: activityClears.data ?? [],
-      };
-    },
-  });
+  const { data, error, isPending, isFetching, isPlaceholderData, refetch } =
+    useQuery<DashboardData>({
+      queryKey: ["dashboard-v3", period],
+      placeholderData: (previousData) => previousData,
+      refetchInterval: period === "all" ? 5 * 60_000 : 30_000,
+      queryFn: async () => {
+        const [transactions, starts, users, bots, plans, gateways, activityClears] =
+          await Promise.all([
+            loadSales(period),
+            supabase
+              .from("bot_start_events")
+              .select("id,bot_id,tg_user_id,first_name,username,created_at")
+              .order("created_at", { ascending: false })
+              .limit(10000),
+            supabase
+              .from("telegram_users")
+              .select("tg_user_id,first_name,username,created_at,last_seen_at,bot_id")
+              .order("created_at", { ascending: false })
+              .limit(5000),
+            supabase.from("bots").select("id,name,username,active,webhook_url").order("created_at"),
+            supabase.from("plans").select("id,name,price_cents,active").order("position"),
+            supabase
+              .from("gateways")
+              .select("id,status,last_balance_cents")
+              .neq("status", "removed"),
+            supabase.from("admin_activity_clears").select("scope_key,bot_id,cleared_at"),
+          ]);
+        for (const result of [starts, users, bots, plans, gateways, activityClears]) {
+          if (result.error) throw result.error;
+        }
+        return {
+          transactions,
+          startEvents: starts.data ?? [],
+          users: users.data ?? [],
+          bots: bots.data ?? [],
+          plans: plans.data ?? [],
+          gateways: gateways.data ?? [],
+          activityClears: activityClears.data ?? [],
+        };
+      },
+    });
 
   const transactions = data?.transactions ?? [];
   const [from, to] = range(period, transactions);
@@ -354,7 +361,6 @@ function Dashboard() {
   const paidEur = paid.filter((tx) => tx.payment_currency === "EUR");
   const revenue = paidBrl.reduce((sum: number, tx) => sum + Number(tx.amount_cents || 0), 0);
   const fees = paidBrl.reduce((sum: number, tx) => sum + Number(tx.fee_cents || 0), 0);
-  const netRevenue = revenue - fees;
   const pendingBrl = pending.filter((tx) => !["USD", "EUR"].includes(tx.payment_currency ?? ""));
   const pendingAmount = pendingBrl.reduce(
     (sum: number, tx) => sum + Number(tx.amount_cents || 0),
@@ -682,10 +688,25 @@ function Dashboard() {
     { name: "EUR", value: paidEur.length, color: "var(--chart-3)" },
   ];
   const hasCurrencyData = currencyData.some((item) => item.value > 0);
-  const chartMetricConfig: Record<ChartMetric, { label: string; color: string }> = {
-    revenue: { label: "Receita", color: "var(--primary)" },
-    fees: { label: "Despesas (taxas)", color: "var(--chart-4)" },
-    balance: { label: "Saldo", color: "var(--chart-2)" },
+  const chartMetricConfig: Record<
+    ChartMetric,
+    { label: string; color: string; description: string }
+  > = {
+    revenue: {
+      label: "Receita BRL",
+      color: "#22d3ee",
+      description: "Total das vendas aprovadas em reais no período.",
+    },
+    fees: {
+      label: "Taxas",
+      color: "#fb7185",
+      description: "Taxas de gateway registradas nas vendas em reais.",
+    },
+    balance: {
+      label: "Saldo estimado",
+      color: "#facc15",
+      description: "Receita em BRL menos as taxas registradas do gateway.",
+    },
   };
   const periodLabel = periods.find((item) => item.k === period)?.l ?? "Hoje";
 
@@ -800,7 +821,7 @@ function Dashboard() {
         </div>
       </header>
 
-      {error ? (
+      {error && !data ? (
         <div className="glass rounded-2xl p-8 text-center">
           <p className="font-semibold">Não foi possível carregar as análises.</p>
           <p className="mt-1 text-sm text-muted-foreground">{error.message}</p>
@@ -808,7 +829,7 @@ function Dashboard() {
             Tentar novamente
           </Button>
         </div>
-      ) : isPending ? (
+      ) : !data && isPending ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {Array.from({ length: 8 }, (_, index) => (
             <div key={index} className="h-28 animate-pulse rounded-2xl bg-muted/70" />
@@ -816,37 +837,49 @@ function Dashboard() {
         </div>
       ) : (
         <>
+          {error && data ? (
+            <div
+              className="rounded-xl border border-amber-400/25 bg-amber-400/10 px-4 py-2 text-xs text-amber-100"
+              role="status"
+            >
+              Não foi possível atualizar agora. Exibindo os últimos dados carregados.
+            </div>
+          ) : null}
           <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <Metric
               icon={CircleDollarSign}
               label="Faturamento BRL"
               value={brl(revenue)}
-              hint={`${paidBrl.length} venda(s) em ${periodLabel.toLowerCase()}`}
-              tone="primary"
+              hint={`${paidBrl.length} venda(s) aprovada(s) · ${periodLabel.toLowerCase()}`}
+              tone="cyan"
               trend={daily.map((item) => item.revenue)}
             />
             <Metric
               icon={ShoppingCart}
               label={period === "today" ? "Vendas hoje" : "Vendas aprovadas"}
               value={paid.length}
-              hint={`No período: ${periodLabel.toLowerCase()}`}
-              tone="accent"
+              hint={`${paidBrl.length} BRL · ${paidUsd.length + paidEur.length} internacionais`}
+              tone="violet"
               trend={daily.map((item) => item.sales)}
             />
             <Metric
-              icon={TrendingUp}
-              label="Lucro líquido"
-              value={brl(netRevenue)}
-              hint="Receita BRL menos taxas do gateway"
-              tone="mint"
-              trend={daily.map((item) => item.balance)}
+              icon={Receipt}
+              label="Taxas do gateway"
+              value={brl(fees)}
+              hint={
+                revenue > 0
+                  ? `${((fees / revenue) * 100).toFixed(1)}% da receita BRL`
+                  : "Sem vendas BRL no período"
+              }
+              tone="amber"
+              trend={daily.map((item) => item.fees)}
             />
             <Metric
-              icon={Receipt}
+              icon={Activity}
               label="Pendentes"
               value={pending.length}
-              hint={`${brl(pendingAmount)} aguardando pagamento`}
-              tone="amber"
+              hint={`${brl(pendingAmount)} em cobranças aguardando confirmação`}
+              tone="rose"
               trend={daily.map((item) => item.pending)}
             />
           </section>
@@ -856,8 +889,12 @@ function Dashboard() {
             className="grid gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(19rem,0.9fr)]"
           >
             <Panel
-              title={`Receita × despesas — ${period === "all" ? "histórico completo" : periodLabel}`}
-              subtitle="Vendas aprovadas em BRL · despesas consideram taxas registradas"
+              title={`Desempenho financeiro — ${period === "all" ? "histórico completo" : periodLabel}`}
+              subtitle={
+                isPlaceholderData
+                  ? `Atualizando para ${periodLabel.toLowerCase()}…`
+                  : chartMetricConfig[chartMetric].description
+              }
               icon={TrendingUp}
               actions={
                 <div className="flex items-center gap-1 rounded-full border border-border/70 bg-background/70 p-1">
@@ -897,9 +934,13 @@ function Dashboard() {
                     className={cn(
                       "rounded-full border px-3 py-1 text-[10px] font-semibold transition-colors sm:text-xs",
                       chartMetric === metric
-                        ? "border-primary/40 bg-primary/10 text-foreground"
+                        ? "border-current/35 bg-current/10 text-foreground"
                         : "border-border/70 text-muted-foreground hover:text-foreground",
                     )}
+                    style={{
+                      color: chartMetric === metric ? chartMetricConfig[metric].color : undefined,
+                    }}
+                    title={chartMetricConfig[metric].description}
                   >
                     {chartMetricConfig[metric].label}
                   </button>
@@ -956,7 +997,7 @@ function Dashboard() {
                       strokeLinecap="round"
                       fill="url(#selected-chart-fill)"
                       activeDot={{ r: 5, strokeWidth: 3, stroke: "var(--card)" }}
-                      animationDuration={900}
+                      animationDuration={500}
                       animationEasing="ease-out"
                     />
                   </AreaChart>
@@ -1366,15 +1407,17 @@ function Metric({
   label: string;
   value: string | number;
   hint: string;
-  tone: "primary" | "accent" | "mint" | "amber";
+  tone: "cyan" | "violet" | "amber" | "rose";
   trend: number[];
 }) {
   const tones = {
-    primary: "bg-primary/12 text-primary",
-    accent: "bg-chart-2/15 text-chart-2",
-    mint: "bg-chart-3/15 text-chart-3",
-    amber: "bg-chart-4/20 text-chart-4",
+    cyan: { icon: "bg-cyan-400/15 text-cyan-300", line: "#22d3ee" },
+    violet: { icon: "bg-violet-400/15 text-violet-300", line: "#a78bfa" },
+    amber: { icon: "bg-amber-400/15 text-amber-300", line: "#fbbf24" },
+    rose: { icon: "bg-rose-400/15 text-rose-300", line: "#fb7185" },
   };
+  const sparkline = trend.map((item) => ({ value: item }));
+  const toneStyle = tones[tone];
   return (
     <div className="glass group min-w-0 rounded-xl p-3 transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/20 sm:rounded-2xl sm:p-4">
       <div className="flex min-w-0 items-center justify-between gap-2">
@@ -1382,7 +1425,7 @@ function Metric({
         <div
           className={cn(
             "flex size-7 shrink-0 items-center justify-center rounded-lg sm:size-8",
-            tones[tone],
+            toneStyle.icon,
           )}
         >
           <Icon className="size-4" />
@@ -1398,11 +1441,22 @@ function Metric({
           </p>
           <p className="mt-0.5 text-[10px] text-muted-foreground sm:truncate sm:text-xs">{hint}</p>
         </div>
-        <div className="h-8 w-16 shrink-0 sm:w-20" aria-hidden="true">
-          <ResponsiveContainer>
-            <BarChart data={trend.map((item) => ({ value: item }))}>
-              <Bar dataKey="value" fill="var(--primary)" radius={[2, 2, 0, 0]} />
-            </BarChart>
+        <div className="h-9 w-16 shrink-0 sm:w-20" aria-hidden="true">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={sparkline} margin={{ top: 4, right: 2, left: 2, bottom: 3 }}>
+              <Line
+                type="monotone"
+                dataKey="value"
+                stroke={toneStyle.line}
+                strokeWidth={2.5}
+                strokeLinecap="round"
+                dot={
+                  sparkline.length === 1 ? { r: 2, fill: toneStyle.line, strokeWidth: 0 } : false
+                }
+                activeDot={false}
+                isAnimationActive={false}
+              />
+            </LineChart>
           </ResponsiveContainer>
         </div>
       </div>
