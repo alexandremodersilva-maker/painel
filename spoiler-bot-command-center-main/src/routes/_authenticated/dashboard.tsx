@@ -62,17 +62,20 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 });
 
 const periods = [
+  { k: "today", l: "Hoje" },
+  { k: "yesterday", l: "Ontem" },
   { k: "7d", l: "7 dias" },
-  { k: "30d", l: "30 dias" },
-  { k: "90d", l: "90 dias" },
-  { k: "1y", l: "1 ano" },
+  { k: "month", l: "1 mês" },
+  { k: "all", l: "Tudo" },
 ] as const;
 type Period = (typeof periods)[number]["k"];
+type ChartMetric = "revenue" | "fees" | "balance";
 type DashboardTransaction = Pick<
   Database["public"]["Tables"]["transactions"]["Row"],
   | "id"
   | "status"
   | "amount_cents"
+  | "fee_cents"
   | "provider_amount_minor"
   | "payment_currency"
   | "created_at"
@@ -116,18 +119,24 @@ type DashboardData = {
   activityClears: DashboardActivityClear[];
 };
 
-function range(period: Period): [number, number] {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  if (period === "7d") start.setDate(start.getDate() - 6);
-  else if (period === "30d") start.setDate(start.getDate() - 29);
-  else if (period === "90d") start.setDate(start.getDate() - 89);
-  else {
-    start.setDate(1);
-    start.setMonth(start.getMonth() - 11);
+function range(period: Period, transactions: DashboardTransaction[]): [number, number] {
+  const now = new Date();
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const start = new Date(today);
+  if (period === "yesterday") start.setDate(start.getDate() - 1);
+  else if (period === "7d") start.setDate(start.getDate() - 6);
+  else if (period === "month") start.setDate(1);
+  else if (period === "all") {
+    const earliest = transactions.reduce((minimum, tx) => {
+      const timestamp = new Date(tx.created_at).getTime();
+      return Number.isFinite(timestamp) ? Math.min(minimum, timestamp) : minimum;
+    }, Number.POSITIVE_INFINITY);
+    start.setTime(Number.isFinite(earliest) ? earliest : today.getTime());
+    start.setHours(0, 0, 0, 0);
   }
-  const now = Date.now();
-  return [start.getTime(), now];
+  const end = period === "yesterday" ? today.getTime() - 1 : now.getTime();
+  return [start.getTime(), end];
 }
 
 function timeAgo(value: string) {
@@ -153,12 +162,57 @@ function formatCompactBrl(value: number) {
   }).format(value);
 }
 
+function periodDateRange(period: Exclude<Period, "all">): { start: Date; end: Date } {
+  const now = new Date();
+  const end = new Date(now);
+  end.setHours(0, 0, 0, 0);
+  const start = new Date(end);
+
+  if (period === "yesterday") start.setDate(start.getDate() - 1);
+  else if (period === "7d") start.setDate(start.getDate() - 6);
+  else if (period === "month") start.setDate(1);
+
+  return { start, end: period === "yesterday" ? end : now };
+}
+
+async function loadSales(period: Period): Promise<DashboardTransaction[]> {
+  const pageSize = 1000;
+  const sales: DashboardTransaction[] = [];
+  for (let offset = 0; ; offset += pageSize) {
+    let query = supabase
+      .from("transactions")
+      .select(
+        "id,status,amount_cents,fee_cents,provider_amount_minor,payment_currency,created_at,paid_at,bot_id,plan_id,tg_user_id,store_customer_id",
+      )
+      .eq("kind", "sale");
+    if (period !== "all") {
+      const { start, end } = periodDateRange(period);
+      const startIso = start.toISOString();
+      const endIso = end.toISOString();
+      query = query.or(
+        `and(created_at.gte.${startIso},created_at.lt.${endIso}),and(paid_at.gte.${startIso},paid_at.lt.${endIso})`,
+      );
+    }
+    const { data, error } = await query
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    const page = data ?? [];
+    sales.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return sales.reverse();
+}
+
 function Dashboard() {
   const { user } = Route.useRouteContext();
   const { data: profile } = useProfile(user.id);
   const queryClient = useQueryClient();
   const announcementsFn = useServerFn(publicGlobalAnnouncements);
-  const [period, setPeriod] = useState<Period>("7d");
+  const [period, setPeriod] = useState<Period>("today");
+  const [selectedBucketIndex, setSelectedBucketIndex] = useState<number | null>(null);
+  const [chartMetric, setChartMetric] = useState<ChartMetric>("revenue");
   const announcementsQuery = useQuery({
     queryKey: ["global-announcements"],
     queryFn: () => announcementsFn(),
@@ -185,7 +239,10 @@ function Dashboard() {
               table: "transactions",
               filter: `owner_id=eq.${ownerId}`,
             },
-            () => void queryClient.invalidateQueries({ queryKey: ["dashboard-v3"] }),
+            () => {
+              if (period !== "all")
+                void queryClient.invalidateQueries({ queryKey: ["dashboard-v3", period] });
+            },
           )
           .on(
             "postgres_changes",
@@ -195,7 +252,10 @@ function Dashboard() {
               table: "bot_start_events",
               filter: `owner_id=eq.${ownerId}`,
             },
-            () => void queryClient.invalidateQueries({ queryKey: ["dashboard-v3"] }),
+            () => {
+              if (period !== "all")
+                void queryClient.invalidateQueries({ queryKey: ["dashboard-v3", period] });
+            },
           )
           .subscribe((status, error) => {
             if (status === "CHANNEL_ERROR" || status === "TIMED_OUT")
@@ -210,41 +270,35 @@ function Dashboard() {
       active = false;
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [queryClient]);
+  }, [period, queryClient]);
 
   const { data, error, isPending, isFetching, refetch } = useQuery<DashboardData>({
-    queryKey: ["dashboard-v3"],
-    refetchInterval: 30_000,
+    queryKey: ["dashboard-v3", period],
+    refetchInterval: period === "all" ? 5 * 60_000 : 30_000,
     queryFn: async () => {
-      const [tx, starts, users, bots, plans, gateways, activityClears] = await Promise.all([
-        supabase
-          .from("transactions")
-          .select(
-            "id,status,amount_cents,provider_amount_minor,payment_currency,created_at,paid_at,bot_id,plan_id,tg_user_id,store_customer_id",
-          )
-          .eq("kind", "sale")
-          .order("created_at", { ascending: false })
-          .limit(5000),
-        supabase
-          .from("bot_start_events")
-          .select("id,bot_id,tg_user_id,first_name,username,created_at")
-          .order("created_at", { ascending: false })
-          .limit(10000),
-        supabase
-          .from("telegram_users")
-          .select("tg_user_id,first_name,username,created_at,last_seen_at,bot_id")
-          .order("created_at", { ascending: false })
-          .limit(5000),
-        supabase.from("bots").select("id,name,username,active,webhook_url").order("created_at"),
-        supabase.from("plans").select("id,name,price_cents,active").order("position"),
-        supabase.from("gateways").select("id,status,last_balance_cents").neq("status", "removed"),
-        supabase.from("admin_activity_clears").select("scope_key,bot_id,cleared_at"),
-      ]);
-      for (const result of [tx, starts, users, bots, plans, gateways, activityClears]) {
+      const [transactions, starts, users, bots, plans, gateways, activityClears] =
+        await Promise.all([
+          loadSales(period),
+          supabase
+            .from("bot_start_events")
+            .select("id,bot_id,tg_user_id,first_name,username,created_at")
+            .order("created_at", { ascending: false })
+            .limit(10000),
+          supabase
+            .from("telegram_users")
+            .select("tg_user_id,first_name,username,created_at,last_seen_at,bot_id")
+            .order("created_at", { ascending: false })
+            .limit(5000),
+          supabase.from("bots").select("id,name,username,active,webhook_url").order("created_at"),
+          supabase.from("plans").select("id,name,price_cents,active").order("position"),
+          supabase.from("gateways").select("id,status,last_balance_cents").neq("status", "removed"),
+          supabase.from("admin_activity_clears").select("scope_key,bot_id,cleared_at"),
+        ]);
+      for (const result of [starts, users, bots, plans, gateways, activityClears]) {
         if (result.error) throw result.error;
       }
       return {
-        transactions: tx.data ?? [],
+        transactions,
         startEvents: starts.data ?? [],
         users: users.data ?? [],
         bots: bots.data ?? [],
@@ -255,7 +309,8 @@ function Dashboard() {
     },
   });
 
-  const [from, to] = range(period);
+  const transactions = data?.transactions ?? [];
+  const [from, to] = range(period, transactions);
   const inRange = (value: string | null) => {
     if (!value) return false;
     const time = new Date(value).getTime();
@@ -279,7 +334,6 @@ function Dashboard() {
   };
   const transactionActivityAt = (tx: DashboardTransaction) =>
     tx.status === "paid" ? (tx.paid_at ?? tx.created_at) : tx.created_at;
-  const transactions = data?.transactions ?? [];
   const visibleSales = transactions.filter(
     (tx) =>
       inRange(tx.created_at) &&
@@ -288,14 +342,6 @@ function Dashboard() {
   const paid = transactions.filter(
     (tx) => tx.status === "paid" && inRange(tx.paid_at ?? tx.created_at),
   );
-  const todayStart = new Date();
-  todayStart.setHours(0, 0, 0, 0);
-  const paidToday = transactions.filter(
-    (tx) =>
-      tx.status === "paid" &&
-      new Date(tx.paid_at ?? tx.created_at).getTime() >= todayStart.getTime(),
-  );
-  const activeClients = (data?.users ?? []).filter((user) => inRange(user.last_seen_at)).length;
   const pending = visibleSales.filter((tx) =>
     ["pending", "creating", "processing"].includes(tx.status),
   );
@@ -307,6 +353,8 @@ function Dashboard() {
   const paidUsd = paid.filter((tx) => tx.payment_currency === "USD");
   const paidEur = paid.filter((tx) => tx.payment_currency === "EUR");
   const revenue = paidBrl.reduce((sum: number, tx) => sum + Number(tx.amount_cents || 0), 0);
+  const fees = paidBrl.reduce((sum: number, tx) => sum + Number(tx.fee_cents || 0), 0);
+  const netRevenue = revenue - fees;
   const pendingBrl = pending.filter((tx) => !["USD", "EUR"].includes(tx.payment_currency ?? ""));
   const pendingAmount = pendingBrl.reduce(
     (sum: number, tx) => sum + Number(tx.amount_cents || 0),
@@ -326,9 +374,6 @@ function Dashboard() {
     "Expiradas/falhas": "var(--destructive)",
   };
   const chargeCount = chargeStatusData.reduce((total, item) => total + item.value, 0);
-  const conversionRate = startEvents.length
-    ? Math.round((visiblePaid.length / startEvents.length) * 1000) / 10
-    : 0;
   const ticket = paidBrl.length ? Math.round(revenue / paidBrl.length) : 0;
   const activeBots = (data?.bots ?? []).filter((bot) => bot.active && bot.webhook_url).length;
   const gatewayBalance = (data?.gateways ?? []).reduce(
@@ -336,21 +381,89 @@ function Dashboard() {
     0,
   );
 
-  const bucketCount = period === "1y" ? 12 : Number.parseInt(period, 10);
-  const daily = Array.from({ length: bucketCount }, (_, index) => {
-    const date = new Date();
-    date.setHours(0, 0, 0, 0);
-    if (period === "1y") {
-      date.setDate(1);
-      date.setMonth(date.getMonth() - (bucketCount - index - 1));
-    } else {
-      date.setDate(date.getDate() - (bucketCount - index - 1));
+  const now = new Date();
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const chartBuckets = (() => {
+    if (period === "today" || period === "yesterday") {
+      const day = new Date(today);
+      if (period === "yesterday") day.setDate(day.getDate() - 1);
+      const count = period === "today" ? Math.min(12, Math.floor(now.getHours() / 2) + 1) : 12;
+      return Array.from({ length: count }, (_, index) => {
+        const start = new Date(day);
+        start.setHours(index * 2);
+        const end = new Date(start);
+        end.setHours(end.getHours() + 2);
+        return {
+          start,
+          end: period === "today" && end > now ? new Date(now.getTime() + 1) : end,
+          day: `${String(index * 2).padStart(2, "0")}:00`,
+        };
+      });
     }
-    const matchesBucket = (value: string) => {
-      const eventDate = new Date(value);
-      return period === "1y"
-        ? eventDate.getFullYear() === date.getFullYear() && eventDate.getMonth() === date.getMonth()
-        : eventDate.toDateString() === date.toDateString();
+
+    if (period === "7d" || period === "month") {
+      const firstDay = new Date(today);
+      if (period === "7d") firstDay.setDate(firstDay.getDate() - 6);
+      else firstDay.setDate(1);
+      const dayCount = period === "7d" ? 7 : today.getDate();
+      return Array.from({ length: dayCount }, (_, index) => {
+        const start = new Date(firstDay);
+        start.setDate(start.getDate() + index);
+        const end = new Date(start);
+        end.setDate(end.getDate() + 1);
+        return {
+          start,
+          end,
+          day:
+            period === "7d"
+              ? start.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "")
+              : start.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }),
+        };
+      });
+    }
+
+    const earliestTimestamp = transactions.reduce((minimum, tx) => {
+      const timestamp = new Date(tx.created_at).getTime();
+      return Number.isFinite(timestamp) ? Math.min(minimum, timestamp) : minimum;
+    }, Number.POSITIVE_INFINITY);
+    const earliest = Number.isFinite(earliestTimestamp) ? new Date(earliestTimestamp) : today;
+    const firstMonth = new Date(earliest.getFullYear(), earliest.getMonth(), 1);
+    const monthCount = Math.max(
+      1,
+      (today.getFullYear() - firstMonth.getFullYear()) * 12 +
+        today.getMonth() -
+        firstMonth.getMonth() +
+        1,
+    );
+    const monthsPerBucket = Math.max(1, Math.ceil(monthCount / 24));
+    return Array.from({ length: Math.ceil(monthCount / monthsPerBucket) }, (_, index) => {
+      const offset = index * monthsPerBucket;
+      const start = new Date(firstMonth.getFullYear(), firstMonth.getMonth() + offset, 1);
+      const end = new Date(
+        firstMonth.getFullYear(),
+        firstMonth.getMonth() + Math.min(offset + monthsPerBucket, monthCount),
+        1,
+      );
+      const lastMonth = new Date(end.getFullYear(), end.getMonth() - 1, 1);
+      const startLabel = start
+        .toLocaleDateString("pt-BR", { month: "short", year: "2-digit" })
+        .replace(".", "");
+      const endLabel = lastMonth
+        .toLocaleDateString("pt-BR", { month: "short", year: "2-digit" })
+        .replace(".", "");
+      return {
+        start,
+        end,
+        day: start.getTime() === lastMonth.getTime() ? startLabel : `${startLabel}–${endLabel}`,
+      };
+    });
+  })();
+  const daily = chartBuckets.map(({ start, end, day }) => {
+    const matchesBucket = (value: string | null) => {
+      if (!value) return false;
+      const time = new Date(value).getTime();
+      return time >= start.getTime() && time < end.getTime();
     };
     const bucketTransactions = transactions.filter(
       (tx) =>
@@ -361,6 +474,10 @@ function Dashboard() {
     const bucketTransactionsBrl = bucketTransactions.filter(
       (tx) => !["USD", "EUR"].includes(tx.payment_currency ?? ""),
     );
+    const bucketFees = bucketTransactionsBrl.reduce(
+      (sum: number, tx) => sum + Number(tx.fee_cents || 0),
+      0,
+    );
     const bucketStarts = (data?.startEvents ?? []).filter(
       (event) =>
         matchesBucket(event.created_at) && isAfterActivityClear(event.bot_id, event.created_at),
@@ -368,23 +485,90 @@ function Dashboard() {
     const bucketLeads = (data?.users ?? []).filter(
       (user) => matchesBucket(user.created_at) && inRange(user.created_at),
     ).length;
+    const bucketPending = pending.filter((tx) => matchesBucket(tx.created_at)).length;
     const bucketSales = bucketTransactions.filter((tx) =>
       isAfterActivityClear(tx.bot_id, transactionActivityAt(tx)),
     ).length;
     return {
-      day:
-        period === "1y"
-          ? date.toLocaleDateString("pt-BR", { month: "short" })
-          : date.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }),
+      day,
+      start,
+      end,
       revenue:
         bucketTransactionsBrl.reduce((sum: number, tx) => sum + Number(tx.amount_cents || 0), 0) /
         100,
+      fees: bucketFees / 100,
+      balance:
+        bucketTransactionsBrl.reduce((sum: number, tx) => sum + Number(tx.amount_cents || 0), 0) /
+          100 -
+        bucketFees / 100,
       starts: bucketStarts,
       sales: bucketSales,
+      pending: bucketPending,
       leads: bucketLeads,
       conversion: bucketStarts ? (bucketSales / bucketStarts) * 100 : 0,
     };
   });
+  const selectedBucket = selectedBucketIndex === null ? null : (daily[selectedBucketIndex] ?? null);
+  const salesDetailRange =
+    period === "today" || period === "yesterday"
+      ? (() => {
+          const start = new Date();
+          start.setHours(0, 0, 0, 0);
+          if (period === "yesterday") start.setDate(start.getDate() - 1);
+          const end = new Date(start);
+          end.setDate(end.getDate() + 1);
+          return { start, end };
+        })()
+      : selectedBucket
+        ? { start: selectedBucket.start, end: selectedBucket.end }
+        : null;
+  const selectedDaySales = salesDetailRange
+    ? transactions.filter((tx) => {
+        if (tx.status !== "paid") return false;
+        const timestamp = new Date(tx.paid_at ?? tx.created_at).getTime();
+        return (
+          timestamp >= salesDetailRange.start.getTime() &&
+          timestamp < salesDetailRange.end.getTime()
+        );
+      })
+    : [];
+  const selectedDayBrl = selectedDaySales.filter(
+    (tx) => !["USD", "EUR"].includes(tx.payment_currency ?? ""),
+  );
+  const selectedDayUsd = selectedDaySales.filter((tx) => tx.payment_currency === "USD");
+  const selectedDayEur = selectedDaySales.filter((tx) => tx.payment_currency === "EUR");
+  const selectedDayRevenueBrl = selectedDayBrl.reduce(
+    (sum: number, tx) => sum + Number(tx.amount_cents || 0),
+    0,
+  );
+  const selectedDayFeesBrl = selectedDayBrl.reduce(
+    (sum: number, tx) => sum + Number(tx.fee_cents || 0),
+    0,
+  );
+  const selectedDayPending = salesDetailRange
+    ? transactions.filter((tx) => {
+        if (!["pending", "creating", "processing"].includes(tx.status)) return false;
+        const timestamp = new Date(tx.created_at).getTime();
+        return (
+          timestamp >= salesDetailRange.start.getTime() &&
+          timestamp < salesDetailRange.end.getTime()
+        );
+      }).length
+    : 0;
+  const selectedDayLabel =
+    period === "today"
+      ? "hoje"
+      : period === "yesterday"
+        ? "ontem"
+        : selectedBucket
+          ? period === "all"
+            ? selectedBucket.day
+            : selectedBucket.start.toLocaleDateString("pt-BR", {
+                day: "2-digit",
+                month: "long",
+                year: "numeric",
+              })
+          : "";
 
   const planPerformance = (data?.plans ?? [])
     .map((plan) => {
@@ -498,6 +682,12 @@ function Dashboard() {
     { name: "EUR", value: paidEur.length, color: "var(--chart-3)" },
   ];
   const hasCurrencyData = currencyData.some((item) => item.value > 0);
+  const chartMetricConfig: Record<ChartMetric, { label: string; color: string }> = {
+    revenue: { label: "Receita", color: "var(--primary)" },
+    fees: { label: "Despesas (taxas)", color: "var(--chart-4)" },
+    balance: { label: "Saldo", color: "var(--chart-2)" },
+  };
+  const periodLabel = periods.find((item) => item.k === period)?.l ?? "Hoje";
 
   return (
     <div className="dashboard-page space-y-5 sm:space-y-7">
@@ -631,33 +821,33 @@ function Dashboard() {
               icon={CircleDollarSign}
               label="Faturamento BRL"
               value={brl(revenue)}
-              hint={`${paidBrl.length} venda(s) no período`}
+              hint={`${paidBrl.length} venda(s) em ${periodLabel.toLowerCase()}`}
               tone="primary"
               trend={daily.map((item) => item.revenue)}
             />
             <Metric
               icon={ShoppingCart}
-              label="Vendas hoje"
-              value={paidToday.length}
-              hint="Pagamentos aprovados"
+              label={period === "today" ? "Vendas hoje" : "Vendas aprovadas"}
+              value={paid.length}
+              hint={`No período: ${periodLabel.toLowerCase()}`}
               tone="accent"
               trend={daily.map((item) => item.sales)}
             />
             <Metric
-              icon={UsersRound}
-              label="Clientes ativos"
-              value={activeClients}
-              hint="Ativos no período selecionado"
+              icon={TrendingUp}
+              label="Lucro líquido"
+              value={brl(netRevenue)}
+              hint="Receita BRL menos taxas do gateway"
               tone="mint"
-              trend={daily.map((item) => item.leads)}
+              trend={daily.map((item) => item.balance)}
             />
             <Metric
-              icon={TrendingUp}
-              label="Conversão"
-              value={`${conversionRate}%`}
-              hint={`${startEvents.length} início(s) do bot`}
+              icon={Receipt}
+              label="Pendentes"
+              value={pending.length}
+              hint={`${brl(pendingAmount)} aguardando pagamento`}
               tone="amber"
-              trend={daily.map((item) => item.conversion)}
+              trend={daily.map((item) => item.pending)}
             />
           </section>
 
@@ -666,8 +856,8 @@ function Dashboard() {
             className="grid gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(19rem,0.9fr)]"
           >
             <Panel
-              title="Seu faturamento"
-              subtitle="Vendas pagas · valores em BRL"
+              title={`Receita × despesas — ${period === "all" ? "histórico completo" : periodLabel}`}
+              subtitle="Vendas aprovadas em BRL · despesas consideram taxas registradas"
               icon={TrendingUp}
               actions={
                 <div className="flex items-center gap-1 rounded-full border border-border/70 bg-background/70 p-1">
@@ -675,7 +865,11 @@ function Dashboard() {
                     <button
                       key={item.k}
                       type="button"
-                      onClick={() => setPeriod(item.k)}
+                      onClick={() => {
+                        setPeriod(item.k);
+                        setSelectedBucketIndex(null);
+                      }}
+                      aria-pressed={period === item.k}
                       className={cn(
                         "rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors sm:px-3 sm:text-xs",
                         period === item.k
@@ -689,13 +883,43 @@ function Dashboard() {
                 </div>
               }
             >
+              <div
+                className="mb-3 flex flex-wrap gap-1.5"
+                role="group"
+                aria-label="Métrica do gráfico"
+              >
+                {(Object.keys(chartMetricConfig) as ChartMetric[]).map((metric) => (
+                  <button
+                    key={metric}
+                    type="button"
+                    onClick={() => setChartMetric(metric)}
+                    aria-pressed={chartMetric === metric}
+                    className={cn(
+                      "rounded-full border px-3 py-1 text-[10px] font-semibold transition-colors sm:text-xs",
+                      chartMetric === metric
+                        ? "border-primary/40 bg-primary/10 text-foreground"
+                        : "border-border/70 text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {chartMetricConfig[metric].label}
+                  </button>
+                ))}
+              </div>
               <div className="h-56 sm:h-64">
                 <ResponsiveContainer>
                   <AreaChart data={daily} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
                     <defs>
-                      <linearGradient id="revenue-fill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.5} />
-                        <stop offset="100%" stopColor="var(--primary)" stopOpacity={0.01} />
+                      <linearGradient id="selected-chart-fill" x1="0" y1="0" x2="0" y2="1">
+                        <stop
+                          offset="0%"
+                          stopColor={chartMetricConfig[chartMetric].color}
+                          stopOpacity={0.5}
+                        />
+                        <stop
+                          offset="100%"
+                          stopColor={chartMetricConfig[chartMetric].color}
+                          stopOpacity={0.01}
+                        />
                       </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
@@ -719,15 +943,18 @@ function Dashboard() {
                     <Tooltip
                       contentStyle={tooltipStyle}
                       cursor={false}
-                      formatter={(value) => [brl(Math.round(Number(value) * 100)), "Faturamento"]}
+                      formatter={(value) => [
+                        brl(Math.round(Number(value) * 100)),
+                        chartMetricConfig[chartMetric].label,
+                      ]}
                     />
                     <Area
                       type="monotone"
-                      dataKey="revenue"
-                      stroke="var(--primary)"
+                      dataKey={chartMetric}
+                      stroke={chartMetricConfig[chartMetric].color}
                       strokeWidth={3}
                       strokeLinecap="round"
-                      fill="url(#revenue-fill)"
+                      fill="url(#selected-chart-fill)"
                       activeDot={{ r: 5, strokeWidth: 3, stroke: "var(--card)" }}
                       animationDuration={900}
                       animationEasing="ease-out"
@@ -735,6 +962,29 @@ function Dashboard() {
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
+              {period !== "today" && period !== "yesterday" ? (
+                <div
+                  className="mt-2 flex gap-1.5 overflow-x-auto pb-1"
+                  aria-label="Selecionar data no gráfico"
+                >
+                  {daily.map((point, index) => (
+                    <button
+                      key={`${point.day}-${index}`}
+                      type="button"
+                      onClick={() => setSelectedBucketIndex(index)}
+                      aria-pressed={selectedBucketIndex === index}
+                      className={cn(
+                        "min-w-10 shrink-0 rounded-lg border px-2.5 py-1.5 text-[10px] font-semibold transition-colors",
+                        selectedBucketIndex === index
+                          ? "border-primary/50 bg-primary/15 text-primary"
+                          : "border-border/70 bg-background/50 text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {point.day}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </Panel>
 
             <section className="glass flex h-96 min-h-0 min-w-0 max-h-[60vh] flex-col overflow-hidden rounded-2xl p-4 sm:p-5">
@@ -795,6 +1045,62 @@ function Dashboard() {
               )}
             </section>
           </section>
+
+          {salesDetailRange ? (
+            <Panel
+              title={`Vendas de ${selectedDayLabel}`}
+              subtitle="Aprovadas por moeda · sem listar cada transação"
+              icon={Receipt}
+            >
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="rounded-xl border border-border/70 bg-background/40 p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    BRL · {selectedDayBrl.length} venda(s)
+                  </p>
+                  <p className="num mt-1 text-lg font-bold text-primary">
+                    {brl(selectedDayRevenueBrl)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border/70 bg-background/40 p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    USD · {selectedDayUsd.length} venda(s)
+                  </p>
+                  <p className="num mt-1 text-lg font-bold">
+                    {formatInternational(
+                      selectedDayUsd.reduce(
+                        (sum: number, tx) => sum + Number(tx.provider_amount_minor ?? 0),
+                        0,
+                      ),
+                      "USD",
+                    )}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border/70 bg-background/40 p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    EUR · {selectedDayEur.length} venda(s)
+                  </p>
+                  <p className="num mt-1 text-lg font-bold">
+                    {formatInternational(
+                      selectedDayEur.reduce(
+                        (sum: number, tx) => sum + Number(tx.provider_amount_minor ?? 0),
+                        0,
+                      ),
+                      "EUR",
+                    )}
+                  </p>
+                </div>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span>
+                  Lucro BRL após taxas:{" "}
+                  <strong className="num text-foreground">
+                    {brl(selectedDayRevenueBrl - selectedDayFeesBrl)}
+                  </strong>
+                </span>
+                <span>{selectedDayPending} cobrança(s) aguardando pagamento</span>
+              </div>
+            </Panel>
+          ) : null}
 
           <section className="grid gap-4 xl:grid-cols-3">
             <Panel
@@ -974,8 +1280,8 @@ function Dashboard() {
                   </div>
                 </Panel>
                 <Panel
-                  title="Starts e vendas por dia"
-                  subtitle={periods.find((item) => item.k === period)?.l ?? ""}
+                  title="Starts e vendas no período"
+                  subtitle={`Agrupamento: ${periodLabel}`}
                   icon={UserPlus}
                 >
                   <div className="h-56">
