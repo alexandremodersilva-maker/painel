@@ -38,7 +38,11 @@ const translations = {
     storageWarning:
       "Não foi possível salvar o acesso neste navegador. Evite fechar a página para não perder a conversa.",
     close: "Fechar atendimento",
-    error: "Não foi possível carregar o atendimento. Tente novamente.",
+    loadError: "Não foi possível carregar as mensagens. Tente novamente.",
+    startError: "Não foi possível abrir o chamado. Verifique os dados e tente novamente.",
+    sendError: "Não foi possível enviar a mensagem. Tente novamente.",
+    migrationRequired:
+      "O atendimento da loja está sendo atualizado. Avise a equipe e tente novamente mais tarde.",
     required: "Preencha seu nome, e-mail, WhatsApp e mensagem.",
   },
   en: {
@@ -60,7 +64,11 @@ const translations = {
     storageWarning:
       "We couldn't save access in this browser. Keep this page open so you don't lose the conversation.",
     close: "Close support",
-    error: "We couldn't load support. Please try again.",
+    loadError: "We couldn't load the messages. Please try again.",
+    startError: "We couldn't open the request. Check your details and try again.",
+    sendError: "We couldn't send the message. Please try again.",
+    migrationRequired:
+      "The store's support system is being updated. Please notify the team and try again later.",
     required: "Enter your name, email, WhatsApp, and message.",
   },
   es: {
@@ -82,7 +90,11 @@ const translations = {
     storageWarning:
       "No pudimos guardar el acceso en este navegador. Mantén esta página abierta para no perder la conversación.",
     close: "Cerrar atención",
-    error: "No pudimos cargar la atención. Inténtalo de nuevo.",
+    loadError: "No pudimos cargar los mensajes. Inténtalo de nuevo.",
+    startError: "No pudimos abrir la solicitud. Revisa tus datos e inténtalo de nuevo.",
+    sendError: "No pudimos enviar el mensaje. Inténtalo de nuevo.",
+    migrationRequired:
+      "El sistema de atención de la tienda se está actualizando. Avísale al equipo e inténtalo más tarde.",
     required: "Completa tu nombre, correo electrónico, WhatsApp y mensaje.",
   },
 } as const;
@@ -124,9 +136,9 @@ export function StorefrontSupportWidget({ slug, locale, accentClass, enabled }: 
         window.localStorage.removeItem(credentialKey(slug));
       }
     } catch {
-      setError(copy.error);
+      setError(copy.loadError);
     }
-  }, [slug, copy.error]);
+  }, [slug, copy.loadError]);
 
   useEffect(() => {
     if (!open || !credential) return;
@@ -139,7 +151,7 @@ export function StorefrontSupportWidget({ slug, locale, accentClass, enabled }: 
           setError("");
         }
       } catch {
-        if (active) setError(copy.error);
+        if (active) setError(copy.loadError);
       }
     };
     void load();
@@ -148,7 +160,7 @@ export function StorefrontSupportWidget({ slug, locale, accentClass, enabled }: 
       active = false;
       window.clearInterval(interval);
     };
-  }, [open, credential, getConversationFn, copy.error]);
+  }, [open, credential, getConversationFn, copy.loadError]);
 
   if (!enabled) return null;
 
@@ -180,8 +192,12 @@ export function StorefrontSupportWidget({ slug, locale, accentClass, enabled }: 
       } catch {
         setError(copy.storageWarning);
       }
-    } catch {
-      setError(copy.error);
+    } catch (cause) {
+      setError(
+        cause instanceof Error && cause.message === "STORE_SUPPORT_MIGRATION_REQUIRED"
+          ? copy.migrationRequired
+          : copy.startError,
+      );
     } finally {
       setBusy(false);
     }
@@ -193,12 +209,13 @@ export function StorefrontSupportWidget({ slug, locale, accentClass, enabled }: 
     setBusy(true);
     setError("");
     try {
-      await sendMessageFn({ data: { ...credential, message: draft } });
+      const sentMessage = await sendMessageFn({ data: { ...credential, message: draft } });
       setDraft("");
-      const result = await getConversationFn({ data: credential });
-      setConversation(result);
+      setConversation((current) =>
+        current ? { ...current, messages: [...current.messages, sentMessage] } : current,
+      );
     } catch {
-      setError(copy.error);
+      setError(copy.sendError);
     } finally {
       setBusy(false);
     }

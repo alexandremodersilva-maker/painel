@@ -76,7 +76,16 @@ export const createStoreSupportTicket = createServerFn({ method: "POST" })
       })
       .select("id, status, initial_message, created_at")
       .single();
-    if (error) throw new Error(`Não foi possível abrir o chamado: ${error.message}`);
+    if (error) {
+      if (["PGRST204", "42703"].includes(error.code) && /customer_whatsapp/i.test(error.message)) {
+        console.error("Store-support WhatsApp migration is missing.", {
+          code: error.code,
+          message: error.message,
+        });
+        throw new Error("STORE_SUPPORT_MIGRATION_REQUIRED");
+      }
+      throw new Error(`Não foi possível abrir o chamado: ${error.message}`);
+    }
 
     try {
       const { sendStoreSupportTicketPushNotification } = await import("@/lib/notifications.server");

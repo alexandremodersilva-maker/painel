@@ -71,7 +71,7 @@ const periods = [
   { k: "all", l: "Tudo" },
 ] as const;
 type Period = (typeof periods)[number]["k"];
-type ChartMetric = "revenue" | "fees" | "balance";
+type ChartMetric = "revenue" | "fees" | "balance" | "starts";
 type DashboardTransaction = Pick<
   Database["public"]["Tables"]["transactions"]["Row"],
   | "id"
@@ -207,6 +207,30 @@ async function loadSales(period: Period): Promise<DashboardTransaction[]> {
   return sales.reverse();
 }
 
+async function loadStartEvents(ownerId: string, period: Period): Promise<DashboardStartEvent[]> {
+  const pageSize = 1000;
+  const events: DashboardStartEvent[] = [];
+  for (let offset = 0; ; offset += pageSize) {
+    let query = supabase
+      .from("bot_start_events")
+      .select("id,bot_id,tg_user_id,first_name,username,created_at")
+      .eq("owner_id", ownerId);
+    if (period !== "all") {
+      const { start, end } = periodDateRange(period);
+      query = query.gte("created_at", start.toISOString()).lt("created_at", end.toISOString());
+    }
+    const { data, error } = await query
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    const page = data ?? [];
+    events.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return events.reverse();
+}
+
 function Dashboard() {
   const { user } = Route.useRouteContext();
   const { data: profile } = useProfile(user.id);
@@ -280,14 +304,10 @@ function Dashboard() {
       placeholderData: (previousData) => previousData,
       refetchInterval: period === "all" ? 5 * 60_000 : 30_000,
       queryFn: async () => {
-        const [transactions, starts, users, bots, plans, gateways, activityClears] =
+        const [transactions, startEvents, users, bots, plans, gateways, activityClears] =
           await Promise.all([
             loadSales(period),
-            supabase
-              .from("bot_start_events")
-              .select("id,bot_id,tg_user_id,first_name,username,created_at")
-              .order("created_at", { ascending: false })
-              .limit(10000),
+            loadStartEvents(user.id, period),
             supabase
               .from("telegram_users")
               .select("tg_user_id,first_name,username,created_at,last_seen_at,bot_id")
@@ -301,12 +321,12 @@ function Dashboard() {
               .neq("status", "removed"),
             supabase.from("admin_activity_clears").select("scope_key,bot_id,cleared_at"),
           ]);
-        for (const result of [starts, users, bots, plans, gateways, activityClears]) {
+        for (const result of [users, bots, plans, gateways, activityClears]) {
           if (result.error) throw result.error;
         }
         return {
           transactions,
-          startEvents: starts.data ?? [],
+          startEvents,
           users: users.data ?? [],
           bots: bots.data ?? [],
           plans: plans.data ?? [],
@@ -369,6 +389,7 @@ function Dashboard() {
   const visiblePaid = paid.filter((tx) =>
     isAfterActivityClear(tx.bot_id, transactionActivityAt(tx)),
   );
+  const startCount = startEvents.length;
   const chargeStatusData = [
     { name: "Pagas", value: visiblePaid.length },
     { name: "Pendentes", value: pending.length },
@@ -707,6 +728,11 @@ function Dashboard() {
       color: "#facc15",
       description: "Receita em BRL menos as taxas registradas do gateway.",
     },
+    starts: {
+      label: "Starts",
+      color: "#60a5fa",
+      description: "Pessoas que iniciaram uma conversa com seus bots no período selecionado.",
+    },
   };
   const periodLabel = periods.find((item) => item.k === period)?.l ?? "Hoje";
 
@@ -845,7 +871,7 @@ function Dashboard() {
               Não foi possível atualizar agora. Exibindo os últimos dados carregados.
             </div>
           ) : null}
-          <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <section className="grid grid-cols-2 gap-3 xl:grid-cols-5">
             <Metric
               icon={CircleDollarSign}
               label="Faturamento BRL"
@@ -882,6 +908,18 @@ function Dashboard() {
               tone="rose"
               trend={daily.map((item) => item.pending)}
             />
+            <Metric
+              icon={UserPlus}
+              label={period === "today" ? "Starts hoje" : "Starts no período"}
+              value={startCount}
+              hint={
+                startCount
+                  ? `${visiblePaid.length} venda(s) aprovada(s) no período`
+                  : "Aguardando novos /start"
+              }
+              tone="sky"
+              trend={daily.map((item) => item.starts)}
+            />
           </section>
 
           <section
@@ -889,7 +927,7 @@ function Dashboard() {
             className="grid gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(19rem,0.9fr)]"
           >
             <Panel
-              title={`Desempenho financeiro — ${period === "all" ? "histórico completo" : periodLabel}`}
+              title={`Visão da operação — ${period === "all" ? "histórico completo" : periodLabel}`}
               subtitle={
                 isPlaceholderData
                   ? `Atualizando para ${periodLabel.toLowerCase()}…`
@@ -979,13 +1017,19 @@ function Dashboard() {
                       width={54}
                       tickLine={false}
                       axisLine={false}
-                      tickFormatter={(value: number) => formatCompactBrl(value)}
+                      tickFormatter={(value: number) =>
+                        chartMetric === "starts"
+                          ? new Intl.NumberFormat("pt-BR", { notation: "compact" }).format(value)
+                          : formatCompactBrl(value)
+                      }
                     />
                     <Tooltip
                       contentStyle={tooltipStyle}
                       cursor={false}
                       formatter={(value) => [
-                        brl(Math.round(Number(value) * 100)),
+                        chartMetric === "starts"
+                          ? Math.round(Number(value)).toLocaleString("pt-BR")
+                          : brl(Math.round(Number(value) * 100)),
                         chartMetricConfig[chartMetric].label,
                       ]}
                     />
@@ -1407,7 +1451,7 @@ function Metric({
   label: string;
   value: string | number;
   hint: string;
-  tone: "cyan" | "violet" | "amber" | "rose";
+  tone: "cyan" | "violet" | "amber" | "rose" | "sky";
   trend: number[];
 }) {
   const tones = {
@@ -1415,6 +1459,7 @@ function Metric({
     violet: { icon: "bg-violet-400/15 text-violet-300", line: "#a78bfa" },
     amber: { icon: "bg-amber-400/15 text-amber-300", line: "#fbbf24" },
     rose: { icon: "bg-rose-400/15 text-rose-300", line: "#fb7185" },
+    sky: { icon: "bg-sky-400/15 text-sky-300", line: "#60a5fa" },
   };
   const sparkline = trend.map((item) => ({ value: item }));
   const toneStyle = tones[tone];
