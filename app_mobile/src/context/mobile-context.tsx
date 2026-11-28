@@ -29,6 +29,7 @@ export type BotSummary = {
 type TransactionSummary = {
   id: string;
   amount_cents: number;
+  fee_cents: number;
   provider_amount_minor: number | null;
   payment_currency: string | null;
   status: string;
@@ -64,6 +65,29 @@ type MobileContextValue = {
 };
 
 const MobileContext = createContext<MobileContextValue | null>(null);
+
+async function loadAllTransactions(client: SupabaseClient): Promise<TransactionSummary[]> {
+  const pageSize = 1000;
+  const transactions: TransactionSummary[] = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await client
+      .from("transactions")
+      .select("id,amount_cents,fee_cents,provider_amount_minor,payment_currency,status,created_at,paid_at")
+      .eq("kind", "sale")
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    const page = (data ?? []) as TransactionSummary[];
+    transactions.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return transactions.sort(
+    (left, right) =>
+      new Date(right.created_at).getTime() - new Date(left.created_at).getTime() ||
+      right.id.localeCompare(left.id),
+  );
+}
 
 export function MobileProvider({ children }: { children: ReactNode }) {
   const [client, setClient] = useState<SupabaseClient | null>(null);
@@ -159,12 +183,7 @@ export function MobileProvider({ children }: { children: ReactNode }) {
           .from("bots")
           .select("*")
           .order("created_at"),
-        client
-          .from("transactions")
-          .select("id,amount_cents,provider_amount_minor,payment_currency,status,created_at,paid_at")
-          .eq("kind", "sale")
-          .order("created_at", { ascending: false })
-          .limit(5000),
+        loadAllTransactions(client),
         client
           .from("telegram_users")
           .select("bot_id,tg_user_id,first_name,username,created_at")
@@ -175,14 +194,14 @@ export function MobileProvider({ children }: { children: ReactNode }) {
           .select("last_balance_cents")
           .neq("status", "removed"),
       ]);
-      const error = bots.error ?? transactions.error ?? users.error ?? gateways.error;
+      const error = bots.error ?? users.error ?? gateways.error;
       if (error) throw error;
       if (request !== requestId.current) return;
       setDashboardState({
         userId,
         data: {
           bots: (bots.data ?? []) as BotSummary[],
-          transactions: (transactions.data ?? []) as TransactionSummary[],
+          transactions,
           users: (users.data ?? []) as TelegramUserSummary[],
           balances: (gateways.data ?? []) as DashboardData["balances"],
         },
