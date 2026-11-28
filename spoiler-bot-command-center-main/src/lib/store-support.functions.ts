@@ -11,6 +11,16 @@ const slugSchema = z
 const ticketIdSchema = z.string().uuid();
 const localeSchema = z.enum(["pt-BR", "en", "es"]);
 const messageSchema = z.string().trim().min(1).max(4000);
+const whatsappSchema = z
+  .string()
+  .trim()
+  .min(9)
+  .max(30)
+  .regex(/^\+[1-9][0-9\s().-]{7,28}$/)
+  .refine((value) => {
+    const digits = value.replace(/\D/g, "").length;
+    return digits >= 8 && digits <= 15;
+  });
 const ticketCredentialSchema = z.object({
   ticketId: ticketIdSchema,
   accessToken: z.string().min(40).max(100),
@@ -31,6 +41,7 @@ export const createStoreSupportTicket = createServerFn({ method: "POST" })
         slug: slugSchema,
         name: z.string().trim().min(1).max(100),
         email: z.string().trim().email().max(254),
+        whatsapp: whatsappSchema,
         locale: localeSchema,
         message: messageSchema,
       })
@@ -49,6 +60,7 @@ export const createStoreSupportTicket = createServerFn({ method: "POST" })
     if (!store) throw new Error("Esta loja não está disponível para atendimento.");
 
     const accessToken = randomBytes(32).toString("base64url");
+    const customerWhatsapp = `+${data.whatsapp.replace(/\D/g, "")}`;
     const { data: ticket, error } = await supabaseAdmin
       .from("store_support_tickets")
       .insert({
@@ -56,6 +68,7 @@ export const createStoreSupportTicket = createServerFn({ method: "POST" })
         store_slug: store.store_slug ?? data.slug,
         customer_name: data.name,
         customer_email: data.email.toLowerCase(),
+        customer_whatsapp: customerWhatsapp,
         locale: data.locale,
         access_token_hash: hashAccessToken(accessToken),
         initial_message: data.message,
@@ -64,6 +77,22 @@ export const createStoreSupportTicket = createServerFn({ method: "POST" })
       .select("id, status, initial_message, created_at")
       .single();
     if (error) throw new Error(`Não foi possível abrir o chamado: ${error.message}`);
+
+    try {
+      const { sendStoreSupportTicketPushNotification } = await import("@/lib/notifications.server");
+      await sendStoreSupportTicketPushNotification({
+        userId: store.owner_id,
+        ticketId: ticket.id,
+        storeSlug: store.store_slug ?? data.slug,
+        customerName: data.name,
+        customerWhatsapp,
+      });
+    } catch (notificationError) {
+      console.error("Could not notify the store owner about a new support ticket.", {
+        ticketId: ticket.id,
+        error: notificationError,
+      });
+    }
 
     return {
       ticketId: ticket.id,
@@ -163,7 +192,7 @@ export const listStoreSupportTickets = createServerFn({ method: "GET" })
     const { data, error } = await supabaseAdmin
       .from("store_support_tickets")
       .select(
-        "id, store_slug, customer_name, customer_email, locale, status, initial_message, last_message, created_at, updated_at",
+        "id, store_slug, customer_name, customer_email, customer_whatsapp, locale, status, initial_message, last_message, created_at, updated_at",
       )
       .eq("owner_id", context.userId)
       .order("updated_at", { ascending: false })
@@ -180,7 +209,7 @@ export const getAdminStoreSupportConversation = createServerFn({ method: "GET" }
     const { data: ticket, error } = await supabaseAdmin
       .from("store_support_tickets")
       .select(
-        "id, store_slug, customer_name, customer_email, locale, status, initial_message, created_at",
+        "id, store_slug, customer_name, customer_email, customer_whatsapp, locale, status, initial_message, created_at",
       )
       .eq("id", data.ticketId)
       .eq("owner_id", context.userId)

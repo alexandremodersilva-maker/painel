@@ -25,6 +25,9 @@ const translations = {
     subtitle: "Uma pessoa da equipe responderá por aqui.",
     name: "Seu nome",
     email: "Seu e-mail",
+    whatsapp: "Seu WhatsApp",
+    whatsappHint: "Inclua o código do país. Exemplo: +55 11 99999-9999.",
+    whatsappPlaceholder: "+55 11 99999-9999",
     firstMessage: "Como podemos ajudar?",
     message: "Escreva sua mensagem...",
     start: "Enviar mensagem",
@@ -36,7 +39,7 @@ const translations = {
       "Não foi possível salvar o acesso neste navegador. Evite fechar a página para não perder a conversa.",
     close: "Fechar atendimento",
     error: "Não foi possível carregar o atendimento. Tente novamente.",
-    required: "Preencha seu nome, e-mail e mensagem.",
+    required: "Preencha seu nome, e-mail, WhatsApp e mensagem.",
   },
   en: {
     button: "Support",
@@ -44,6 +47,9 @@ const translations = {
     subtitle: "A member of our team will reply here.",
     name: "Your name",
     email: "Your email",
+    whatsapp: "Your WhatsApp",
+    whatsappHint: "Include the country code. Example: +1 415 555 0134.",
+    whatsappPlaceholder: "+1 415 555 0134",
     firstMessage: "How can we help?",
     message: "Write your message...",
     start: "Send message",
@@ -55,7 +61,7 @@ const translations = {
       "We couldn't save access in this browser. Keep this page open so you don't lose the conversation.",
     close: "Close support",
     error: "We couldn't load support. Please try again.",
-    required: "Enter your name, email, and message.",
+    required: "Enter your name, email, WhatsApp, and message.",
   },
   es: {
     button: "Atención",
@@ -63,6 +69,9 @@ const translations = {
     subtitle: "Una persona del equipo responderá aquí.",
     name: "Tu nombre",
     email: "Tu correo electrónico",
+    whatsapp: "Tu WhatsApp",
+    whatsappHint: "Incluye el código del país. Ejemplo: +34 612 34 56 78.",
+    whatsappPlaceholder: "+34 612 34 56 78",
     firstMessage: "¿Cómo podemos ayudarte?",
     message: "Escribe tu mensaje...",
     start: "Enviar mensaje",
@@ -74,7 +83,7 @@ const translations = {
       "No pudimos guardar el acceso en este navegador. Mantén esta página abierta para no perder la conversación.",
     close: "Cerrar atención",
     error: "No pudimos cargar la atención. Inténtalo de nuevo.",
-    required: "Completa tu nombre, correo electrónico y mensaje.",
+    required: "Completa tu nombre, correo electrónico, WhatsApp y mensaje.",
   },
 } as const;
 
@@ -92,6 +101,7 @@ export function StorefrontSupportWidget({ slug, locale, accentClass, enabled }: 
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -144,7 +154,7 @@ export function StorefrontSupportWidget({ slug, locale, accentClass, enabled }: 
 
   async function startTicket(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!name.trim() || !email.trim() || !draft.trim()) {
+    if (!name.trim() || !email.trim() || !whatsapp.trim() || !draft.trim()) {
       setError(copy.required);
       return;
     }
@@ -152,7 +162,7 @@ export function StorefrontSupportWidget({ slug, locale, accentClass, enabled }: 
     setError("");
     try {
       const result = await createTicketFn({
-        data: { slug, name, email, locale, message: draft },
+        data: { slug, name, email, whatsapp, locale, message: draft },
       });
       const nextCredential = {
         ticketId: result.ticketId,
@@ -288,6 +298,28 @@ export function StorefrontSupportWidget({ slug, locale, accentClass, enabled }: 
                   onChange={(event) => setEmail(event.target.value)}
                   className="w-full rounded-xl border border-slate-200 px-3 py-2 font-normal outline-none focus:border-slate-400"
                 />
+              </label>
+              <label className="block space-y-1 text-sm font-medium">
+                <span>{copy.whatsapp}</span>
+                <input
+                  required
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  maxLength={30}
+                  pattern="\\+[1-9][0-9\\s().-]{7,28}"
+                  placeholder={copy.whatsappPlaceholder}
+                  value={whatsapp}
+                  onChange={(event) => setWhatsapp(event.target.value)}
+                  aria-describedby="store-support-whatsapp-hint"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-normal outline-none focus:border-slate-400"
+                />
+                <span
+                  id="store-support-whatsapp-hint"
+                  className="block text-xs font-normal text-slate-500"
+                >
+                  {copy.whatsappHint}
+                </span>
               </label>
               <label className="block space-y-1 text-sm font-medium">
                 <span>{copy.firstMessage}</span>

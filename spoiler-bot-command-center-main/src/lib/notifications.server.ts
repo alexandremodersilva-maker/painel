@@ -278,6 +278,45 @@ export async function sendInternationalPaymentPushNotification(
   }
 }
 
+export async function sendStoreSupportTicketPushNotification(input: {
+  userId: string;
+  ticketId: string;
+  storeSlug: string;
+  customerName: string;
+  customerWhatsapp: string;
+}) {
+  const firebase = getFirebaseClient();
+  if (!firebase) return;
+
+  const { data: devices, error } = await supabaseAdmin
+    .from("device_push_tokens")
+    .select("token")
+    .eq("user_id", input.userId);
+  if (error) throw new Error(`Could not load push devices for this store owner: ${error.message}`);
+  if (!devices?.length) return;
+
+  const { sent, failures } = await sendToTokens(
+    firebase,
+    devices.map(({ token }) => token),
+    {
+      title: "Novo chamado de suporte",
+      body: `${input.customerName} abriu um chamado em /${input.storeSlug}. WhatsApp: ${input.customerWhatsapp}`,
+    },
+    {
+      event: "store_support_ticket",
+      ticketId: input.ticketId,
+      storeSlug: input.storeSlug,
+      customerWhatsapp: input.customerWhatsapp,
+    },
+  );
+  if (failures.length) {
+    throw new AggregateError(
+      failures.map((failure) => failure.reason),
+      `Could not send ${failures.length} of ${sent + failures.length} store support notification(s).`,
+    );
+  }
+}
+
 export async function sendAdminPushNotification(input: {
   userId: string | null;
   title: string;

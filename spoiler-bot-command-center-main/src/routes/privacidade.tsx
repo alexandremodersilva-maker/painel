@@ -55,10 +55,11 @@ function PrivacyPolicyPage() {
             <h2 className="text-base font-semibold text-foreground">Dados que podemos utilizar</h2>
             <p className="mt-2">
               Dados de cadastro e perfil, como nome e e-mail; identificadores e informações
-              necessárias para conectar seus bots do Telegram; dados de uso, suporte e segurança;
-              informações de cobranças, pagamentos e transações; e, quando o gateway exige para uma
-              cobrança, CPF/CNPJ e telefone do comprador; e, quando você habilita o recurso, tokens
-              de dispositivo para notificações.
+              necessárias para conectar seus bots do Telegram; dados de uso, suporte e segurança,
+              incluindo nome, e-mail, WhatsApp e mensagens enviados em chamados da loja; informações
+              de cobranças, pagamentos e transações; e, quando o gateway exige para uma cobrança,
+              CPF/CNPJ e telefone do comprador; e, quando você habilita o recurso, tokens de
+              dispositivo para notificações.
             </p>
           </section>
 
@@ -69,8 +70,9 @@ function PrivacyPolicyPage() {
               consultar pagamentos, mostrar resultados no painel, prestar suporte e cumprir
               obrigações legais. Dados necessários a uma integração podem ser compartilhados com o
               provedor escolhido por você, como Telegram, Supabase e gateways de pagamento, para
-              executar a função solicitada. CPF/CNPJ e telefone do comprador são enviados ao gateway
-              apenas quando necessários para criar a cobrança.
+              executar a função solicitada. O WhatsApp informado em um chamado é compartilhado com o
+              responsável pela loja para que ele possa responder ao cliente. CPF/CNPJ e telefone do
+              comprador são enviados ao gateway apenas quando necessários para criar a cobrança.
             </p>
           </section>
 
@@ -92,7 +94,9 @@ function PrivacyPolicyPage() {
               de segurança; nenhum serviço conectado à internet pode garantir risco zero. Os dados
               de CPF/CNPJ e telefone informados no bot são usados durante a solicitação e não são
               gravados nas tabelas do TigerBot; o gateway e o Telegram podem manter seus próprios
-              registros conforme as políticas deles.
+              registros conforme as políticas deles. O WhatsApp e as mensagens dos chamados são
+              armazenados junto ao registro de atendimento pelo tempo necessário para prestar
+              suporte e manter o histórico da conversa.
             </p>
           </section>
 

@@ -1269,6 +1269,7 @@ export type Database = {
           created_at: string;
           customer_email: string;
           customer_name: string;
+          customer_whatsapp: string | null;
           id: string;
           initial_message: string;
           last_message: string;
@@ -1284,6 +1285,7 @@ export type Database = {
           created_at?: string;
           customer_email: string;
           customer_name: string;
+          customer_whatsapp?: string | null;
           id?: string;
           initial_message: string;
           last_message: string;
@@ -1299,6 +1301,7 @@ export type Database = {
           created_at?: string;
           customer_email?: string;
           customer_name?: string;
+          customer_whatsapp?: string | null;
           id?: string;
           initial_message?: string;
           last_message?: string;

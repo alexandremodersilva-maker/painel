@@ -134,6 +134,12 @@ function StoreSupportInbox() {
                   <span className="mt-1 block truncate text-xs text-muted-foreground">
                     {item.last_message}
                   </span>
+                  {item.customer_whatsapp ? (
+                    <span className="mt-1 flex items-center gap-1 text-xs text-emerald-700">
+                      <MessageCircle className="size-3.5" />
+                      {item.customer_whatsapp}
+                    </span>
+                  ) : null}
                   <span className="mt-2 block text-[11px] text-muted-foreground">
                     /{item.store_slug} · {new Date(item.updated_at).toLocaleString("pt-BR")}
                   </span>
@@ -158,6 +164,18 @@ function StoreSupportInbox() {
                 <div className="min-w-0">
                   <h2 className="truncate font-semibold">{ticket.customer_name}</h2>
                   <p className="truncate text-sm text-muted-foreground">{ticket.customer_email}</p>
+                  {ticket.customer_whatsapp ? (
+                    <a
+                      href={`https://wa.me/${ticket.customer_whatsapp.replace(/\D/g, "")}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700 hover:underline"
+                      aria-label={`Abrir WhatsApp de ${ticket.customer_name}`}
+                    >
+                      <MessageCircle className="size-4" />
+                      WhatsApp · {ticket.customer_whatsapp}
+                    </a>
+                  ) : null}
                   <p className="mt-1 text-xs text-muted-foreground">
                     Loja /{ticket.store_slug} · Idioma{" "}
                     {ticket.locale === "pt-BR"

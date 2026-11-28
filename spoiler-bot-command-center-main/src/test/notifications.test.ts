@@ -26,7 +26,11 @@ vi.mock("@/integrations/supabase/client.server", () => ({
   },
 }));
 
-import { buildAdminPushPayload, sendPixPushNotification } from "@/lib/notifications.server";
+import {
+  buildAdminPushPayload,
+  sendPixPushNotification,
+  sendStoreSupportTicketPushNotification,
+} from "@/lib/notifications.server";
 
 const previousServiceAccount = process.env["FIREBASE_SERVICE_ACCOUNT_JSON"];
 
@@ -107,5 +111,30 @@ describe("push delivery", () => {
     ).rejects.toThrow("Could not send 1 of 1 Pix push notification(s).");
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("notifies the store owner about a new support ticket with the WhatsApp contact", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      sendStoreSupportTicketPushNotification({
+        userId: "owner-1",
+        ticketId: "ticket-1",
+        storeSlug: "minha-loja",
+        customerName: "Ana",
+        customerWhatsapp: "+5511999999999",
+      }),
+    ).resolves.toBeUndefined();
+
+    const request = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(request.message.notification.title).toBe("Novo chamado de suporte");
+    expect(request.message.notification.body).toContain("WhatsApp: +5511999999999");
+    expect(request.message.data).toEqual({
+      event: "store_support_ticket",
+      ticketId: "ticket-1",
+      storeSlug: "minha-loja",
+      customerWhatsapp: "+5511999999999",
+    });
   });
 });
