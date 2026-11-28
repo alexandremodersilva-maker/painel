@@ -21,6 +21,7 @@ import {
   TrendingUp,
   Wallet,
 } from "lucide-react-native";
+import Svg, { Circle, Line, Path } from "react-native-svg";
 import {
   formatBRL,
   PageHeader,
@@ -31,12 +32,23 @@ import { useMobile } from "../../context/mobile-context";
 
 const periods = [
   { value: "today", label: "Hoje" },
-  { value: "yesterday", label: "Ontem" },
   { value: "7d", label: "7 dias" },
   { value: "30d", label: "30 dias" },
-  { value: "total", label: "Total" },
+  { value: "90d", label: "90 dias" },
+  { value: "1y", label: "1 ano" },
+  { value: "all", label: "Tudo" },
 ] as const;
 type Period = (typeof periods)[number]["value"];
+
+type ChartPoint = {
+  label: string;
+  amount: number;
+  international: number;
+};
+
+type Transaction = NonNullable<
+  ReturnType<typeof useMobile>["dashboard"]
+>["transactions"][number];
 
 function formatForeign(minor: number, currency: "USD" | "EUR") {
   return new Intl.NumberFormat("en-US", {
@@ -52,10 +64,228 @@ function getRange(period: Period): [number, number] {
   const today = start.getTime();
   const now = Date.now();
   if (period === "today") return [today, now];
-  if (period === "yesterday") return [today - 86_400_000, today];
-  if (period === "7d") return [today - 6 * 86_400_000, now];
-  if (period === "30d") return [today - 29 * 86_400_000, now];
-  return [0, now];
+  if (period === "all") return [0, now];
+  if (period === "1y") {
+    start.setFullYear(start.getFullYear() - 1);
+    return [start.getTime(), now];
+  }
+  const days = period === "7d" ? 7 : period === "30d" ? 30 : 90;
+  start.setDate(start.getDate() - (days - 1));
+  return [start.getTime(), now];
+}
+
+function getChartBuckets(
+  period: Period,
+  transactions: Transaction[],
+): { start: Date; end: Date; label: string }[] {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const makeDayBuckets = (days: number) => {
+    const firstDay = new Date(today);
+    firstDay.setDate(firstDay.getDate() - (days - 1));
+    return Array.from({ length: days }, (_, index) => {
+      const start = new Date(firstDay);
+      start.setDate(firstDay.getDate() + index);
+      const end = new Date(start);
+      end.setDate(end.getDate() + 1);
+      return {
+        start,
+        end,
+        label: start.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", ""),
+      };
+    });
+  };
+
+  if (period === "today") {
+    return Array.from({ length: 12 }, (_, index) => {
+      const start = new Date(today);
+      start.setHours(index * 2);
+      const end = new Date(start);
+      end.setHours(end.getHours() + 2);
+      return {
+        start,
+        end,
+        label: `${String(index * 2).padStart(2, "0")}h`,
+      };
+    });
+  }
+  if (period === "7d" || period === "30d") {
+    return makeDayBuckets(period === "7d" ? 7 : 30);
+  }
+
+  const makeMonthBucket = (year: number, month: number, monthsPerBucket: number) => {
+    const start = new Date(year, month, 1);
+    const end = new Date(year, month + monthsPerBucket, 1);
+    return {
+      start,
+      end,
+      label: start.toLocaleDateString("pt-BR", {
+        month: "short",
+        ...(period === "all" ? { year: "2-digit" as const } : {}),
+      }).replace(".", ""),
+    };
+  };
+  if (period === "1y") {
+    const firstMonth = new Date(today.getFullYear(), today.getMonth() - 11, 1);
+    return Array.from({ length: 12 }, (_, index) =>
+      makeMonthBucket(firstMonth.getFullYear(), firstMonth.getMonth() + index, 1),
+    );
+  }
+  if (period === "90d") {
+    const firstDay = new Date(today);
+    firstDay.setDate(firstDay.getDate() - 89);
+    return Array.from({ length: 13 }, (_, index) => {
+      const start = new Date(firstDay);
+      start.setDate(firstDay.getDate() + index * 7);
+      const end = new Date(start);
+      end.setDate(end.getDate() + 7);
+      return {
+        start,
+        end,
+        label: start.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }).replace(".", ""),
+      };
+    });
+  }
+
+  const paidDates = transactions
+    .filter((transaction) => transaction.status === "paid")
+    .map((transaction) => new Date(transaction.paid_at ?? transaction.created_at).getTime());
+  const earliest = paidDates.length ? new Date(Math.min(...paidDates)) : today;
+  const firstMonth = new Date(earliest.getFullYear(), earliest.getMonth(), 1);
+  const monthCount =
+    (today.getFullYear() - firstMonth.getFullYear()) * 12 +
+    today.getMonth() -
+    firstMonth.getMonth() +
+    1;
+  const monthsPerBucket = Math.max(1, Math.ceil(monthCount / 12));
+  return Array.from(
+    { length: Math.ceil(monthCount / monthsPerBucket) },
+    (_, index) =>
+      makeMonthBucket(
+        firstMonth.getFullYear(),
+        firstMonth.getMonth() + index * monthsPerBucket,
+        monthsPerBucket,
+      ),
+  );
+}
+
+function getChartData(
+  period: Period,
+  transactions: Transaction[],
+): ChartPoint[] {
+  const paid = transactions.filter((transaction) => transaction.status === "paid");
+  const [rangeStart, rangeEnd] = getRange(period);
+  return getChartBuckets(period, transactions).map((bucket) => {
+    const inBucket = paid.filter((transaction) => {
+      const timestamp = new Date(transaction.paid_at ?? transaction.created_at).getTime();
+      return (
+        timestamp >= Math.max(bucket.start.getTime(), rangeStart) &&
+        timestamp < Math.min(bucket.end.getTime(), rangeEnd + 1)
+      );
+    });
+    return {
+      label: bucket.label,
+      amount: inBucket
+        .filter((transaction) => !["USD", "EUR"].includes(transaction.payment_currency ?? "BRL"))
+        .reduce((sum, transaction) => sum + transaction.amount_cents, 0),
+      international: inBucket.filter((transaction) =>
+        ["USD", "EUR"].includes(transaction.payment_currency ?? ""),
+      ).length,
+    };
+  });
+}
+
+function makeLinePath(values: number[]) {
+  const width = 344;
+  const left = 8;
+  const top = 14;
+  const bottom = 132;
+  const maximum = Math.max(...values, 1);
+  const points = values.map((value, index) => ({
+    x: left + (values.length > 1 ? (index / (values.length - 1)) * width : width / 2),
+    y: bottom - (value / maximum) * (bottom - top),
+  }));
+  const line = points.map((point, index) =>
+    `${index === 0 ? "M" : "L"}${point.x},${point.y}`,
+  ).join(" ");
+  const area = `${line} L${points[points.length - 1]?.x ?? left},${bottom} L${points[0]?.x ?? left},${bottom} Z`;
+  return { line, area, last: points[points.length - 1] };
+}
+
+function ChartPanel({
+  title,
+  total,
+  detail,
+  points,
+  valueKey,
+  color,
+  emptyText,
+}: {
+  title: string;
+  total: string;
+  detail: string;
+  points: ChartPoint[];
+  valueKey: "amount" | "international";
+  color: string;
+  emptyText: string;
+}) {
+  const values = points.map((point) => point[valueKey]);
+  const path = makeLinePath(values);
+  const labelIndexes = new Set(
+    Array.from({ length: Math.min(5, points.length) }, (_, index) =>
+      Math.round((index * (points.length - 1)) / Math.max(1, Math.min(5, points.length) - 1)),
+    ),
+  );
+  const hasValues = values.some((value) => value > 0);
+
+  return (
+    <Panel style={styles.chartPanel}>
+      <View style={styles.chartHeading}>
+        <View style={styles.chartTitleWrap}>
+          <View style={[styles.chartDot, { backgroundColor: color }]} />
+          <Text style={styles.chartTitle}>{title}</Text>
+        </View>
+        <Text style={styles.chartTotal}>{total}</Text>
+      </View>
+      <Text style={styles.chartDetail}>{detail}</Text>
+      <View style={styles.chart}>
+        <Svg width="100%" height="100%" viewBox="0 0 360 150" preserveAspectRatio="none">
+          {[26, 62, 98, 132].map((y) => (
+            <Line
+              key={y}
+              x1="8"
+              y1={y}
+              x2="352"
+              y2={y}
+              stroke="#29434B"
+              strokeWidth="1"
+              strokeDasharray="3 5"
+            />
+          ))}
+          <Path d={path.area} fill={color} fillOpacity={0.13} />
+          <Path
+            d={path.line}
+            fill="none"
+            stroke={color}
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          {path.last ? (
+            <Circle cx={path.last.x} cy={path.last.y} r="5" fill={color} />
+          ) : null}
+        </Svg>
+        {!hasValues ? <Text style={styles.chartEmpty}>{emptyText}</Text> : null}
+      </View>
+      <View style={styles.chartLabels}>
+        {points.map((point, index) => (
+          <Text key={`${point.label}-${index}`} style={styles.chartLabel}>
+            {labelIndexes.has(index) ? point.label : ""}
+          </Text>
+        ))}
+      </View>
+    </Panel>
+  );
 }
 
 export default function HomeTabScreen() {
@@ -76,9 +306,14 @@ export default function HomeTabScreen() {
 
   const stats = useMemo(() => {
     const [rangeStart, rangeEnd] = getRange(period);
+    const [todayStart, todayEnd] = getRange("today");
     const inRange = (value: string) => {
       const timestamp = new Date(value).getTime();
       return timestamp >= rangeStart && timestamp <= rangeEnd;
+    };
+    const inToday = (value: string) => {
+      const timestamp = new Date(value).getTime();
+      return timestamp >= todayStart && timestamp <= todayEnd;
     };
     const transactions = dashboard?.transactions ?? [];
     const sales = transactions.filter((transaction) =>
@@ -89,10 +324,22 @@ export default function HomeTabScreen() {
         transaction.status === "paid" &&
         inRange(transaction.paid_at ?? transaction.created_at),
     );
+    const paidToday = transactions.filter(
+      (transaction) =>
+        transaction.status === "paid" &&
+        inToday(transaction.paid_at ?? transaction.created_at),
+    );
     const paidBrl = paid.filter(
       (transaction) => !["USD", "EUR"].includes(transaction.payment_currency ?? "BRL"),
     );
+    const paidBrlToday = paidToday.filter(
+      (transaction) => !["USD", "EUR"].includes(transaction.payment_currency ?? "BRL"),
+    );
     const revenue = paidBrl.reduce(
+      (sum, transaction) => sum + transaction.amount_cents,
+      0,
+    );
+    const todayRevenue = paidBrlToday.reduce(
       (sum, transaction) => sum + transaction.amount_cents,
       0,
     );
@@ -100,6 +347,12 @@ export default function HomeTabScreen() {
       .filter((transaction) => transaction.payment_currency === "USD")
       .reduce((sum, transaction) => sum + (transaction.provider_amount_minor ?? 0), 0);
     const revenueEur = paid
+      .filter((transaction) => transaction.payment_currency === "EUR")
+      .reduce((sum, transaction) => sum + (transaction.provider_amount_minor ?? 0), 0);
+    const todayUsd = paidToday
+      .filter((transaction) => transaction.payment_currency === "USD")
+      .reduce((sum, transaction) => sum + (transaction.provider_amount_minor ?? 0), 0);
+    const todayEur = paidToday
       .filter((transaction) => transaction.payment_currency === "EUR")
       .reduce((sum, transaction) => sum + (transaction.provider_amount_minor ?? 0), 0);
     const starts = (dashboard?.users ?? []).filter((user) =>
@@ -110,26 +363,7 @@ export default function HomeTabScreen() {
         (sum, gateway) => sum + (gateway.last_balance_cents ?? 0),
         0,
       ) ?? 0;
-    const chart = Array.from({ length: 7 }, (_, index) => {
-      const day = new Date();
-      day.setHours(0, 0, 0, 0);
-      day.setDate(day.getDate() - (6 - index));
-      const dayKey = day.toDateString();
-      const amount = transactions
-        .filter(
-          (transaction) =>
-            transaction.status === "paid" &&
-            !["USD", "EUR"].includes(transaction.payment_currency ?? "BRL") &&
-            new Date(
-              transaction.paid_at ?? transaction.created_at,
-            ).toDateString() === dayKey,
-        )
-        .reduce((sum, transaction) => sum + transaction.amount_cents, 0);
-      return {
-        label: day.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", ""),
-        amount,
-      };
-    });
+    const chart = getChartData(period, transactions);
     const feed = [
       ...(dashboard?.users ?? []).slice(0, 15).map((user) => ({
           key: `lead:${user.bot_id}:${user.tg_user_id}:${user.created_at}`,
@@ -154,8 +388,15 @@ export default function HomeTabScreen() {
       sales,
       paid,
       revenue,
+      todayRevenue,
+      todayPaidCount: paidToday.length,
       revenueUsd,
       revenueEur,
+      todayUsd,
+      todayEur,
+      internationalPaidCount: paid.filter((transaction) =>
+        ["USD", "EUR"].includes(transaction.payment_currency ?? ""),
+      ).length,
       starts,
       balance,
       approval: sales.length ? Math.round((paid.length / sales.length) * 100) : 0,
@@ -169,7 +410,6 @@ export default function HomeTabScreen() {
   }, [dashboard, period]);
 
   const firstName = session?.user.email?.split("@")[0] || "você";
-  const chartMaximum = Math.max(...stats.chart.map((day) => day.amount), 1);
   const revenueLabel = periods.find((item) => item.value === period)?.label ?? "Hoje";
 
   return (
@@ -228,19 +468,22 @@ export default function HomeTabScreen() {
           <View style={styles.cardIcon}>
             <CheckCircle2 size={18} color={theme.cyan} />
           </View>
-          <Text style={styles.cardLabel}>VENDAS APROVADAS · {revenueLabel.toUpperCase()}</Text>
-          <Text style={styles.revenueValue}>{formatBRL(stats.revenue)}</Text>
+          <Text style={styles.cardLabel}>FATURAMENTO HOJE</Text>
+          <Text style={styles.revenueValue}>{formatBRL(stats.todayRevenue)}</Text>
           <View style={styles.revenueMeta}>
-            <Text style={styles.metaPill}>{stats.approval}% aprovação</Text>
-            <Text style={styles.metaPill}>{stats.paid.length} vendas</Text>
+            <Text style={styles.metaPill}>{stats.todayPaidCount} vendas aprovadas</Text>
+            <Text style={styles.metaPill}>
+              {formatForeign(stats.todayUsd, "USD")} · {formatForeign(stats.todayEur, "EUR")}
+            </Text>
           </View>
           <View style={styles.glow} />
         </LinearGradient>
 
         <Panel style={styles.currencyStrip}>
+          <CurrencyMetric label={`Faturamento · ${revenueLabel}`} value={formatBRL(stats.revenue)} />
+          <CurrencyMetric label="Internacional · USD" value={formatForeign(stats.revenueUsd, "USD")} />
+          <CurrencyMetric label="Internacional · EUR" value={formatForeign(stats.revenueEur, "EUR")} />
           <CurrencyMetric label="Saldo BRL" value={formatBRL(stats.balance)} />
-          <CurrencyMetric label="Vendas USD" value={formatForeign(stats.revenueUsd, "USD")} />
-          <CurrencyMetric label="Vendas EUR" value={formatForeign(stats.revenueEur, "EUR")} />
         </Panel>
 
         <Panel style={styles.conversionCard}>
@@ -276,29 +519,27 @@ export default function HomeTabScreen() {
         </View>
 
         <View style={styles.sectionHeading}>
-          <Text style={styles.sectionTitle}>Desempenho · 7 dias</Text>
+          <Text style={styles.sectionTitle}>Desempenho · {revenueLabel}</Text>
           <TrendingUp size={17} color={theme.primary} />
         </View>
-        <Panel style={styles.chartPanel}>
-          <View style={styles.chart}>
-            {stats.chart.map((day, index) => (
-              <View key={`${day.label}-${index}`} style={styles.chartColumn}>
-                <Text style={styles.chartAmount} numberOfLines={1}>
-                  {day.amount ? formatBRL(day.amount).replace(",00", "") : ""}
-                </Text>
-                <View style={styles.barTrack}>
-                  <View
-                    style={[
-                      styles.bar,
-                      { height: `${Math.max((day.amount / chartMaximum) * 100, 3)}%` },
-                    ]}
-                  />
-                </View>
-                <Text style={styles.chartLabel}>{day.label}</Text>
-              </View>
-            ))}
-          </View>
-        </Panel>
+        <ChartPanel
+          title="Faturamento em BRL"
+          total={formatBRL(stats.revenue)}
+          detail={`${stats.paid.length} vendas aprovadas · ${stats.approval}% aprovação`}
+          points={stats.chart}
+          valueKey="amount"
+          color={theme.primary}
+          emptyText="Sem faturamento nesse período."
+        />
+        <ChartPanel
+          title="Vendas internacionais"
+          total={`${stats.internationalPaidCount} vendas`}
+          detail={`${formatForeign(stats.revenueUsd, "USD")} · ${formatForeign(stats.revenueEur, "EUR")}`}
+          points={stats.chart}
+          valueKey="international"
+          color="#F6C453"
+          emptyText="Sem vendas internacionais nesse período."
+        />
 
         <View style={styles.sectionHeading}>
           <Text style={styles.sectionTitle}>Acesso rápido</Text>
@@ -502,9 +743,15 @@ const styles = StyleSheet.create({
     borderRadius: 110,
     backgroundColor: "#68D5B322",
   },
-  currencyStrip: { flexDirection: "row", gap: 8, paddingVertical: 11, paddingHorizontal: 10 },
-  currencyMetric: { flex: 1, minWidth: 0, gap: 4 },
-  currencyLabel: { color: theme.muted, fontSize: 9, fontWeight: "600" },
+  currencyStrip: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    paddingVertical: 11,
+    paddingHorizontal: 10,
+  },
+  currencyMetric: { width: "46%", minWidth: 0, gap: 4 },
+  currencyLabel: { color: theme.muted, fontSize: 8.5, fontWeight: "600" },
   currencyValue: { color: theme.text, fontSize: 12, fontWeight: "800" },
   conversionCard: { gap: 8, padding: 12 },
   conversionTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
@@ -524,13 +771,17 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   sectionTitle: { color: theme.text, fontSize: 14.5, fontWeight: "700" },
-  chartPanel: { paddingHorizontal: 11, paddingTop: 11, paddingBottom: 8 },
-  chart: { height: 130, flexDirection: "row", alignItems: "stretch", gap: 6 },
-  chartColumn: { flex: 1, alignItems: "center", justifyContent: "flex-end", gap: 4 },
-  chartAmount: { minHeight: 11, color: theme.muted, fontSize: 8 },
-  barTrack: { width: "100%", flex: 1, justifyContent: "flex-end", borderRadius: 7, backgroundColor: theme.surfaceRaised, overflow: "hidden" },
-  bar: { width: "100%", minHeight: 3, borderTopLeftRadius: 7, borderTopRightRadius: 7, backgroundColor: theme.primary },
-  chartLabel: { color: theme.muted, fontSize: 8.5 },
+  chartPanel: { paddingHorizontal: 11, paddingTop: 12, paddingBottom: 9 },
+  chartHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  chartTitleWrap: { flex: 1, flexDirection: "row", alignItems: "center", gap: 7 },
+  chartDot: { width: 7, height: 7, borderRadius: 4 },
+  chartTitle: { color: theme.text, fontSize: 11.5, fontWeight: "700" },
+  chartTotal: { color: theme.text, fontSize: 11, fontWeight: "800" },
+  chartDetail: { color: theme.muted, fontSize: 9.5, marginTop: 4 },
+  chart: { height: 142, marginTop: 8, position: "relative" },
+  chartEmpty: { position: "absolute", top: "44%", alignSelf: "center", color: theme.muted, fontSize: 9 },
+  chartLabels: { flexDirection: "row", justifyContent: "space-between", marginTop: 2 },
+  chartLabel: { flex: 1, color: theme.muted, fontSize: 8, textAlign: "center" },
   shortcuts: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
   shortcut: { flexDirection: "row", alignItems: "center", gap: 4, borderWidth: 1, borderColor: theme.border, borderRadius: 11, paddingHorizontal: 9, paddingVertical: 8, backgroundColor: theme.surface },
   shortcutText: { color: theme.text, fontSize: 10.5, fontWeight: "600" },
