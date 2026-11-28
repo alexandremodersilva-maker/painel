@@ -325,7 +325,7 @@ export function StorefrontSupportWidget({ slug, locale, accentClass, enabled }: 
                   inputMode="tel"
                   autoComplete="tel-national"
                   maxLength={15}
-                  pattern="\\([1-9][0-9]\\) [0-9]{4,5}-[0-9]{4}"
+                  pattern="\([1-9][0-9]\) [0-9]{4,5}-[0-9]{4}"
                   placeholder={copy.whatsappPlaceholder}
                   value={whatsapp}
                   onChange={(event) => {
