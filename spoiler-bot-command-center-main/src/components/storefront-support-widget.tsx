@@ -25,9 +25,9 @@ const translations = {
     subtitle: "Uma pessoa da equipe responderá por aqui.",
     name: "Seu nome",
     email: "Seu e-mail",
-    whatsapp: "Seu WhatsApp",
-    whatsappHint: "Inclua o código do país. Exemplo: +55 11 99999-9999.",
-    whatsappPlaceholder: "+55 11 99999-9999",
+    whatsapp: "WhatsApp (DDD + número)",
+    whatsappHint: "Obrigatório: DDD + número. Exemplo: (11) 99999-9999. Não precisa digitar +55.",
+    whatsappPlaceholder: "(11) 99999-9999",
     firstMessage: "Como podemos ajudar?",
     message: "Escreva sua mensagem...",
     start: "Enviar mensagem",
@@ -51,9 +51,9 @@ const translations = {
     subtitle: "A member of our team will reply here.",
     name: "Your name",
     email: "Your email",
-    whatsapp: "Your WhatsApp",
-    whatsappHint: "Include the country code. Example: +1 415 555 0134.",
-    whatsappPlaceholder: "+1 415 555 0134",
+    whatsapp: "WhatsApp (Brazilian area code + number)",
+    whatsappHint: "Required: DDD + phone number. Example: (11) 99999-9999. No country code needed.",
+    whatsappPlaceholder: "(11) 99999-9999",
     firstMessage: "How can we help?",
     message: "Write your message...",
     start: "Send message",
@@ -77,9 +77,10 @@ const translations = {
     subtitle: "Una persona del equipo responderá aquí.",
     name: "Tu nombre",
     email: "Tu correo electrónico",
-    whatsapp: "Tu WhatsApp",
-    whatsappHint: "Incluye el código del país. Ejemplo: +34 612 34 56 78.",
-    whatsappPlaceholder: "+34 612 34 56 78",
+    whatsapp: "WhatsApp (DDD + número)",
+    whatsappHint:
+      "Obligatorio: DDD + número. Ejemplo: (11) 99999-9999. No hace falta escribir +55.",
+    whatsappPlaceholder: "(11) 99999-9999",
     firstMessage: "¿Cómo podemos ayudarte?",
     message: "Escribe tu mensaje...",
     start: "Enviar mensaje",
@@ -322,18 +323,37 @@ export function StorefrontSupportWidget({ slug, locale, accentClass, enabled }: 
                   required
                   type="tel"
                   inputMode="tel"
-                  autoComplete="tel"
-                  maxLength={30}
-                  pattern="\\+[1-9][0-9\\s().-]{7,28}"
+                  autoComplete="tel-national"
+                  maxLength={15}
+                  pattern="\\([1-9][0-9]\\) [0-9]{4,5}-[0-9]{4}"
                   placeholder={copy.whatsappPlaceholder}
                   value={whatsapp}
-                  onChange={(event) => setWhatsapp(event.target.value)}
+                  onChange={(event) => {
+                    let digits = event.target.value.replace(/\D/g, "");
+                    if (digits.length > 11 && digits.startsWith("55")) digits = digits.slice(2);
+                    digits = digits.slice(0, 11);
+                    if (!digits) {
+                      setWhatsapp("");
+                      return;
+                    }
+                    const areaCode = digits.slice(0, 2);
+                    const number = digits.slice(2);
+                    const prefix = areaCode.length === 2 ? `(${areaCode}) ` : `(${areaCode}`;
+                    if (!number) {
+                      setWhatsapp(prefix);
+                      return;
+                    }
+                    const groupLength = number.length > 8 ? 5 : 4;
+                    setWhatsapp(
+                      `${prefix}${number.length > groupLength ? `${number.slice(0, groupLength)}-${number.slice(groupLength)}` : number}`,
+                    );
+                  }}
                   aria-describedby="store-support-whatsapp-hint"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-normal outline-none focus:border-slate-400"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 font-medium outline-none placeholder:font-normal placeholder:text-slate-400 focus:border-slate-500"
                 />
                 <span
                   id="store-support-whatsapp-hint"
-                  className="block text-xs font-normal text-slate-500"
+                  className="block text-xs font-semibold leading-relaxed text-slate-700"
                 >
                   {copy.whatsappHint}
                 </span>

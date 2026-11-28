@@ -14,13 +14,13 @@ const messageSchema = z.string().trim().min(1).max(4000);
 const whatsappSchema = z
   .string()
   .trim()
-  .min(9)
-  .max(30)
-  .regex(/^\+[1-9][0-9\s().-]{7,28}$/)
-  .refine((value) => {
-    const digits = value.replace(/\D/g, "").length;
-    return digits >= 8 && digits <= 15;
-  });
+  .transform((value) => {
+    const digits = value.replace(/\D/g, "");
+    if (value.startsWith("+")) return `+${digits}`;
+    if (/^[1-9]\d{9,10}$/.test(digits)) return `+55${digits}`;
+    return "";
+  })
+  .refine((value) => /^\+[1-9]\d{7,14}$/.test(value), "Informe DDD e número válidos.");
 const ticketCredentialSchema = z.object({
   ticketId: ticketIdSchema,
   accessToken: z.string().min(40).max(100),
@@ -60,7 +60,7 @@ export const createStoreSupportTicket = createServerFn({ method: "POST" })
     if (!store) throw new Error("Esta loja não está disponível para atendimento.");
 
     const accessToken = randomBytes(32).toString("base64url");
-    const customerWhatsapp = `+${data.whatsapp.replace(/\D/g, "")}`;
+    const customerWhatsapp = data.whatsapp;
     const { data: ticket, error } = await supabaseAdmin
       .from("store_support_tickets")
       .insert({
