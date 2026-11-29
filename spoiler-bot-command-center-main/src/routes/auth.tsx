@@ -6,7 +6,9 @@ import { toast } from "sonner";
 import {
   ArrowLeft,
   ArrowRight,
+  Bot,
   Check,
+  CircleDollarSign,
   Eye,
   EyeOff,
   Lock,
@@ -15,6 +17,7 @@ import {
   Snowflake,
   ShieldCheck,
   User,
+  UsersRound,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -166,36 +169,44 @@ function AuthPage() {
             )}
             <p className="auth-eyebrow">
               <span aria-hidden className="auth-eyebrow__rule" />
-              GESTÃO DE VENDAS E AUTOMAÇÃO
+              TUDO NO RITMO DA SUA OPERAÇÃO
             </p>
             <h1 className="auth-aside__title">
-              A operação sob controle.
-              <span>Sem ruído. Sem limites.</span>
+              Venda pelo Telegram.
+              <span>Gerencie sem complicação.</span>
             </h1>
             <p className="auth-aside__description">
-              Um painel direto para acompanhar seus bots, pagamentos e clientes — com tudo o que
-              importa à vista.
+              Bots, pagamentos e clientes em um painel feito para você cuidar do que realmente
+              importa: vender.
             </p>
-            <div className="auth-proof-list">
-              <div className="auth-proof">
-                <span className="auth-proof__index">01</span>
-                <div>
-                  <p>Vendas centralizadas</p>
-                  <span>Pix e pagamentos internacionais no mesmo fluxo</span>
-                </div>
+            <div className="auth-flow" aria-label="Bots, pagamentos e clientes conectados">
+              <div className="auth-flow__header">
+                <span>O FLUXO DA SUA OPERAÇÃO</span>
+                <span>01 — 03</span>
               </div>
-              <div className="auth-proof">
-                <span className="auth-proof__index">02</span>
-                <div>
-                  <p>Automação confiável</p>
-                  <span>Seus bots e clientes organizados em um só lugar</span>
+              <div className="auth-flow__steps">
+                <div className="auth-flow__step">
+                  <span className="auth-flow__icon">
+                    <Bot aria-hidden className="size-[18px]" />
+                  </span>
+                  <span className="auth-flow__label">Bots</span>
+                  <span className="auth-flow__detail">Telegram</span>
                 </div>
-              </div>
-              <div className="auth-proof">
-                <span className="auth-proof__index">03</span>
-                <div>
-                  <p>Dados em tempo real</p>
-                  <span>Indicadores claros para decidir o próximo passo</span>
+                <span aria-hidden className="auth-flow__connector" />
+                <div className="auth-flow__step">
+                  <span className="auth-flow__icon">
+                    <CircleDollarSign aria-hidden className="size-[18px]" />
+                  </span>
+                  <span className="auth-flow__label">Vendas</span>
+                  <span className="auth-flow__detail">Pix e gateways</span>
+                </div>
+                <span aria-hidden className="auth-flow__connector" />
+                <div className="auth-flow__step">
+                  <span className="auth-flow__icon">
+                    <UsersRound aria-hidden className="size-[18px]" />
+                  </span>
+                  <span className="auth-flow__label">Clientes</span>
+                  <span className="auth-flow__detail">Tudo organizado</span>
                 </div>
               </div>
             </div>

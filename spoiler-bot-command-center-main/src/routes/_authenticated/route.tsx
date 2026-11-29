@@ -180,7 +180,7 @@ function Layout() {
         className="group/sidebar sticky top-0 z-40 hidden h-dvh w-16 shrink-0 overflow-visible lg:block"
         aria-label="Menu lateral; passe o mouse para expandir"
       >
-        <div className="absolute inset-y-0 left-0 z-50 flex h-dvh w-16 flex-col border-r border-sidebar-border bg-sidebar/95 px-2 py-5 shadow-xl backdrop-blur-xl transition-[width] duration-300 ease-out group-hover/sidebar:w-64 group-focus-within/sidebar:w-64">
+        <div className="absolute inset-y-0 left-0 z-50 flex h-dvh w-16 flex-col border-r border-sidebar-border bg-sidebar px-2 py-5 transition-[width,box-shadow] duration-300 ease-out group-hover/sidebar:w-56 group-hover/sidebar:shadow-xl group-focus-within/sidebar:w-56 group-focus-within/sidebar:shadow-xl">
           <div className="mb-5 flex h-11 items-center justify-center overflow-hidden group-hover/sidebar:justify-start group-hover/sidebar:px-2 group-focus-within/sidebar:justify-start group-focus-within/sidebar:px-2">
             <BrandLogo
               markOnly
@@ -197,7 +197,7 @@ function Layout() {
                 key={group.label}
                 className={index ? "border-t border-sidebar-border pt-3" : undefined}
               >
-                <p className="mb-0 h-0 overflow-hidden px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground opacity-0 transition-all duration-200 group-hover/sidebar:mb-1.5 group-hover/sidebar:h-4 group-hover/sidebar:opacity-100 group-focus-within/sidebar:mb-1.5 group-focus-within/sidebar:h-4 group-focus-within/sidebar:opacity-100">
+                <p className="mb-0 h-0 overflow-hidden px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground opacity-0 transition-[height,margin,opacity] duration-200 group-hover/sidebar:mb-1.5 group-hover/sidebar:h-4 group-hover/sidebar:opacity-100 group-focus-within/sidebar:mb-1.5 group-focus-within/sidebar:h-4 group-focus-within/sidebar:opacity-100">
                   {group.label}
                 </p>
                 {group.items.map((n) => (
@@ -205,13 +205,13 @@ function Layout() {
                     key={n.to}
                     to={n.to}
                     title={n.label}
-                    className="flex items-center justify-center gap-3 rounded-xl border border-transparent px-0 py-2.5 text-[13px] font-medium text-sidebar-foreground transition-all duration-200 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground group-hover/sidebar:justify-start group-hover/sidebar:px-3 group-focus-within/sidebar:justify-start group-focus-within/sidebar:px-3"
+                    className="flex items-center justify-center gap-3 rounded-xl border border-transparent px-0 py-2.5 text-[13px] font-medium text-sidebar-foreground transition-[padding,background-color,color] duration-200 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground group-hover/sidebar:justify-start group-hover/sidebar:px-3 group-focus-within/sidebar:justify-start group-focus-within/sidebar:px-3"
                     activeProps={{
                       className: "border-primary/15 bg-primary/10 text-primary shadow-sm",
                     }}
                   >
                     <n.icon className="size-[17px] shrink-0" />
-                    <span className="invisible max-w-0 overflow-hidden truncate opacity-0 transition-all duration-200 group-hover/sidebar:visible group-hover/sidebar:max-w-[12rem] group-hover/sidebar:opacity-100 group-focus-within/sidebar:visible group-focus-within/sidebar:max-w-[12rem] group-focus-within/sidebar:opacity-100">
+                    <span className="invisible max-w-0 translate-x-1 overflow-hidden truncate opacity-0 transition-[max-width,opacity,transform] duration-200 group-hover/sidebar:visible group-hover/sidebar:max-w-[10rem] group-hover/sidebar:translate-x-0 group-hover/sidebar:opacity-100 group-focus-within/sidebar:visible group-focus-within/sidebar:max-w-[10rem] group-focus-within/sidebar:translate-x-0 group-focus-within/sidebar:opacity-100">
                       {n.label}
                     </span>
                   </Link>
@@ -228,7 +228,7 @@ function Layout() {
                 }}
               >
                 <ShieldCheck className="size-[17px] shrink-0" />
-                <span className="invisible max-w-0 overflow-hidden opacity-0 transition-all duration-200 group-hover/sidebar:visible group-hover/sidebar:max-w-[12rem] group-hover/sidebar:opacity-100 group-focus-within/sidebar:visible group-focus-within/sidebar:max-w-[12rem] group-focus-within/sidebar:opacity-100">
+                <span className="invisible max-w-0 translate-x-1 overflow-hidden opacity-0 transition-[max-width,opacity,transform] duration-200 group-hover/sidebar:visible group-hover/sidebar:max-w-[10rem] group-hover/sidebar:translate-x-0 group-hover/sidebar:opacity-100 group-focus-within/sidebar:visible group-focus-within/sidebar:max-w-[10rem] group-focus-within/sidebar:translate-x-0 group-focus-within/sidebar:opacity-100">
                   Administração
                 </span>
               </Link>
@@ -242,7 +242,7 @@ function Layout() {
               className="flex items-center justify-center gap-3 rounded-xl p-1 transition-colors hover:bg-sidebar-accent group-hover/sidebar:justify-start group-hover/sidebar:p-2 group-focus-within/sidebar:justify-start group-focus-within/sidebar:p-2"
             >
               <UserAvatar profile={profile} ring className="size-9 shrink-0" />
-              <span className="invisible max-w-0 flex-1 overflow-hidden truncate text-sm font-medium text-sidebar-foreground opacity-0 transition-all duration-200 group-hover/sidebar:visible group-hover/sidebar:max-w-[12rem] group-hover/sidebar:opacity-100 group-focus-within/sidebar:visible group-focus-within/sidebar:max-w-[12rem] group-focus-within/sidebar:opacity-100">
+              <span className="invisible max-w-0 flex-1 overflow-hidden truncate text-sm font-medium text-sidebar-foreground opacity-0 transition-[max-width,opacity] duration-200 group-hover/sidebar:visible group-hover/sidebar:max-w-[10rem] group-hover/sidebar:opacity-100 group-focus-within/sidebar:visible group-focus-within/sidebar:max-w-[10rem] group-focus-within/sidebar:opacity-100">
                 {profile.username ? `@${profile.username}` : "Minha conta"}
               </span>
               <UserRound className="hidden size-4 shrink-0 text-muted-foreground group-hover/sidebar:block group-focus-within/sidebar:block" />
@@ -253,7 +253,7 @@ function Layout() {
               className="mt-1 flex w-full items-center justify-center gap-3 rounded-xl px-2 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-destructive/8 hover:text-destructive group-hover/sidebar:justify-start group-hover/sidebar:px-3 group-focus-within/sidebar:justify-start group-focus-within/sidebar:px-3"
             >
               <LogOut className="size-4 shrink-0" />
-              <span className="invisible max-w-0 overflow-hidden opacity-0 transition-all duration-200 group-hover/sidebar:visible group-hover/sidebar:max-w-[12rem] group-hover/sidebar:opacity-100 group-focus-within/sidebar:visible group-focus-within/sidebar:max-w-[12rem] group-focus-within/sidebar:opacity-100">
+              <span className="invisible max-w-0 translate-x-1 overflow-hidden opacity-0 transition-[max-width,opacity,transform] duration-200 group-hover/sidebar:visible group-hover/sidebar:max-w-[10rem] group-hover/sidebar:translate-x-0 group-hover/sidebar:opacity-100 group-focus-within/sidebar:visible group-focus-within/sidebar:max-w-[10rem] group-focus-within/sidebar:translate-x-0 group-focus-within/sidebar:opacity-100">
                 Sair da conta
               </span>
             </button>
@@ -300,7 +300,7 @@ function Layout() {
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetContent
           side="right"
-          className="mobile-menu-drawer w-[min(86vw,24rem)] max-w-none border-l border-primary/20 bg-background/95 p-4 text-foreground backdrop-blur-2xl sm:max-w-none lg:hidden"
+          className="mobile-menu-drawer w-[min(82vw,22rem)] max-w-none border-l border-primary/20 bg-background/95 p-4 text-foreground backdrop-blur-xl sm:max-w-none lg:hidden"
         >
           <div className="flex h-full min-h-0 flex-col">
             <div className="flex items-center justify-between border-b border-border/70 pb-3 pr-12 text-left">
