@@ -1029,7 +1029,7 @@ function BotEditor({ bot, initialStep = "setup" }: { bot: any; initialStep?: str
     ["media", "3. Mídias e spoilers"],
     ["plans", "4. Planos"],
     ["payment", "5. Pagamento"],
-    ["recovery", "6. Recuperação"],
+    ["recovery", "6. Fluxos"],
     ["automation", "7. Automações"],
   ] as const;
 
@@ -1411,27 +1411,28 @@ function BotEditor({ bot, initialStep = "setup" }: { bot: any; initialStep?: str
       )}
       {activeStep === "automation" && (
         <>
-          <section className="grid gap-3 md:grid-cols-2">
-            {[
-              {
-                title: "Integração n8n",
-                text: "Conecte etapas e serviços externos ao seu fluxo de vendas.",
-              },
-              {
-                title: "Fluxo humanizado",
-                text: "Configure conversas naturais e acompanhamento personalizado.",
-              },
-            ].map((flow) => (
-              <div key={flow.title} className="rounded-xl border bg-card p-4">
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <h3 className="font-semibold">{flow.title}</h3>
-                  <span className="rounded-full border border-warning/30 bg-warning/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-warning">
-                    Em desenvolvimento
-                  </span>
-                </div>
-                <p className="text-sm text-muted-foreground">{flow.text}</p>
-              </div>
-            ))}
+          <section className="space-y-3 rounded-2xl border bg-card p-4">
+            <div>
+              <h3 className="font-semibold">Integração n8n disponível</h3>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Crie, importe e edite fluxos n8n na etapa 6. Fluxos. Para sincronizar e ativar um
+                fluxo, configure a conexão com o n8n.
+              </p>
+            </div>
+            <Button type="button" variant="outline" onClick={() => setActiveStep("recovery")}>
+              Abrir fluxos
+            </Button>
+          </section>
+          <section className="rounded-2xl border bg-card p-4">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h3 className="font-semibold">Fluxo humanizado</h3>
+              <span className="rounded-full border border-warning/30 bg-warning/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-warning">
+                Em desenvolvimento
+              </span>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Configure conversas naturais e acompanhamento personalizado.
+            </p>
           </section>
           <div className="space-y-3 rounded-2xl border bg-card p-4">
             <p className="font-semibold">Notificação de venda</p>
