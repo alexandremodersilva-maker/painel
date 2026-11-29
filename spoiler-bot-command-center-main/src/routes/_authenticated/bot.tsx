@@ -485,9 +485,7 @@ function BotPage() {
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
-  const [workspace, setWorkspace] = useState<"overview" | "flow" | "media" | "link-bio">(
-    "overview",
-  );
+  const [workspace, setWorkspace] = useState<"overview" | "media" | "link-bio">("overview");
   useEffect(() => {
     if (!bots.length) setSelected(null);
     else if (!selected || !bots.some((b: BotSummary) => b.id === selected)) {
@@ -548,9 +546,6 @@ function BotPage() {
                 </Button>
                 <Button variant="outline" onClick={() => setWorkspace("media")}>
                   <Layers className="size-4" /> Mídias e spoilers
-                </Button>
-                <Button onClick={() => setWorkspace("flow")}>
-                  <Plus className="size-4" /> Criar meu fluxo
                 </Button>
                 {canAddBot(bots.length) && (
                   <Button variant="ghost" onClick={() => setCreateOpen(true)}>
@@ -727,10 +722,10 @@ function BotWorkspace({
   onBack,
 }: {
   bot: any;
-  view: "overview" | "flow" | "media" | "link-bio";
+  view: "overview" | "media" | "link-bio";
   onBack: () => void;
 }) {
-  if (view === "overview") return null;
+  if (view === "overview") return <BotAutomationFlows botId={bot.id} />;
   return (
     <div className="space-y-4">
       <Button variant="ghost" size="sm" onClick={onBack}>

@@ -10,6 +10,8 @@ import {
   FileUp,
   GitBranch,
   LoaderCircle,
+  Pencil,
+  PowerOff,
   Plus,
   RefreshCw,
   Save,
@@ -37,6 +39,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { N8nWorkflowEditor } from "@/components/n8n-workflow-editor";
 
 type AutomationFlow = Database["public"]["Tables"]["bot_automation_flows"]["Row"];
@@ -155,6 +164,7 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
   });
 
   const flows = flowsQuery.data ?? EMPTY_AUTOMATION_FLOWS;
+  const activeFlow = flows.find((flow) => flow.active) ?? null;
   const [creating, setCreating] = useState(false);
   const [creationKind, setCreationKind] = useState<"base" | "n8n" | null>(null);
   const [templateKey, setTemplateKey] = useState<TemplateKey | null>(null);
@@ -166,6 +176,7 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
   const [flowMessage, setFlowMessage] = useState("");
   const [flowKeyword, setFlowKeyword] = useState("");
   const [workflow, setWorkflow] = useState<N8nWorkflowDocument | null>(null);
+  const [workflowRevision, setWorkflowRevision] = useState(0);
   const [testChatId, setTestChatId] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -175,12 +186,23 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
   );
 
   useEffect(() => {
+    if (!flows.length) {
+      if (selectedFlowId) setSelectedFlowId(null);
+      return;
+    }
+    if (!flows.some((flow) => flow.id === selectedFlowId)) {
+      setSelectedFlowId(flows.find((flow) => flow.active)?.id ?? flows[0]?.id ?? null);
+    }
+  }, [flows, selectedFlowId]);
+
+  useEffect(() => {
     if (!selectedFlow) return;
     setFlowName(selectedFlow.name);
     const config = readConfig(selectedFlow.flow_config);
     setFlowMessage(config.message ?? "");
     setFlowKeyword(config.keyword ?? "");
     setWorkflow(readWorkflow(selectedFlow.workflow_json));
+    setWorkflowRevision((revision) => revision + 1);
   }, [selectedFlow]);
 
   async function refreshFlows() {
@@ -279,11 +301,10 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
     }
   }
 
-  async function toggleFlow(active: boolean) {
-    if (!selectedFlow) return;
+  async function updateFlowActive(flowId: string, active: boolean) {
     setBusy(true);
     try {
-      await setActive({ data: { flowId: selectedFlow.id, active } });
+      await setActive({ data: { flowId, active } });
       await refreshFlows();
       toast.success(active ? "Fluxo ativado." : "Fluxo pausado.");
     } catch (error) {
@@ -293,12 +314,16 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
     }
   }
 
+  async function toggleFlow(active: boolean) {
+    if (!selectedFlow) return;
+    await updateFlowActive(selectedFlow.id, active);
+  }
+
   async function deleteSelectedFlow() {
     if (!selectedFlow || !window.confirm(`Excluir o fluxo "${selectedFlow.name}"?`)) return;
     setBusy(true);
     try {
       await removeFlow({ data: { flowId: selectedFlow.id } });
-      setSelectedFlowId(null);
       await refreshFlows();
       toast.success("Fluxo excluído.");
     } catch (error) {
@@ -353,6 +378,7 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
       if (!isWorkflowDocument(candidate))
         throw new Error("O arquivo não contém um workflow n8n válido.");
       setWorkflow(candidate);
+      setWorkflowRevision((revision) => revision + 1);
       setFlowName(candidate.name);
       toast.success("Workflow importado. Sincronize para publicar as alterações.");
     } catch (error) {
@@ -386,7 +412,7 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
   }
 
   return (
-    <div className="space-y-4">
+    <div id="bot-automation-flows" className="space-y-4">
       <section className="overflow-hidden rounded-2xl border bg-card">
         <div className="flex flex-wrap items-center justify-between gap-4 bg-gradient-to-r from-primary/10 via-card to-violet-500/10 p-5">
           <div className="flex items-start gap-3">
@@ -438,6 +464,73 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
         </div>
       </section>
 
+      {connectionQuery.isError && (
+        <div
+          className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm"
+          role="alert"
+        >
+          <p className="font-medium text-destructive">Não foi possível conectar à API do n8n.</p>
+          <p className="mt-1 break-words text-muted-foreground">
+            {connectionQuery.error instanceof Error
+              ? connectionQuery.error.message
+              : "Confira N8N_API_URL, N8N_API_KEY e o escopo workflow:list nas variáveis do servidor TigerBot."}
+          </p>
+        </div>
+      )}
+
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-card p-4">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Fluxo ativo
+          </p>
+          {activeFlow ? (
+            <>
+              <p className="mt-1 truncate font-semibold">{activeFlow.name}</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {activeFlow.flow_type === "n8n" ? "n8n · automação personalizada" : "Fluxo base"}
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="mt-1 font-semibold">Nenhum fluxo está ativo</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Crie um fluxo ou ative um dos fluxos pausados para automatizar este bot.
+              </p>
+            </>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {activeFlow ? (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setSelectedFlowId(activeFlow.id);
+                  document
+                    .getElementById("automation-flow-editor")
+                    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+              >
+                <Pencil className="mr-1.5 size-4" /> Editar fluxo
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void updateFlowActive(activeFlow.id, false)}
+                disabled={busy}
+              >
+                <PowerOff className="mr-1.5 size-4" /> Desativar
+              </Button>
+            </>
+          ) : null}
+          <Button size="sm" onClick={startCreate}>
+            <Plus className="mr-1.5 size-4" />
+            {activeFlow ? "Criar novo" : "Criar meu fluxo"}
+          </Button>
+        </div>
+      </section>
+
       <div className="grid gap-4 lg:grid-cols-[minmax(240px,0.75fr)_minmax(0,1.8fr)]">
         <section className="space-y-3 rounded-2xl border bg-card p-4">
           <div className="flex items-center justify-between gap-3">
@@ -445,179 +538,191 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
               <h3 className="font-semibold">Seus fluxos</h3>
               <p className="text-xs text-muted-foreground">{flows.length} configurado(s)</p>
             </div>
-            <Button size="sm" onClick={startCreate}>
-              <Plus className="mr-1.5 size-4" /> Criar meu fluxo
-            </Button>
           </div>
 
-          {creating && (
-            <div className="animate-in fade-in-0 slide-in-from-bottom-2 space-y-3 rounded-xl border border-primary/20 bg-primary/[0.03] p-3 duration-300">
-              {!creationKind ? (
-                <>
-                  <p className="text-sm font-medium">Escolha como quer criar</p>
-                  <div className="grid gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setCreationKind("base")}
-                      className="rounded-xl border bg-card p-3 text-left transition hover:border-primary hover:bg-primary/5"
-                    >
-                      <span className="flex items-center gap-2 text-sm font-semibold">
-                        <GitBranch className="size-4 text-primary" /> Fluxo base
-                      </span>
-                      <span className="mt-1 block text-xs text-muted-foreground">
-                        Modelos prontos para respostas e boas-vindas.
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCreationKind("n8n");
-                        setNewName("Novo fluxo n8n");
-                      }}
-                      className="rounded-xl border bg-card p-3 text-left transition hover:border-violet-500 hover:bg-violet-500/5"
-                    >
-                      <span className="flex items-center gap-2 text-sm font-semibold">
-                        <Workflow className="size-4 text-violet-500" /> Criar com n8n
-                      </span>
-                      <span className="mt-1 block text-xs text-muted-foreground">
-                        Monte nós, conecte etapas e publique no n8n.
-                      </span>
-                    </button>
-                  </div>
-                </>
-              ) : creationKind === "base" ? (
-                <>
-                  <div className="flex items-center gap-2">
+          <Dialog
+            open={creating}
+            onOpenChange={(open) => {
+              if (!busy) setCreating(open);
+            }}
+          >
+            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+              <DialogHeader>
+                <DialogTitle className="text-xl">Crie seu fluxo</DialogTitle>
+                <DialogDescription>
+                  Escolha um modelo simples para começar ou abra o editor visual do n8n.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="animate-in fade-in-0 slide-in-from-bottom-2 space-y-4 duration-300">
+                {!creationKind ? (
+                  <>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <button
+                        type="button"
+                        onClick={() => setCreationKind("base")}
+                        className="group min-h-40 rounded-2xl border bg-card p-5 text-left transition duration-200 hover:-translate-y-0.5 hover:border-primary hover:bg-primary/5 hover:shadow-lg"
+                      >
+                        <span className="mb-4 flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary transition group-hover:bg-primary group-hover:text-primary-foreground">
+                          <GitBranch className="size-5" />
+                        </span>
+                        <span className="block text-base font-semibold">Fluxo base</span>
+                        <span className="mt-2 block text-sm text-muted-foreground">
+                          Comece com boas-vindas ou respostas por palavra-chave, sem configurar o
+                          n8n.
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCreationKind("n8n");
+                          setNewName("Novo fluxo n8n");
+                        }}
+                        className="group min-h-40 rounded-2xl border bg-card p-5 text-left transition duration-200 hover:-translate-y-0.5 hover:border-violet-500 hover:bg-violet-500/5 hover:shadow-lg"
+                      >
+                        <span className="mb-4 flex size-11 items-center justify-center rounded-xl bg-violet-500/10 text-violet-500 transition group-hover:bg-violet-500 group-hover:text-white">
+                          <Workflow className="size-5" />
+                        </span>
+                        <span className="block text-base font-semibold">Criar com n8n</span>
+                        <span className="mt-2 block text-sm text-muted-foreground">
+                          Monte etapas conectáveis para automatizar respostas e ações do Telegram.
+                        </span>
+                      </button>
+                    </div>
+                  </>
+                ) : creationKind === "base" ? (
+                  <>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        className="rounded p-1 text-muted-foreground hover:bg-muted"
+                        aria-label="Voltar às opções"
+                        onClick={() => {
+                          setCreationKind(null);
+                          setTemplateKey(null);
+                        }}
+                      >
+                        <ArrowLeft className="size-4" />
+                      </button>
+                      <p className="text-sm font-medium">Escolha um fluxo base</p>
+                    </div>
+                    <div className="grid gap-2">
+                      {templates.map((template) => (
+                        <button
+                          key={template.key}
+                          type="button"
+                          onClick={() => chooseTemplate(template)}
+                          className={`rounded-xl border p-3 text-left transition ${
+                            templateKey === template.key
+                              ? "border-primary bg-primary/5 ring-1 ring-primary/20"
+                              : "bg-card hover:border-primary/50"
+                          }`}
+                        >
+                          <span className="text-sm font-semibold">{template.title}</span>
+                          <span className="mt-1 block text-xs text-muted-foreground">
+                            {template.description}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                    {templateKey && (
+                      <div className="animate-in fade-in-0 slide-in-from-bottom-2 space-y-3 border-t pt-3 duration-200">
+                        <div>
+                          <Label htmlFor="new-flow-name">Nome do fluxo</Label>
+                          <Input
+                            id="new-flow-name"
+                            className="mt-1"
+                            value={newName}
+                            onChange={(event) => setNewName(event.target.value)}
+                          />
+                        </div>
+                        {templateKey === "keyword_reply" && (
+                          <div>
+                            <Label htmlFor="new-flow-keyword">Palavra-chave</Label>
+                            <Input
+                              id="new-flow-keyword"
+                              className="mt-1"
+                              value={newKeyword}
+                              onChange={(event) => setNewKeyword(event.target.value)}
+                              placeholder="ex.: preço"
+                            />
+                          </div>
+                        )}
+                        <div>
+                          <Label htmlFor="new-flow-message">Mensagem automática</Label>
+                          <Textarea
+                            id="new-flow-message"
+                            className="mt-1"
+                            value={newMessage}
+                            onChange={(event) => setNewMessage(event.target.value)}
+                          />
+                        </div>
+                        <Button
+                          className="w-full"
+                          size="sm"
+                          onClick={createBaseFlow}
+                          disabled={busy || !newName.trim() || !newMessage.trim()}
+                        >
+                          {busy ? (
+                            <LoaderCircle className="mr-2 size-4 animate-spin" />
+                          ) : (
+                            <Plus className="mr-2 size-4" />
+                          )}
+                          Criar fluxo base
+                        </Button>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="space-y-3">
                     <button
                       type="button"
                       className="rounded p-1 text-muted-foreground hover:bg-muted"
                       aria-label="Voltar às opções"
-                      onClick={() => {
-                        setCreationKind(null);
-                        setTemplateKey(null);
-                      }}
+                      onClick={() => setCreationKind(null)}
                     >
                       <ArrowLeft className="size-4" />
                     </button>
-                    <p className="text-sm font-medium">Escolha um fluxo base</p>
-                  </div>
-                  <div className="grid gap-2">
-                    {templates.map((template) => (
-                      <button
-                        key={template.key}
-                        type="button"
-                        onClick={() => chooseTemplate(template)}
-                        className={`rounded-xl border p-3 text-left transition ${
-                          templateKey === template.key
-                            ? "border-primary bg-primary/5 ring-1 ring-primary/20"
-                            : "bg-card hover:border-primary/50"
-                        }`}
-                      >
-                        <span className="text-sm font-semibold">{template.title}</span>
-                        <span className="mt-1 block text-xs text-muted-foreground">
-                          {template.description}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                  {templateKey && (
-                    <div className="animate-in fade-in-0 slide-in-from-bottom-2 space-y-3 border-t pt-3 duration-200">
-                      <div>
-                        <Label htmlFor="new-flow-name">Nome do fluxo</Label>
-                        <Input
-                          id="new-flow-name"
-                          className="mt-1"
-                          value={newName}
-                          onChange={(event) => setNewName(event.target.value)}
-                        />
-                      </div>
-                      {templateKey === "keyword_reply" && (
-                        <div>
-                          <Label htmlFor="new-flow-keyword">Palavra-chave</Label>
-                          <Input
-                            id="new-flow-keyword"
-                            className="mt-1"
-                            value={newKeyword}
-                            onChange={(event) => setNewKeyword(event.target.value)}
-                            placeholder="ex.: preço"
-                          />
-                        </div>
-                      )}
-                      <div>
-                        <Label htmlFor="new-flow-message">Mensagem automática</Label>
-                        <Textarea
-                          id="new-flow-message"
-                          className="mt-1"
-                          value={newMessage}
-                          onChange={(event) => setNewMessage(event.target.value)}
-                        />
-                      </div>
-                      <Button
-                        className="w-full"
-                        size="sm"
-                        onClick={createBaseFlow}
-                        disabled={busy || !newName.trim() || !newMessage.trim()}
-                      >
-                        {busy ? (
-                          <LoaderCircle className="mr-2 size-4 animate-spin" />
-                        ) : (
-                          <Plus className="mr-2 size-4" />
-                        )}
-                        Criar fluxo base
-                      </Button>
+                    <div>
+                      <Label htmlFor="new-n8n-name">Nome do fluxo</Label>
+                      <Input
+                        id="new-n8n-name"
+                        className="mt-1"
+                        value={newName}
+                        onChange={(event) => setNewName(event.target.value)}
+                      />
                     </div>
-                  )}
-                </>
-              ) : (
-                <div className="space-y-3">
-                  <button
-                    type="button"
-                    className="rounded p-1 text-muted-foreground hover:bg-muted"
-                    aria-label="Voltar às opções"
-                    onClick={() => setCreationKind(null)}
-                  >
-                    <ArrowLeft className="size-4" />
-                  </button>
-                  <div>
-                    <Label htmlFor="new-n8n-name">Nome do fluxo</Label>
-                    <Input
-                      id="new-n8n-name"
-                      className="mt-1"
-                      value={newName}
-                      onChange={(event) => setNewName(event.target.value)}
-                    />
-                  </div>
-                  {!connectionQuery.data?.connected && (
-                    <p className="text-xs text-warning">
-                      A conexão n8n não está disponível. O fluxo será salvo aqui e poderá ser
-                      sincronizado depois.
-                    </p>
-                  )}
-                  <Button
-                    className="w-full"
-                    size="sm"
-                    onClick={createN8nFlow}
-                    disabled={busy || !newName.trim()}
-                  >
-                    {busy ? (
-                      <LoaderCircle className="mr-2 size-4 animate-spin" />
-                    ) : (
-                      <Workflow className="mr-2 size-4" />
+                    {!connectionQuery.data?.connected && (
+                      <p className="text-xs text-warning">
+                        A conexão n8n não está disponível. O fluxo será salvo aqui e poderá ser
+                        sincronizado depois.
+                      </p>
                     )}
-                    Criar fluxo n8n
-                  </Button>
-                </div>
-              )}
-              <Button
-                className="w-full"
-                size="sm"
-                variant="ghost"
-                onClick={() => setCreating(false)}
-              >
-                Cancelar
-              </Button>
-            </div>
-          )}
+                    <Button
+                      className="w-full"
+                      size="sm"
+                      onClick={createN8nFlow}
+                      disabled={busy || !newName.trim()}
+                    >
+                      {busy ? (
+                        <LoaderCircle className="mr-2 size-4 animate-spin" />
+                      ) : (
+                        <Workflow className="mr-2 size-4" />
+                      )}
+                      Criar fluxo n8n
+                    </Button>
+                  </div>
+                )}
+                <Button
+                  className="w-full sm:w-auto"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setCreating(false)}
+                >
+                  Cancelar
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
 
           {!flows.length && !creating && (
             <div className="rounded-xl border border-dashed p-6 text-center">
@@ -668,7 +773,7 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
           </div>
         </section>
 
-        <section className="min-w-0 rounded-2xl border bg-card p-4">
+        <section id="automation-flow-editor" className="min-w-0 rounded-2xl border bg-card p-4">
           {!selectedFlow ? (
             <div className="flex min-h-64 flex-col items-center justify-center text-center">
               <Workflow className="size-9 text-muted-foreground/50" />
@@ -788,7 +893,11 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
                     </div>
                   </div>
                   {workflow ? (
-                    <N8nWorkflowEditor workflow={workflow} onChange={setWorkflow} />
+                    <N8nWorkflowEditor
+                      key={`${selectedFlow.id}-${workflowRevision}`}
+                      workflow={workflow}
+                      onChange={setWorkflow}
+                    />
                   ) : (
                     <p className="rounded-xl border border-destructive/30 p-4 text-sm text-destructive">
                       O workflow salvo está inválido. Importe um JSON válido para continuar.

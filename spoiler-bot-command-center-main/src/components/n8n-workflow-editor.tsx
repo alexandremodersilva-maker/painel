@@ -2,8 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   addEdge,
   Background,
+  BackgroundVariant,
+  ConnectionMode,
   Controls,
   Handle,
+  MarkerType,
   Position,
   ReactFlow,
   ReactFlowProvider,
@@ -15,7 +18,23 @@ import {
   type NodeProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import {
+  Bot,
+  ChevronDown,
+  GitBranch,
+  Image,
+  MapPin,
+  MessageCircle,
+  Moon,
+  Plus,
+  Sun,
+  Trash2,
+  Workflow,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { N8nWorkflowDocument, N8nWorkflowNode } from "@/lib/backend/n8n.server";
@@ -29,40 +48,184 @@ type CanvasNodeData = {
   [key: string]: unknown;
 };
 type CanvasNode = Node<CanvasNodeData, "tigerFlowNode">;
+type PaletteNode = {
+  type: string;
+  label: string;
+  version: number;
+  group: string;
+  description: string;
+  icon: LucideIcon;
+};
 
-const availableNodes = [
-  { type: "n8n-nodes-base.webhook", label: "Evento TigerBot", version: 2 },
-  { type: "n8n-nodes-base.set", label: "Preparar dados", version: 3.4 },
-  { type: "n8n-nodes-base.if", label: "Condição", version: 2.2 },
-  { type: "n8n-nodes-base.switch", label: "Escolher caminho", version: 3.2 },
-  { type: "n8n-nodes-base.wait", label: "Aguardar", version: 1.1 },
-  { type: "n8n-nodes-base.merge", label: "Unir caminhos", version: 3.2 },
-  { type: "n8n-nodes-base.noOp", label: "Fim", version: 1 },
-  { type: "tigerbot.sendMessage", label: "Enviar mensagem Telegram", version: 1 },
+const availableNodes: PaletteNode[] = [
+  {
+    type: "n8n-nodes-base.webhook",
+    label: "Evento do bot",
+    version: 2,
+    group: "Início",
+    description: "Recebe eventos enviados pelo TigerBot.",
+    icon: Bot,
+  },
+  {
+    type: "n8n-nodes-base.if",
+    label: "Condição",
+    version: 2.2,
+    group: "Lógica",
+    description: "Escolhe uma saída conforme uma regra.",
+    icon: GitBranch,
+  },
+  {
+    type: "n8n-nodes-base.switch",
+    label: "Escolher caminho",
+    version: 3.2,
+    group: "Lógica",
+    description: "Direciona o fluxo por diferentes saídas.",
+    icon: GitBranch,
+  },
+  {
+    type: "n8n-nodes-base.set",
+    label: "Preparar dados",
+    version: 3.4,
+    group: "Lógica",
+    description: "Organiza os dados recebidos pelo fluxo.",
+    icon: Workflow,
+  },
+  {
+    type: "n8n-nodes-base.wait",
+    label: "Aguardar",
+    version: 1.1,
+    group: "Controle",
+    description: "Adiciona uma pausa entre etapas.",
+    icon: ChevronDown,
+  },
+  {
+    type: "n8n-nodes-base.merge",
+    label: "Unir caminhos",
+    version: 3.2,
+    group: "Controle",
+    description: "Reúne caminhos separados em uma etapa.",
+    icon: Workflow,
+  },
+  {
+    type: "n8n-nodes-base.noOp",
+    label: "Fim",
+    version: 1,
+    group: "Controle",
+    description: "Encerra este caminho do fluxo.",
+    icon: Workflow,
+  },
+  {
+    type: "tigerbot.sendMessage",
+    label: "Enviar mensagem",
+    version: 1,
+    group: "Telegram",
+    description: "Envia uma mensagem pelo seu bot conectado.",
+    icon: MessageCircle,
+  },
+  {
+    type: "tigerbot.sendPhoto",
+    label: "Enviar foto",
+    version: 1,
+    group: "Telegram",
+    description: "Envia uma foto por URL com legenda opcional.",
+    icon: Image,
+  },
+  {
+    type: "tigerbot.sendLocation",
+    label: "Enviar localização",
+    version: 1,
+    group: "Telegram",
+    description: "Envia latitude e longitude para o chat.",
+    icon: MapPin,
+  },
 ];
+
+const nodeGroups = ["Início", "Telegram", "Lógica", "Controle"];
+
+const parameterFields: Record<
+  string,
+  Array<{ key: string; label: string; placeholder: string; multiline?: boolean }>
+> = {
+  "tigerbot.sendMessage": [
+    { key: "chatId", label: "ID do chat", placeholder: "={{$json.chat_id}}" },
+    {
+      key: "text",
+      label: "Mensagem",
+      placeholder: "Olá! Como podemos ajudar?",
+      multiline: true,
+    },
+  ],
+  "tigerbot.sendPhoto": [
+    { key: "chatId", label: "ID do chat", placeholder: "={{$json.chat_id}}" },
+    { key: "photo", label: "URL da foto", placeholder: "={{$json.photo_url}}" },
+    { key: "caption", label: "Legenda (opcional)", placeholder: "Confira esta novidade" },
+  ],
+  "tigerbot.sendLocation": [
+    { key: "chatId", label: "ID do chat", placeholder: "={{$json.chat_id}}" },
+    { key: "latitude", label: "Latitude", placeholder: "={{$json.latitude}}" },
+    { key: "longitude", label: "Longitude", placeholder: "={{$json.longitude}}" },
+  ],
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
 
 function N8nCanvasNode({ data, selected }: NodeProps<CanvasNode>) {
-  const label = availableNodes.find((item) => item.type === data.n8nType)?.label ?? data.n8nType;
+  const spec = availableNodes.find((item) => item.type === data.n8nType);
+  const Icon = spec?.icon ?? Workflow;
+  const isBranch = data.n8nType === "n8n-nodes-base.if" || data.n8nType === "n8n-nodes-base.switch";
+
   return (
     <div
-      className={`min-w-52 rounded-xl border bg-card px-3 py-2 shadow-lg ${
+      className={`relative min-w-52 rounded-xl border bg-card px-4 py-3 text-card-foreground shadow-lg transition-shadow ${
         selected ? "border-primary ring-2 ring-primary/30" : "border-border"
       }`}
     >
-      <Handle type="target" position={Position.Top} />
-      <div className="text-xs font-medium text-primary">{label}</div>
-      <div className="max-w-56 truncate text-sm font-semibold">{data.name}</div>
-      {data.n8nType === "n8n-nodes-base.if" || data.n8nType === "n8n-nodes-base.switch" ? (
+      <Handle
+        type="target"
+        position={Position.Left}
+        className="!size-3 !border-2 !border-background !bg-primary"
+        isConnectableEnd
+      />
+      <div className="flex items-center gap-2 text-xs font-medium text-primary">
+        <Icon className="size-3.5" />
+        <span>{spec?.label ?? data.n8nType}</span>
+      </div>
+      <div className="mt-1 max-w-56 truncate text-sm font-semibold">{data.name}</div>
+      {isBranch ? (
+        <div className="mt-2 flex justify-between pr-0.5 text-[10px] text-muted-foreground">
+          <span>Sim</span>
+          <span>Não</span>
+        </div>
+      ) : null}
+      {isBranch ? (
         <>
-          <Handle id="0" type="source" position={Position.Bottom} style={{ left: "30%" }} />
-          <Handle id="1" type="source" position={Position.Bottom} style={{ left: "70%" }} />
+          <Handle
+            id="0"
+            type="source"
+            position={Position.Right}
+            style={{ top: "38%" }}
+            className="!size-3 !border-2 !border-background !bg-primary"
+            isConnectableStart
+          />
+          <Handle
+            id="1"
+            type="source"
+            position={Position.Right}
+            style={{ top: "72%" }}
+            className="!size-3 !border-2 !border-background !bg-primary"
+            isConnectableStart
+          />
         </>
       ) : (
-        <Handle id="0" type="source" position={Position.Bottom} />
+        <Handle
+          id="0"
+          type="source"
+          position={Position.Right}
+          className="!size-3 !border-2 !border-background !bg-primary"
+          isConnectableStart
+        />
       )}
     </div>
   );
@@ -99,6 +262,9 @@ function toCanvas(workflow: N8nWorkflowDocument | null) {
           target: rawEdge["node"],
           sourceHandle: String(outputIndex),
           label: outputIndex > 0 ? `Saída ${outputIndex + 1}` : undefined,
+          type: "smoothstep",
+          animated: true,
+          markerEnd: { type: MarkerType.ArrowClosed },
         });
       }
     }
@@ -112,10 +278,10 @@ function fromCanvas(nodes: CanvasNode[], edges: Edge[], original: N8nWorkflowDoc
     const prior = originalByName.get(node.data.name) ?? node.data.original;
     return {
       ...prior,
-      name: node.data.name.trim(),
+      name: node.data.name.trim() || node.id,
       type: node.data.n8nType,
       typeVersion: node.data.typeVersion,
-      position: [node.position.x, node.position.y] as [number, number],
+      position: [node.position.x, node.position.y],
       parameters: node.data.parameters,
     };
   });
@@ -126,6 +292,7 @@ function fromCanvas(nodes: CanvasNode[], edges: Edge[], original: N8nWorkflowDoc
   for (const node of workflowNodes) connections[node.name] = { main: [] };
   for (const edge of edges) {
     const outputIndex = Number(edge.sourceHandle ?? 0);
+    if (!Number.isInteger(outputIndex) || outputIndex < 0) continue;
     const outputs = connections[edge.source];
     if (!outputs) continue;
     while (outputs.main.length <= outputIndex) outputs.main.push([]);
@@ -151,7 +318,6 @@ export function N8nWorkflowEditor({
   return (
     <ReactFlowProvider>
       <N8nWorkflowCanvas
-        key={workflow.nodes.map((node) => `${node.id ?? node.name}:${node.type}`).join("|")}
         workflow={workflow}
         initialNodes={initial.nodes}
         initialEdges={initial.edges}
@@ -177,198 +343,527 @@ function N8nWorkflowCanvas({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [parametersText, setParametersText] = useState("{}");
   const [parametersError, setParametersError] = useState<string | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [connectOpen, setConnectOpen] = useState(false);
+  const [connectSource, setConnectSource] = useState("");
+  const [connectTarget, setConnectTarget] = useState("");
+  const [connectOutput, setConnectOutput] = useState("0");
+  const [connectionFeedback, setConnectionFeedback] = useState<string | null>(null);
+  const [isDark, setIsDark] = useState(true);
   const selectedNode = nodes.find((node) => node.id === selectedId) ?? null;
   const workflowRef = useRef(workflow);
   const onChangeRef = useRef(onChange);
+  const isFirstRender = useRef(true);
   workflowRef.current = workflow;
   onChangeRef.current = onChange;
 
   useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
     onChangeRef.current(fromCanvas(nodes, edges, workflowRef.current));
   }, [nodes, edges]);
 
   useEffect(() => {
-    setParametersText(JSON.stringify(selectedNode?.data.parameters ?? {}, null, 2));
-    setParametersError(null);
-  }, [selectedNode?.id, selectedNode?.data.parameters]);
-
-  function commit(nextNodes: CanvasNode[], nextEdges = edges) {
-    setNodes(nextNodes);
-    setEdges(nextEdges);
-  }
+    if (!nodes.some((node) => node.id === connectSource)) setConnectSource(nodes[0]?.id ?? "");
+    if (!nodes.some((node) => node.id === connectTarget)) {
+      setConnectTarget(nodes.find((node) => node.id !== connectSource)?.id ?? "");
+    }
+  }, [connectSource, connectTarget, nodes]);
 
   function addNode(type: string) {
     const spec = availableNodes.find((item) => item.type === type);
     if (!spec) return;
-    const name = `${spec.label} ${nodes.length}`;
+    let suffix = nodes.length + 1;
+    let name = `${spec.label} ${suffix}`;
+    while (nodes.some((node) => node.id === name)) {
+      suffix += 1;
+      name = `${spec.label} ${suffix}`;
+    }
+    const parameters =
+      spec.type === "n8n-nodes-base.wait"
+        ? { resume: "timeInterval", amount: 1, unit: "minutes" }
+        : spec.type === "tigerbot.sendMessage"
+          ? { chatId: "={{$json.chat_id}}", text: "Sua mensagem aqui" }
+          : spec.type === "tigerbot.sendPhoto"
+            ? {
+                chatId: "={{$json.chat_id}}",
+                photo: "={{$json.photo_url}}",
+                caption: "",
+              }
+            : spec.type === "tigerbot.sendLocation"
+              ? {
+                  chatId: "={{$json.chat_id}}",
+                  latitude: "={{$json.latitude}}",
+                  longitude: "={{$json.longitude}}",
+                }
+              : {};
+    const position = {
+      x: 120 + (nodes.length % 2) * 280,
+      y: 120 + Math.floor(nodes.length / 2) * 190,
+    };
     const node: CanvasNode = {
       id: name,
       type: "tigerFlowNode",
-      position: { x: 120 + (nodes.length % 3) * 260, y: 180 + Math.floor(nodes.length / 3) * 170 },
+      position,
       data: {
         name,
         n8nType: spec.type,
         typeVersion: spec.version,
-        parameters:
-          spec.type === "n8n-nodes-base.wait"
-            ? { resume: "timeInterval", amount: 1, unit: "minutes" }
-            : spec.type === "tigerbot.sendMessage"
-              ? { chatId: "={{$json.chat_id}}", text: "Sua mensagem aqui" }
-              : {},
+        parameters,
         original: {
           name,
           type: spec.type,
           typeVersion: spec.version,
-          position: [120, 120],
-          parameters: {},
+          position: [position.x, position.y],
+          parameters,
         },
       },
     };
-    commit([...nodes, node]);
+    setNodes((current) => [...current, node]);
     setSelectedId(node.id);
+    setParametersText(JSON.stringify(parameters, null, 2));
+    setParametersError(null);
+    setPaletteOpen(false);
   }
 
   function updateSelected(changes: Partial<CanvasNodeData>) {
     if (!selectedNode) return;
-    const next = nodes.map((node) =>
+    const requestedName = changes.name?.trim();
+    const nextId =
+      requestedName && requestedName !== selectedNode.id ? requestedName : selectedNode.id;
+    if (nextId !== selectedNode.id && nodes.some((node) => node.id === nextId)) {
+      setConnectionFeedback("Já existe um nó com esse nome. Escolha outro nome para continuar.");
+      return;
+    }
+    const nextNodes = nodes.map((node) =>
       node.id === selectedNode.id
-        ? { ...node, id: changes.name?.trim() || node.id, data: { ...node.data, ...changes } }
+        ? { ...node, id: nextId, data: { ...node.data, ...changes } }
         : node,
     );
-    const renamed = next.find((node) => node.id !== selectedNode.id);
-    if (renamed) {
-      const oldId = selectedNode.id;
-      const nextId = renamed.id;
+    if (nextId !== selectedNode.id) {
       const nextEdges = edges.map((edge) => ({
         ...edge,
-        source: edge.source === oldId ? nextId : edge.source,
-        target: edge.target === oldId ? nextId : edge.target,
+        source: edge.source === selectedNode.id ? nextId : edge.source,
+        target: edge.target === selectedNode.id ? nextId : edge.target,
       }));
       setEdges(nextEdges);
       setSelectedId(nextId);
-      commit(next, nextEdges);
-      return;
     }
-    commit(next);
+    setNodes(nextNodes);
+    setConnectionFeedback(null);
   }
 
+  function updateParameter(key: string, value: string) {
+    if (!selectedNode) return;
+    updateSelected({
+      parameters: { ...selectedNode.data.parameters, [key]: value },
+    });
+  }
+
+  function addManualConnection() {
+    if (!connectSource || !connectTarget) {
+      setConnectionFeedback("Adicione pelo menos dois nós antes de conectá-los.");
+      return;
+    }
+    if (connectSource === connectTarget) {
+      setConnectionFeedback("Escolha dois nós diferentes para criar uma conexão.");
+      return;
+    }
+    if (
+      edges.some(
+        (edge) =>
+          edge.source === connectSource &&
+          edge.target === connectTarget &&
+          (edge.sourceHandle ?? "0") === connectOutput,
+      )
+    ) {
+      setConnectionFeedback("Essas etapas já estão conectadas por essa saída.");
+      return;
+    }
+    setEdges((current) =>
+      addEdge(
+        {
+          id: `manual-${connectSource}-${connectOutput}-${connectTarget}`,
+          source: connectSource,
+          sourceHandle: connectOutput,
+          target: connectTarget,
+          type: "smoothstep" as const,
+          animated: true,
+          markerEnd: { type: MarkerType.ArrowClosed },
+        },
+        current,
+      ),
+    );
+    setConnectionFeedback("Conexão adicionada ao fluxo.");
+  }
+
+  const editorFields = selectedNode ? parameterFields[selectedNode.data.n8nType] : undefined;
+
   return (
-    <div className="overflow-hidden rounded-xl border bg-background">
-      <div className="flex flex-wrap gap-2 border-b p-3">
-        {availableNodes.map((item) => (
+    <div
+      className={`n8n-workflow-editor overflow-hidden rounded-2xl border text-foreground ${
+        isDark ? "" : "n8n-workflow-editor--light"
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-card px-3 py-3 sm:px-4">
+        <div className="flex items-center gap-2">
+          <span className="flex size-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <Workflow className="size-5" />
+          </span>
+          <div>
+            <p className="text-sm font-semibold">Editor visual</p>
+            <p className="text-xs text-muted-foreground">
+              {nodes.length} nós · {edges.length} conexões
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           <Button
-            key={item.type}
             type="button"
             size="sm"
             variant="outline"
-            onClick={() => addNode(item.type)}
+            onClick={() => setConnectOpen((open) => !open)}
+            disabled={nodes.length < 2}
           >
-            + {item.label}
+            <GitBranch className="mr-1.5 size-4" />
+            Conectar nós
           </Button>
-        ))}
-        <Button
-          type="button"
-          size="sm"
-          variant="destructive"
-          disabled={!selectedNode}
-          onClick={() => {
-            if (!selectedNode) return;
-            const nextNodes = nodes.filter((node) => node.id !== selectedNode.id);
-            const nextEdges = edges.filter(
-              (edge) => edge.source !== selectedNode.id && edge.target !== selectedNode.id,
-            );
-            setEdges(nextEdges);
-            setSelectedId(null);
-            commit(nextNodes, nextEdges);
-          }}
-        >
-          Remover nó selecionado
-        </Button>
+          <Button
+            type="button"
+            size="icon"
+            variant="outline"
+            onClick={() => setIsDark((current) => !current)}
+            aria-label={isDark ? "Ativar tema claro" : "Ativar tema escuro"}
+            title={isDark ? "Ativar tema claro" : "Ativar tema escuro"}
+          >
+            {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            className="lg:hidden"
+            onClick={() => setPaletteOpen((open) => !open)}
+          >
+            <Plus className="mr-1 size-4" />
+            Adicionar nó
+          </Button>
+        </div>
       </div>
-      <div className="h-[460px]">
-        <ReactFlow
-          nodes={nodes}
-          edges={edges}
-          nodeTypes={nodeTypes}
-          onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
-          onConnect={(connection: Connection) => {
-            setEdges(addEdge(connection, edges));
-          }}
-          onNodeClick={(_event, node) => setSelectedId(node.id)}
-          onPaneClick={() => setSelectedId(null)}
-          fitView
-          deleteKeyCode={["Backspace", "Delete"]}
-          proOptions={{ hideAttribution: true }}
-        >
-          <Background />
-          <Controls />
-        </ReactFlow>
-      </div>
-      {selectedNode && (
-        <section className="grid gap-3 border-t p-3 md:grid-cols-2">
+
+      {connectOpen && (
+        <div className="grid gap-3 border-b bg-muted/30 p-3 sm:grid-cols-[1fr_auto_1fr_auto] sm:items-end">
           <div>
-            <Label htmlFor="n8n-node-name">Nome do nó</Label>
-            <input
-              id="n8n-node-name"
-              className="mt-1 h-9 w-full rounded-md border bg-background px-3 text-sm"
-              value={selectedNode.data.name}
-              onChange={(event) => updateSelected({ name: event.target.value })}
-            />
-            <Label htmlFor="n8n-node-type" className="mt-3 block">
-              Tipo
-            </Label>
+            <Label htmlFor="connect-source">De</Label>
             <select
-              id="n8n-node-type"
-              className="mt-1 h-9 w-full rounded-md border bg-background px-3 text-sm"
-              value={selectedNode.data.n8nType}
+              id="connect-source"
+              className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm"
+              value={connectSource}
               onChange={(event) => {
-                const spec = availableNodes.find((item) => item.type === event.target.value);
-                if (!spec) return;
-                updateSelected({
-                  n8nType: spec.type,
-                  typeVersion: spec.version,
-                  parameters: {},
-                });
+                setConnectSource(event.target.value);
+                setConnectionFeedback(null);
               }}
             >
-              {availableNodes.map((item) => (
-                <option key={item.type} value={item.type}>
-                  {item.label}
+              {nodes.map((node) => (
+                <option key={node.id} value={node.id}>
+                  {node.data.name}
                 </option>
               ))}
             </select>
           </div>
+          <div className="hidden pb-2 text-muted-foreground sm:block" aria-hidden="true">
+            →
+          </div>
           <div>
-            <Label htmlFor="n8n-node-parameters">Parâmetros do nó (JSON)</Label>
-            <Textarea
-              id="n8n-node-parameters"
-              className="mt-1 min-h-32 font-mono text-xs"
-              value={parametersText}
+            <Label htmlFor="connect-target">Para</Label>
+            <select
+              id="connect-target"
+              className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm"
+              value={connectTarget}
               onChange={(event) => {
-                const text = event.target.value;
-                setParametersText(text);
-                try {
-                  const parsed: unknown = JSON.parse(text);
-                  if (!isRecord(parsed)) {
-                    setParametersError("Os parâmetros precisam ser um objeto JSON.");
-                    return;
-                  }
-                  setParametersError(null);
-                  updateSelected({ parameters: parsed });
-                } catch {
-                  setParametersError("JSON incompleto ou inválido.");
-                }
+                setConnectTarget(event.target.value);
+                setConnectionFeedback(null);
               }}
-            />
-            {parametersError && (
-              <p className="mt-1 text-xs text-destructive" role="alert">
-                {parametersError}
-              </p>
+            >
+              {nodes
+                .filter((node) => node.id !== connectSource)
+                .map((node) => (
+                  <option key={node.id} value={node.id}>
+                    {node.data.name}
+                  </option>
+                ))}
+            </select>
+          </div>
+          <div className="flex gap-2">
+            {nodes.find((node) => node.id === connectSource)?.data.n8nType ===
+              "n8n-nodes-base.if" && (
+              <select
+                aria-label="Saída da condição"
+                className="h-10 rounded-md border bg-background px-3 text-sm"
+                value={connectOutput}
+                onChange={(event) => setConnectOutput(event.target.value)}
+              >
+                <option value="0">Sim</option>
+                <option value="1">Não</option>
+              </select>
             )}
-            <p className="mt-1 text-xs text-muted-foreground">
-              O TigerBot valida os tipos de nó permitidos antes de publicar no n8n.
+            <Button type="button" onClick={addManualConnection}>
+              Conectar
+            </Button>
+          </div>
+          {connectionFeedback && (
+            <p className="text-xs text-muted-foreground sm:col-span-full" role="status">
+              {connectionFeedback}
             </p>
+          )}
+        </div>
+      )}
+
+      <div className="relative h-[min(72vh,820px)] min-h-[480px] bg-background">
+        <div className="grid h-full lg:grid-cols-[260px_minmax(0,1fr)]">
+          <aside
+            className={`absolute inset-y-0 left-0 z-20 w-[min(85%,320px)] overflow-y-auto border-r bg-card p-3 shadow-xl transition-transform lg:static lg:block lg:w-auto lg:translate-x-0 lg:shadow-none ${
+              paletteOpen ? "translate-x-0" : "-translate-x-full"
+            }`}
+            aria-label="Adicionar nós ao fluxo"
+          >
+            <div className="mb-3 flex items-center justify-between lg:hidden">
+              <p className="text-sm font-semibold">Nós disponíveis</p>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                aria-label="Fechar lista de nós"
+                onClick={() => setPaletteOpen(false)}
+              >
+                <X className="size-4" />
+              </Button>
+            </div>
+            <p className="mb-3 hidden text-sm font-semibold lg:block">Adicionar etapas</p>
+            <div className="space-y-4">
+              {nodeGroups.map((group) => (
+                <div key={group}>
+                  <p className="mb-1.5 px-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    {group}
+                  </p>
+                  <div className="space-y-1">
+                    {availableNodes
+                      .filter((item) => item.group === group)
+                      .map((item) => {
+                        const Icon = item.icon;
+                        return (
+                          <button
+                            key={item.type}
+                            type="button"
+                            onClick={() => addNode(item.type)}
+                            className="group flex w-full items-start gap-2.5 rounded-lg border border-transparent p-2 text-left transition hover:border-primary/25 hover:bg-primary/5"
+                          >
+                            <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-primary group-hover:bg-primary/10">
+                              <Icon className="size-4" />
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-xs font-medium">{item.label}</span>
+                              <span className="mt-0.5 block text-[10px] leading-4 text-muted-foreground">
+                                {item.description}
+                              </span>
+                            </span>
+                            <Plus className="mt-1 size-3.5 shrink-0 text-muted-foreground opacity-0 transition group-hover:opacity-100" />
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </aside>
+
+          <div className="h-full min-w-0">
+            <ReactFlow
+              nodes={nodes}
+              edges={edges}
+              nodeTypes={nodeTypes}
+              onNodesChange={onNodesChange}
+              onEdgesChange={onEdgesChange}
+              onConnect={(connection: Connection) => {
+                if (
+                  edges.some(
+                    (edge) =>
+                      edge.source === connection.source &&
+                      edge.target === connection.target &&
+                      edge.sourceHandle === connection.sourceHandle,
+                  )
+                ) {
+                  setConnectionFeedback("Essas etapas já estão conectadas por essa saída.");
+                  return;
+                }
+                setEdges((current) =>
+                  addEdge(
+                    {
+                      id: `edge-${connection.source}-${connection.sourceHandle ?? "0"}-${connection.target}`,
+                      ...connection,
+                      type: "smoothstep" as const,
+                      animated: true,
+                      markerEnd: { type: MarkerType.ArrowClosed },
+                    },
+                    current,
+                  ),
+                );
+                setConnectionFeedback("Conexão adicionada.");
+              }}
+              isValidConnection={(connection) => connection.source !== connection.target}
+              onNodeClick={(_event, node) => {
+                setSelectedId(node.id);
+                setParametersText(JSON.stringify(node.data.parameters, null, 2));
+                setParametersError(null);
+                setConnectionFeedback(null);
+              }}
+              onPaneClick={() => setSelectedId(null)}
+              connectionMode={ConnectionMode.Loose}
+              connectionRadius={56}
+              style={{ colorScheme: isDark ? "dark" : "light" }}
+              fitView
+              fitViewOptions={{ padding: 0.25 }}
+              minZoom={0.2}
+              maxZoom={2}
+              deleteKeyCode={["Backspace", "Delete"]}
+              proOptions={{ hideAttribution: true }}
+            >
+              <Background
+                variant={BackgroundVariant.Dots}
+                gap={20}
+                size={1}
+                color={isDark ? "rgba(255,255,255,0.12)" : "rgba(15,23,42,0.12)"}
+              />
+              <Controls position="bottom-right" />
+            </ReactFlow>
+          </div>
+        </div>
+      </div>
+
+      {selectedNode && (
+        <section className="grid gap-4 border-t bg-card p-4 md:grid-cols-[minmax(200px,0.7fr)_minmax(0,1.3fr)]">
+          <div className="space-y-3">
+            <div>
+              <Label htmlFor="n8n-node-name">Nome da etapa</Label>
+              <Input
+                id="n8n-node-name"
+                className="mt-1"
+                value={selectedNode.data.name}
+                onChange={(event) => updateSelected({ name: event.target.value })}
+              />
+            </div>
+            <div>
+              <Label htmlFor="n8n-node-type">Tipo da etapa</Label>
+              <select
+                id="n8n-node-type"
+                className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm"
+                value={selectedNode.data.n8nType}
+                onChange={(event) => {
+                  const spec = availableNodes.find((item) => item.type === event.target.value);
+                  if (!spec) return;
+                  setParametersText("{}");
+                  setParametersError(null);
+                  updateSelected({
+                    n8nType: spec.type,
+                    typeVersion: spec.version,
+                    parameters: {},
+                  });
+                }}
+              >
+                {availableNodes.map((item) => (
+                  <option key={item.type} value={item.type}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              onClick={() => {
+                setNodes((current) => current.filter((node) => node.id !== selectedNode.id));
+                setEdges((current) =>
+                  current.filter(
+                    (edge) => edge.source !== selectedNode.id && edge.target !== selectedNode.id,
+                  ),
+                );
+                setSelectedId(null);
+              }}
+            >
+              <Trash2 className="mr-1.5 size-4" />
+              Remover etapa
+            </Button>
+          </div>
+          <div className="min-w-0">
+            {editorFields ? (
+              <div className="space-y-3">
+                {editorFields.map((field) => {
+                  const value = selectedNode.data.parameters[field.key];
+                  const stringValue =
+                    typeof value === "string" || typeof value === "number" ? String(value) : "";
+                  return (
+                    <div key={field.key}>
+                      <Label htmlFor={`n8n-param-${field.key}`}>{field.label}</Label>
+                      {field.multiline ? (
+                        <Textarea
+                          id={`n8n-param-${field.key}`}
+                          className="mt-1 min-h-24"
+                          value={stringValue}
+                          placeholder={field.placeholder}
+                          onChange={(event) => updateParameter(field.key, event.target.value)}
+                        />
+                      ) : (
+                        <Input
+                          id={`n8n-param-${field.key}`}
+                          className="mt-1"
+                          value={stringValue}
+                          placeholder={field.placeholder}
+                          onChange={(event) => updateParameter(field.key, event.target.value)}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+                <p className="text-xs text-muted-foreground">
+                  Você pode usar expressões n8n, como{" "}
+                  <code className="rounded bg-muted px-1 py-0.5">{"={{$json.chat_id}}"}</code>.
+                </p>
+              </div>
+            ) : (
+              <>
+                <Label htmlFor="n8n-node-parameters">Parâmetros do nó (JSON)</Label>
+                <Textarea
+                  id="n8n-node-parameters"
+                  className="mt-1 min-h-40 font-mono text-xs"
+                  value={parametersText}
+                  onChange={(event) => {
+                    const text = event.target.value;
+                    setParametersText(text);
+                    try {
+                      const parsed: unknown = JSON.parse(text);
+                      if (!isRecord(parsed)) {
+                        setParametersError("Os parâmetros precisam ser um objeto JSON.");
+                        return;
+                      }
+                      setParametersError(null);
+                      updateSelected({ parameters: parsed });
+                    } catch {
+                      setParametersError("JSON incompleto ou inválido.");
+                    }
+                  }}
+                />
+                {parametersError && (
+                  <p className="mt-1 text-xs text-destructive" role="alert">
+                    {parametersError}
+                  </p>
+                )}
+                <p className="mt-1 text-xs text-muted-foreground">
+                  O TigerBot valida os tipos de nó permitidos antes de publicar no n8n.
+                </p>
+              </>
+            )}
           </div>
         </section>
       )}

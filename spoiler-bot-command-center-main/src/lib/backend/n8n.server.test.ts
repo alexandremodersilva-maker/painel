@@ -105,4 +105,73 @@ describe("n8n workflow validation and sync", () => {
     };
     expect(bodyParameters.parameters).toContainEqual({ name: "flowId", value: "flow-id" });
   });
+
+  it("compiles Telegram photo and location nodes into restricted TigerBot actions", async () => {
+    vi.stubEnv("N8N_API_URL", "https://n8n.example");
+    vi.stubEnv("N8N_API_KEY", "test-api-key");
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Response(JSON.stringify({ id: "remote-id", name: "Telegram actions" }), {
+          status: 201,
+          headers: { "Content-Type": "application/json" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const workflowWithTelegramActions: N8nWorkflowDocument = {
+      ...workflow,
+      nodes: [
+        ...workflow.nodes,
+        {
+          name: "Send photo",
+          type: "tigerbot.sendPhoto",
+          typeVersion: 1,
+          position: [400, 0],
+          parameters: {
+            chatId: "={{$json.chat_id}}",
+            photo: "={{$json.photo_url}}",
+            caption: "Veja isso",
+          },
+        },
+        {
+          name: "Send location",
+          type: "tigerbot.sendLocation",
+          typeVersion: 1,
+          position: [600, 0],
+          parameters: {
+            chatId: "={{$json.chat_id}}",
+            latitude: "-23.55",
+            longitude: "-46.63",
+          },
+        },
+      ],
+    };
+    expect(inspectN8nWorkflow(workflowWithTelegramActions)).toMatchObject({
+      runnable: true,
+      reason: null,
+    });
+
+    await createN8nWorkflow(workflowWithTelegramActions, "tigerbot-test-path", {
+      flowId: "flow-id",
+      token: "action-token",
+      tigerBotBaseUrl: "https://tigerbot.example",
+    });
+
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as {
+      nodes: Array<{ name: string; type: string; parameters: Record<string, unknown> }>;
+    };
+    const photoAction = requestBody.nodes.find((node) => node.name === "Send photo");
+    const locationAction = requestBody.nodes.find((node) => node.name === "Send location");
+    expect(photoAction?.type).toBe("n8n-nodes-base.httpRequest");
+    expect(locationAction?.type).toBe("n8n-nodes-base.httpRequest");
+    expect(
+      (photoAction?.parameters["bodyParameters"] as { parameters: Array<unknown> }).parameters,
+    ).toContainEqual({ name: "action", value: "sendPhoto" });
+    expect(
+      (locationAction?.parameters["bodyParameters"] as { parameters: Array<unknown> }).parameters,
+    ).toContainEqual({ name: "action", value: "sendLocation" });
+    expect(
+      (locationAction?.parameters["bodyParameters"] as { parameters: Array<unknown> }).parameters,
+    ).toContainEqual({ name: "latitude", value: "-23.55" });
+  });
 });

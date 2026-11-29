@@ -154,6 +154,26 @@
   --shadow-float: 0 24px 64px -30px oklch(0.06 0.035 255 / 0.8), 0 0 0 1px var(--glass-border);
 }
 
+.n8n-workflow-editor--light {
+  color-scheme: light;
+  --background: oklch(0.985 0.004 250);
+  --foreground: oklch(0.22 0.025 255);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.22 0.025 255);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.22 0.025 255);
+  --primary-foreground: oklch(0.98 0.008 250);
+  --secondary: oklch(0.95 0.008 250);
+  --secondary-foreground: oklch(0.26 0.025 255);
+  --muted: oklch(0.95 0.008 250);
+  --muted-foreground: oklch(0.5 0.025 255);
+  --accent: oklch(0.94 0.015 250);
+  --accent-foreground: oklch(0.24 0.025 255);
+  --border: oklch(0.87 0.012 250);
+  --input: oklch(0.92 0.01 250);
+  --ring: oklch(0.7 0.16 150);
+}
+
 .auth-page {
   isolation: isolate;
   min-height: 100vh;

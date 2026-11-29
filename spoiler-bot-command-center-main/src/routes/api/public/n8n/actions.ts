@@ -2,13 +2,41 @@ import { createFileRoute } from "@tanstack/react-router";
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
-const actionSchema = z.object({
+const actionBaseSchema = {
   flowId: z.string().uuid(),
-  action: z.literal("sendMessage"),
   botId: z.string().uuid(),
   chatId: z.string().regex(/^-?\d{1,20}$/),
-  text: z.string().trim().min(1).max(4096),
-});
+};
+const coordinateSchema = z
+  .union([
+    z.number().finite(),
+    z
+      .string()
+      .trim()
+      .min(1)
+      .regex(/^-?(?:\d+|\d*\.\d+)$/)
+      .transform(Number),
+  ])
+  .refine((value) => value >= -180 && value <= 180);
+const actionSchema = z.discriminatedUnion("action", [
+  z.object({
+    ...actionBaseSchema,
+    action: z.literal("sendMessage"),
+    text: z.string().trim().min(1).max(4096),
+  }),
+  z.object({
+    ...actionBaseSchema,
+    action: z.literal("sendPhoto"),
+    photo: z.string().trim().min(1).max(2048),
+    caption: z.string().max(1024).optional(),
+  }),
+  z.object({
+    ...actionBaseSchema,
+    action: z.literal("sendLocation"),
+    latitude: coordinateSchema.refine((value) => value >= -90 && value <= 90),
+    longitude: coordinateSchema,
+  }),
+]);
 
 export const Route = createFileRoute("/api/public/n8n/actions")({
   server: {
@@ -131,12 +159,27 @@ export const Route = createFileRoute("/api/public/n8n/actions")({
           return new Response("Bot is not assigned to this workflow", { status: 403 });
 
         try {
-          await runWithBot({ id: bot.id, token: secret.token, row: bot }, () =>
-            tg("sendMessage", {
-              chat_id: parsed.data.chatId,
-              text: parsed.data.text,
-            }),
-          );
+          await runWithBot({ id: bot.id, token: secret.token, row: bot }, () => {
+            switch (parsed.data.action) {
+              case "sendMessage":
+                return tg("sendMessage", {
+                  chat_id: parsed.data.chatId,
+                  text: parsed.data.text,
+                });
+              case "sendPhoto":
+                return tg("sendPhoto", {
+                  chat_id: parsed.data.chatId,
+                  photo: parsed.data.photo,
+                  ...(parsed.data.caption ? { caption: parsed.data.caption } : {}),
+                });
+              case "sendLocation":
+                return tg("sendLocation", {
+                  chat_id: parsed.data.chatId,
+                  latitude: parsed.data.latitude,
+                  longitude: parsed.data.longitude,
+                });
+            }
+          });
         } catch (error) {
           console.error("n8n Telegram action failed", {
             flowId: flow.id,

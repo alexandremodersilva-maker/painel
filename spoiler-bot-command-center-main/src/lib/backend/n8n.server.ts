@@ -9,7 +9,11 @@ const SAFE_NODE_TYPES = new Set([
   "n8n-nodes-base.noOp",
   "n8n-nodes-base.merge",
 ]);
-const TIGERBOT_ACTION_NODE = "tigerbot.sendMessage";
+const TIGERBOT_ACTION_NODES = {
+  "tigerbot.sendMessage": { action: "sendMessage", fields: ["text"] },
+  "tigerbot.sendPhoto": { action: "sendPhoto", fields: ["photo", "caption"] },
+  "tigerbot.sendLocation": { action: "sendLocation", fields: ["latitude", "longitude"] },
+} as const;
 
 export type N8nWorkflowNode = {
   id?: string;
@@ -66,7 +70,8 @@ async function n8nRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
       },
     });
   } catch (error) {
-    throw new Error("Não foi possível conectar à API do n8n.", { cause: error });
+    const detail = error instanceof Error ? error.message : "erro de rede desconhecido";
+    throw new Error(`Não foi possível conectar à API do n8n: ${detail}`, { cause: error });
   }
   if (!response.ok) {
     const message = (await response.text()).slice(0, 300);
@@ -134,7 +139,9 @@ export function inspectN8nWorkflow(input: unknown) {
   const unsupported = workflow.nodes
     .filter(
       (node) =>
-        (!SAFE_NODE_TYPES.has(node.type) && node.type !== TIGERBOT_ACTION_NODE) || node.credentials,
+        (!SAFE_NODE_TYPES.has(node.type) &&
+          !Object.prototype.hasOwnProperty.call(TIGERBOT_ACTION_NODES, node.type)) ||
+        node.credentials,
     )
     .map((node) => node.name);
   if (webhookNodes.length !== 1) {
@@ -160,12 +167,21 @@ function safeWorkflowPayload(
   action: { flowId: string; token: string; tigerBotBaseUrl: string },
 ) {
   const nodes = workflow.nodes.map((node) => {
-    if (node.type === TIGERBOT_ACTION_NODE) {
+    const actionSpec = Object.entries(TIGERBOT_ACTION_NODES).find(
+      ([nodeType]) => nodeType === node.type,
+    )?.[1];
+    if (actionSpec) {
       const chatId =
         typeof node.parameters["chatId"] === "string"
           ? node.parameters["chatId"]
           : "={{$json.chat_id}}";
-      const text = typeof node.parameters["text"] === "string" ? node.parameters["text"] : "";
+      const actionParameters = actionSpec.fields.map((field) => {
+        const value = node.parameters[field];
+        return {
+          name: field,
+          value: typeof value === "string" || typeof value === "number" ? String(value) : "",
+        };
+      });
       return {
         id: node.id,
         name: node.name,
@@ -184,10 +200,10 @@ function safeWorkflowPayload(
           bodyParameters: {
             parameters: [
               { name: "flowId", value: action.flowId },
-              { name: "action", value: "sendMessage" },
+              { name: "action", value: actionSpec.action },
               { name: "botId", value: "={{$json.botId}}" },
               { name: "chatId", value: chatId },
-              { name: "text", value: text },
+              ...actionParameters,
             ],
           },
           options: {},
