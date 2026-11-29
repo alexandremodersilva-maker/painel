@@ -6,7 +6,7 @@
 @custom-variant dark (&:is(.dark *));
 
 * {
-  scrollbar-color: oklch(0.58 0.21 25) oklch(0.12 0.012 25);
+  scrollbar-color: oklch(0.58 0.21 327) oklch(0.12 0.012 327);
   scrollbar-width: thin;
 }
 
@@ -16,13 +16,13 @@
 }
 
 *::-webkit-scrollbar-track {
-  background: oklch(0.12 0.012 25);
+  background: oklch(0.12 0.012 327);
 }
 
 *::-webkit-scrollbar-thumb {
-  border: 2px solid oklch(0.12 0.012 25);
+  border: 2px solid oklch(0.12 0.012 327);
   border-radius: 999px;
-  background: oklch(0.58 0.21 25);
+  background: oklch(0.58 0.21 327);
 }
 
 /*
@@ -101,8 +101,8 @@
   --card-foreground: oklch(0.95 0.015 230);
   --popover: oklch(0.19 0.035 255 / 0.96);
   --popover-foreground: oklch(0.95 0.015 230);
-  --primary: var(--site-primary, oklch(0.8 0.19 150));
-  --primary-foreground: var(--site-primary-foreground, oklch(0.16 0.035 255));
+  --primary: var(--site-primary, oklch(0.63 0.22 327));
+  --primary-foreground: var(--site-primary-foreground, oklch(0.98 0 0));
   --secondary: oklch(0.26 0.035 255 / 0.86);
   --secondary-foreground: oklch(0.91 0.02 230);
   --muted: oklch(0.26 0.035 255 / 0.76);
@@ -115,29 +115,29 @@
   --warning: oklch(0.78 0.15 72);
   --border: oklch(0.48 0.035 255 / 0.5);
   --input: oklch(0.25 0.035 255 / 0.82);
-  --ring: var(--site-primary, oklch(0.8 0.19 150));
-  --chart-1: var(--site-primary, oklch(0.8 0.19 150));
-  --chart-2: var(--site-accent, oklch(0.86 0.13 150));
+  --ring: var(--site-primary, oklch(0.63 0.22 327));
+  --chart-1: var(--site-primary, oklch(0.63 0.22 327));
+  --chart-2: var(--site-accent, oklch(0.78 0.15 320));
   --chart-3: oklch(0.72 0.15 165);
   --chart-4: oklch(0.8 0.14 83);
   --chart-5: oklch(0.72 0.15 155);
   --sidebar: oklch(0.17 0.035 255 / 0.94);
   --sidebar-foreground: oklch(0.9 0.02 230);
-  --sidebar-primary: var(--site-primary, oklch(0.8 0.19 150));
-  --sidebar-primary-foreground: var(--site-primary-foreground, oklch(0.16 0.035 255));
+  --sidebar-primary: var(--site-primary, oklch(0.63 0.22 327));
+  --sidebar-primary-foreground: var(--site-primary-foreground, oklch(0.98 0 0));
   --sidebar-accent: oklch(0.28 0.045 255 / 0.9);
   --sidebar-accent-foreground: oklch(0.95 0.015 230);
   --sidebar-border: oklch(0.42 0.04 255 / 0.48);
-  --sidebar-ring: var(--site-primary, oklch(0.8 0.19 150));
-  --primary-glow: var(--site-accent, oklch(0.86 0.13 150));
+  --sidebar-ring: var(--site-primary, oklch(0.63 0.22 327));
+  --primary-glow: var(--site-accent, oklch(0.78 0.15 320));
   --gradient-primary: linear-gradient(135deg, var(--primary), var(--primary-glow));
   --shadow-glow: 0 14px 34px -16px color-mix(in oklab, var(--primary) 58%, transparent);
 
-  --aurora-1: var(--site-primary, oklch(0.8 0.19 150));
-  --aurora-2: var(--site-accent, oklch(0.86 0.13 150));
-  --aurora-3: var(--site-accent, oklch(0.86 0.13 150));
+  --aurora-1: var(--site-primary, oklch(0.63 0.22 327));
+  --aurora-2: var(--site-accent, oklch(0.78 0.15 320));
+  --aurora-3: var(--site-accent, oklch(0.78 0.15 320));
   --glass: oklch(0.22 0.045 255 / 0.82);
-  --glass-border: oklch(0.72 0.08 150 / 0.2);
+  --glass-border: oklch(0.72 0.08 327 / 0.2);
   --gradient-aurora: linear-gradient(120deg, var(--primary), var(--primary-glow));
   --gradient-cover:
     radial-gradient(
@@ -1215,39 +1215,39 @@ html[data-mobile-web="true"] .app-startup-screen__brand .brand-logo__image {
 .app-shell,
 .auth-page,
 .landing-page {
-  --background: oklch(0.115 0.012 25);
-  --foreground: oklch(0.96 0.008 25);
-  --card: oklch(0.2 0.02 25 / 0.82);
-  --card-foreground: oklch(0.96 0.008 25);
-  --popover: oklch(0.17 0.02 25 / 0.94);
-  --popover-foreground: oklch(0.96 0.008 25);
-  --primary: oklch(0.71 0.24 25);
+  --background: oklch(0.115 0.012 327);
+  --foreground: oklch(0.96 0.008 327);
+  --card: oklch(0.2 0.02 327 / 0.82);
+  --card-foreground: oklch(0.96 0.008 327);
+  --popover: oklch(0.17 0.02 327 / 0.94);
+  --popover-foreground: oklch(0.96 0.008 327);
+  --primary: oklch(0.71 0.24 327);
   --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.23 0.018 25 / 0.84);
-  --secondary-foreground: oklch(0.93 0.01 25);
-  --muted: oklch(0.22 0.018 25 / 0.78);
-  --muted-foreground: oklch(0.79 0.018 25);
-  --accent: oklch(0.3 0.055 25 / 0.86);
-  --accent-foreground: oklch(0.96 0.008 25);
-  --border: oklch(0.5 0.06 25 / 0.58);
-  --input: oklch(0.2 0.018 25 / 0.82);
-  --ring: oklch(0.71 0.24 25);
-  --chart-1: oklch(0.71 0.24 25);
-  --chart-2: oklch(0.76 0.16 25);
-  --sidebar: oklch(0.12 0.015 25 / 0.88);
-  --sidebar-foreground: oklch(0.94 0.012 25);
-  --sidebar-primary: oklch(0.71 0.24 25);
+  --secondary: oklch(0.23 0.018 327 / 0.84);
+  --secondary-foreground: oklch(0.93 0.01 327);
+  --muted: oklch(0.22 0.018 327 / 0.78);
+  --muted-foreground: oklch(0.79 0.018 327);
+  --accent: oklch(0.3 0.055 327 / 0.86);
+  --accent-foreground: oklch(0.96 0.008 327);
+  --border: oklch(0.5 0.06 327 / 0.58);
+  --input: oklch(0.2 0.018 327 / 0.82);
+  --ring: oklch(0.71 0.24 327);
+  --chart-1: oklch(0.71 0.24 327);
+  --chart-2: oklch(0.76 0.16 325);
+  --sidebar: oklch(0.12 0.015 327 / 0.88);
+  --sidebar-foreground: oklch(0.94 0.012 327);
+  --sidebar-primary: oklch(0.71 0.24 327);
   --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.23 0.035 25 / 0.86);
-  --sidebar-accent-foreground: oklch(0.96 0.008 25);
-  --sidebar-border: oklch(0.5 0.06 25 / 0.5);
-  --sidebar-ring: oklch(0.71 0.24 25);
-  --primary-glow: oklch(0.81 0.18 25);
-  --aurora-1: oklch(0.71 0.24 25);
-  --aurora-2: oklch(0.81 0.18 25);
-  --aurora-3: oklch(0.74 0.17 25);
-  --glass: oklch(0.18 0.018 25 / 0.76);
-  --glass-border: oklch(0.65 0.14 25 / 0.35);
+  --sidebar-accent: oklch(0.23 0.035 327 / 0.86);
+  --sidebar-accent-foreground: oklch(0.96 0.008 327);
+  --sidebar-border: oklch(0.5 0.06 327 / 0.5);
+  --sidebar-ring: oklch(0.71 0.24 327);
+  --primary-glow: oklch(0.81 0.18 320);
+  --aurora-1: oklch(0.71 0.24 327);
+  --aurora-2: oklch(0.81 0.18 320);
+  --aurora-3: oklch(0.74 0.17 325);
+  --glass: oklch(0.18 0.018 327 / 0.76);
+  --glass-border: oklch(0.65 0.14 327 / 0.35);
   --gradient-primary: linear-gradient(135deg, var(--primary), var(--primary-glow));
   --gradient-aurora: linear-gradient(120deg, var(--primary), var(--primary-glow));
 }
@@ -1258,9 +1258,9 @@ html[data-mobile-web="true"] .app-startup-screen__brand .brand-logo__image {
   background-image:
     linear-gradient(
       180deg,
-      oklch(0.04 0.006 25 / 0.025) 0%,
-      oklch(0.04 0.006 25 / 0.08) 48%,
-      oklch(0.04 0.006 25 / 0.17) 100%
+      oklch(0.04 0.006 327 / 0.025) 0%,
+      oklch(0.04 0.006 327 / 0.08) 48%,
+      oklch(0.04 0.006 327 / 0.17) 100%
     ),
     url("/tigerbot-background-desktop.jpg?v=20261125");
   background-position:
@@ -1274,7 +1274,7 @@ html[data-mobile-web="true"] .app-startup-screen__brand .brand-logo__image {
 .auth-page {
   background-color: var(--background);
   background-image:
-    linear-gradient(135deg, oklch(0.04 0.006 25 / 0.4), oklch(0.04 0.006 25 / 0.52)),
+    linear-gradient(135deg, oklch(0.04 0.006 327 / 0.4), oklch(0.04 0.006 327 / 0.52)),
     url("/tigerbot-background-desktop.jpg?v=20261125");
   background-position:
     center,
@@ -1288,12 +1288,12 @@ html[data-mobile-web="true"] .app-startup-screen__brand .brand-logo__image {
   isolation: isolate;
   background-color: var(--background);
   background-image:
-    radial-gradient(ellipse at 70% 24%, oklch(0.46 0.18 25 / 0.22), transparent 42rem),
+    radial-gradient(ellipse at 70% 24%, oklch(0.46 0.18 327 / 0.22), transparent 42rem),
     linear-gradient(
       90deg,
-      oklch(0.035 0.006 25 / 0.12) 0%,
-      oklch(0.035 0.006 25 / 0.24) 52%,
-      oklch(0.035 0.006 25 / 0.14) 100%
+      oklch(0.035 0.006 327 / 0.12) 0%,
+      oklch(0.035 0.006 327 / 0.24) 52%,
+      oklch(0.035 0.006 327 / 0.14) 100%
     ),
     url("/tigerbot-landing-background.png?v=20261129");
   background-position:
@@ -1312,28 +1312,28 @@ html[data-mobile-web="true"] .app-startup-screen__brand .brand-logo__image {
 }
 
 .auth-aside {
-  background: linear-gradient(145deg, oklch(0.1 0.012 25 / 0.5), oklch(0.1 0.012 25 / 0.08));
+  background: linear-gradient(145deg, oklch(0.1 0.012 327 / 0.5), oklch(0.1 0.012 327 / 0.08));
 }
 
 .mobile-menu-drawer {
-  --background: oklch(0.12 0.015 25);
-  --foreground: oklch(0.96 0.008 25);
-  --popover: oklch(0.17 0.02 25 / 0.94);
-  --popover-foreground: oklch(0.96 0.008 25);
-  --primary: oklch(0.71 0.24 25);
+  --background: oklch(0.12 0.015 327);
+  --foreground: oklch(0.96 0.008 327);
+  --popover: oklch(0.17 0.02 327 / 0.94);
+  --popover-foreground: oklch(0.96 0.008 327);
+  --primary: oklch(0.71 0.24 327);
   --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.23 0.018 25 / 0.9);
-  --secondary-foreground: oklch(0.93 0.01 25);
-  --muted: oklch(0.22 0.018 25 / 0.84);
-  --muted-foreground: oklch(0.79 0.018 25);
-  --accent: oklch(0.3 0.045 25 / 0.88);
-  --accent-foreground: oklch(0.96 0.008 25);
-  --border: oklch(0.5 0.06 25 / 0.58);
-  --ring: oklch(0.71 0.24 25);
+  --secondary: oklch(0.23 0.018 327 / 0.9);
+  --secondary-foreground: oklch(0.93 0.01 327);
+  --muted: oklch(0.22 0.018 327 / 0.84);
+  --muted-foreground: oklch(0.79 0.018 327);
+  --accent: oklch(0.3 0.045 327 / 0.88);
+  --accent-foreground: oklch(0.96 0.008 327);
+  --border: oklch(0.5 0.06 327 / 0.58);
+  --ring: oklch(0.71 0.24 327);
   color: var(--foreground);
   background:
-    radial-gradient(ellipse at 100% 0%, oklch(0.46 0.19 25 / 0.22), transparent 55%),
-    linear-gradient(160deg, oklch(0.13 0.015 25 / 0.94), oklch(0.16 0.02 25 / 0.94));
+    radial-gradient(ellipse at 100% 0%, oklch(0.46 0.19 327 / 0.22), transparent 55%),
+    linear-gradient(160deg, oklch(0.13 0.015 327 / 0.94), oklch(0.16 0.02 327 / 0.94));
 }
 
 .mobile-menu-drawer > button {
@@ -1357,15 +1357,15 @@ html[data-mobile-web="true"] .app-startup-screen__brand .brand-logo__image {
 @media (min-width: 861px) {
   .app-shell,
   .landing-page {
-    --background: oklch(0.16 0.02 25);
-    --card: oklch(0.23 0.025 25 / 0.84);
-    --popover: oklch(0.2 0.025 25 / 0.94);
-    --secondary: oklch(0.27 0.025 25 / 0.86);
-    --muted: oklch(0.26 0.025 25 / 0.82);
-    --accent: oklch(0.34 0.055 25 / 0.9);
-    --input: oklch(0.24 0.025 25 / 0.84);
-    --sidebar: oklch(0.14 0.018 25 / 0.9);
-    --glass: oklch(0.22 0.025 25 / 0.8);
+    --background: oklch(0.16 0.02 327);
+    --card: oklch(0.23 0.025 327 / 0.84);
+    --popover: oklch(0.2 0.025 327 / 0.94);
+    --secondary: oklch(0.27 0.025 327 / 0.86);
+    --muted: oklch(0.26 0.025 327 / 0.82);
+    --accent: oklch(0.34 0.055 327 / 0.9);
+    --input: oklch(0.24 0.025 327 / 0.84);
+    --sidebar: oklch(0.14 0.018 327 / 0.9);
+    --glass: oklch(0.22 0.025 327 / 0.8);
   }
 
   .landing-brand {
@@ -1384,9 +1384,9 @@ html[data-mobile-web="true"] .app-startup-screen__brand .brand-logo__image {
     background-image:
       linear-gradient(
         180deg,
-        oklch(0.04 0.006 25 / 0.04) 0%,
-        oklch(0.04 0.006 25 / 0.12) 55%,
-        oklch(0.04 0.006 25 / 0.2) 100%
+        oklch(0.04 0.006 327 / 0.04) 0%,
+        oklch(0.04 0.006 327 / 0.12) 55%,
+        oklch(0.04 0.006 327 / 0.2) 100%
       ),
       url("/tigerbot-background-mobile.jpg?v=20261125");
     background-position:
@@ -1398,11 +1398,11 @@ html[data-mobile-web="true"] .app-startup-screen__brand .brand-logo__image {
     background-image:
       linear-gradient(
         180deg,
-        oklch(0.04 0.006 25 / 0.04) 0%,
-        oklch(0.04 0.006 25 / 0.12) 52%,
-        oklch(0.04 0.006 25 / 0.2) 100%
+        oklch(0.04 0.006 327 / 0.04) 0%,
+        oklch(0.04 0.006 327 / 0.12) 52%,
+        oklch(0.04 0.006 327 / 0.2) 100%
       ),
-      url("/tigerbot-landing-background.jpg?v=20261125");
+      url("/tigerbot-landing-background.png?v=20261129");
     background-position:
       center,
       center top;
