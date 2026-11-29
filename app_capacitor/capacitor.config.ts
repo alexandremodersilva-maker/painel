@@ -10,7 +10,7 @@ const config: CapacitorConfig = {
   server: {
     url: FRONTEND_URL,
     cleartext: false,
-    allowNavigation: [FRONTEND_HOST, RAILWAY_HOST],
+    allowNavigation: [FRONTEND_HOST, RAILWAY_HOST, "tigerbot.info", "www.tigerbot.info"],
     androidScheme: "https",
   },
   android: {

@@ -3,6 +3,8 @@ import { z } from "zod";
 export const LINK_BIO_ACCOUNT_LIMIT = 5;
 export const LINK_BIO_BOT_LIMIT = 2;
 export const LINK_BIO_MAX_LINKS = 12;
+const DEFAULT_LINK_BIO_ACCENT = "#ef4444";
+const LEGACY_LINK_BIO_ACCENT = "#ec4899";
 
 export const LINK_BIO_THEME_VALUES = [
   "rose",
@@ -14,7 +16,7 @@ export const LINK_BIO_THEME_VALUES = [
 ] as const;
 
 export const LINK_BIO_THEMES = [
-  { value: "rose", label: "Rosa", color: "#ec4899" },
+  { value: "rose", label: "Tiger", color: DEFAULT_LINK_BIO_ACCENT },
   { value: "violet", label: "Violeta", color: "#8b5cf6" },
   { value: "ocean", label: "Oceano", color: "#0ea5e9" },
   { value: "emerald", label: "Esmeralda", color: "#10b981" },
@@ -106,8 +108,14 @@ export type LinkBioPlatform = LinkBioSocialLink["platform"];
 export type LinkBioTheme = LinkBioForm["theme"];
 export type LinkBioButtonStyle = LinkBioForm["buttonStyle"];
 
+export function linkBioAccentColor(theme: LinkBioTheme, accentColor: string) {
+  return theme === "rose" && accentColor.toLowerCase() === LEGACY_LINK_BIO_ACCENT
+    ? DEFAULT_LINK_BIO_ACCENT
+    : accentColor;
+}
+
 const themeBackgrounds: Record<LinkBioTheme, string> = {
-  rose: "radial-gradient(ellipse at 18% 0%, #7c244e 0%, transparent 42%), linear-gradient(145deg, #180b17, #080a14 58%, #25102b)",
+  rose: "radial-gradient(ellipse at 18% 0%, #7f1d1d 0%, transparent 42%), linear-gradient(145deg, #160b0b, #080a14 58%, #251010)",
   violet:
     "radial-gradient(ellipse at 82% 0%, #512c9a 0%, transparent 44%), linear-gradient(145deg, #100c20, #090a16 58%, #211339)",
   ocean:

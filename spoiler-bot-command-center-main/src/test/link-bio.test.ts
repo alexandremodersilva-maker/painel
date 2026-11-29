@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   isOwnedLinkBioPhotoPath,
+  linkBioAccentColor,
+  linkBioBackground,
   linkBioFormSchema,
   normalizeLinkBioSlug,
   slugifyLinkBio,
@@ -28,6 +30,13 @@ const validBio = {
 };
 
 describe("Link Bio validation", () => {
+  it("uses the Tiger red for the old default rose theme without overriding custom colors", () => {
+    expect(linkBioAccentColor("rose", "#ec4899")).toBe("#ef4444");
+    expect(linkBioAccentColor("rose", "#a855f7")).toBe("#a855f7");
+    expect(linkBioAccentColor("violet", "#ec4899")).toBe("#ec4899");
+    expect(linkBioBackground("rose")).toContain("#7f1d1d");
+  });
+
   it("normalizes names into safe public slugs", () => {
     expect(slugifyLinkBio("Minha Página É Linda")).toBe("minha-pagina-e-linda");
     expect(normalizeLinkBioSlug("Meu Perfil!!")).toBe("meu-perfil");

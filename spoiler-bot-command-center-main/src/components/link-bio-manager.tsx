@@ -11,6 +11,7 @@ import {
   LINK_BIO_MAX_LINKS,
   LINK_BIO_PLATFORMS,
   LINK_BIO_THEMES,
+  linkBioAccentColor,
   linkBioBackground,
   linkBioFormSchema,
   linkBioSocialLinksSchema,
@@ -70,7 +71,7 @@ function rowToForm(row: LinkBioRow, botId: string): LinkBioForm {
     photoPath: row.photo_path,
     isOnline: row.is_online,
     theme: row.theme,
-    accentColor: row.accent_color,
+    accentColor: linkBioAccentColor(row.theme, row.accent_color),
     buttonStyle: row.button_style,
     socialLinks: linkBioSocialLinksSchema.parse(row.social_links),
   };
@@ -93,7 +94,7 @@ function createForm(bot: LinkBioBot, existing: LinkBioRow[]): LinkBioForm {
     photoPath: null,
     isOnline: true,
     theme: "rose",
-    accentColor: "#ec4899",
+    accentColor: "#ef4444",
     buttonStyle: "solid",
     socialLinks: [],
   };
@@ -362,10 +363,10 @@ export function LinkBioManager({ bot }: { bot: LinkBioBot }) {
 
   return (
     <div className="space-y-5">
-      <section className="overflow-hidden rounded-[26px] border border-pink-500/20 bg-[radial-gradient(ellipse_at_top_right,rgba(236,72,153,0.2),transparent_44%),linear-gradient(135deg,#100d17,#0b111b_65%,#171024)] p-5 sm:p-7">
+      <section className="overflow-hidden rounded-[26px] border border-red-500/20 bg-[radial-gradient(ellipse_at_top_right,rgba(239,68,68,0.2),transparent_44%),linear-gradient(135deg,#100d17,#0b111b_65%,#171024)] p-5 sm:p-7">
         <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
           <div className="max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-pink-300">
+            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-red-300">
               Página pessoal do bot
             </p>
             <h2 className="mt-2 text-3xl font-black tracking-tight text-white sm:text-4xl">
@@ -416,8 +417,8 @@ export function LinkBioManager({ bot }: { bot: LinkBioBot }) {
                     onClick={() => selectBio(item)}
                     className={`max-w-full rounded-xl border px-3 py-2 text-left text-sm transition ${
                       selectedId === item.id
-                        ? "border-pink-500/50 bg-pink-500/10 text-pink-200"
-                        : "border-border bg-background/50 hover:border-pink-500/30"
+                        ? "border-red-500/50 bg-red-500/10 text-red-200"
+                        : "border-border bg-background/50 hover:border-red-500/30"
                     }`}
                   >
                     <span className="block truncate font-medium">{item.title}</span>
@@ -775,7 +776,7 @@ export function LinkBioManager({ bot }: { bot: LinkBioBot }) {
             </>
           ) : (
             <section className="rounded-2xl border border-dashed bg-card/60 p-8 text-center">
-              <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-pink-500/10 text-pink-400">
+              <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-red-500/10 text-red-400">
                 <Link2 className="size-7" />
               </div>
               <h3 className="mt-4 font-semibold">

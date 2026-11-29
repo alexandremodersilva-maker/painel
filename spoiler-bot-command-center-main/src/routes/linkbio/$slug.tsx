@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ArrowUpRight, Link2 } from "lucide-react";
 import { LinkBioCard, type LinkBioPresentation } from "@/components/link-bio-card";
 import { getPublicLinkBio } from "@/lib/link-bio.functions";
-import { linkBioBackground } from "@/lib/link-bio";
+import { linkBioAccentColor, linkBioBackground } from "@/lib/link-bio";
 import { CANONICAL_SITE_ORIGIN } from "@/lib/storefront-url";
 
 const defaultImage = `${CANONICAL_SITE_ORIGIN}/linkbio-default.svg`;
@@ -45,7 +45,7 @@ function PublicLinkBio() {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#080a14] px-4 text-center text-white">
         <div className="max-w-md rounded-3xl border border-white/10 bg-white/[0.04] p-8">
-          <Link2 className="mx-auto size-10 text-pink-300" />
+          <Link2 className="mx-auto size-10 text-red-400" />
           <h1 className="mt-4 text-xl font-bold">Link Bio não encontrada</h1>
           <p className="mt-2 text-sm text-white/55">
             Confira o endereço ou peça um link atualizado para a pessoa.
@@ -55,6 +55,7 @@ function PublicLinkBio() {
     );
   }
 
+  const accentColor = linkBioAccentColor(profile.theme, profile.accent_color);
   const presentation: LinkBioPresentation = {
     title: profile.title,
     slug: profile.slug,
@@ -63,7 +64,7 @@ function PublicLinkBio() {
     photoUrl: profile.photoUrl,
     isOnline: profile.is_online,
     theme: profile.theme,
-    accentColor: profile.accent_color,
+    accentColor,
     buttonStyle: profile.button_style,
     socialLinks: profile.social_links,
   };
@@ -72,16 +73,16 @@ function PublicLinkBio() {
     <main
       className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10 sm:px-6"
       style={{
-        background: `radial-gradient(ellipse at 50% 0%, ${profile.accent_color}55, transparent 48%), ${linkBioBackground(profile.theme)}`,
+        background: `radial-gradient(ellipse at 50% 0%, ${accentColor}55, transparent 48%), ${linkBioBackground(profile.theme)}`,
       }}
     >
       <div
         className="pointer-events-none absolute -left-24 top-1/4 size-72 rounded-full blur-3xl"
-        style={{ backgroundColor: `${profile.accent_color}18` }}
+        style={{ backgroundColor: `${accentColor}18` }}
       />
       <div
         className="pointer-events-none absolute -right-24 bottom-0 size-80 rounded-full blur-3xl"
-        style={{ backgroundColor: `${profile.accent_color}18` }}
+        style={{ backgroundColor: `${accentColor}18` }}
       />
       <div className="relative z-10 w-full">
         <LinkBioCard profile={presentation} />
