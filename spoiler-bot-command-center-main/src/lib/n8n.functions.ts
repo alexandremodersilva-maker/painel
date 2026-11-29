@@ -70,12 +70,12 @@ export const syncN8nRecoveryFunnel = createServerFn({ method: "POST" })
     const savedWorkflow = { ...inspection.workflow, name: String(inspection.workflow.name).trim() };
     const remoteWorkflow = funnel.n8n_workflow_id
       ? await updateN8nWorkflow(funnel.n8n_workflow_id, savedWorkflow, webhookPath, {
-          funnelId: data.funnelId,
+          flowId: data.funnelId,
           token: actionToken,
           tigerBotBaseUrl,
         })
       : await createN8nWorkflow(savedWorkflow, webhookPath, {
-          funnelId: data.funnelId,
+          flowId: data.funnelId,
           token: actionToken,
           tigerBotBaseUrl,
         });

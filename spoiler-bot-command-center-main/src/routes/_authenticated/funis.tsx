@@ -27,12 +27,10 @@ import { testRecoveryFunnel } from "@/lib/panel.functions";
 import {
   deleteN8nRecoveryFunnel,
   exportN8nRecoveryFunnel,
-  getN8nConnectionStatus,
   setN8nRecoveryFunnelActive,
   syncN8nRecoveryFunnel,
   testN8nRecoveryFunnel,
 } from "@/lib/n8n.functions";
-import { createBlankN8nWorkflow } from "@/lib/n8n-workflow";
 import type { N8nWorkflowDocument } from "@/lib/backend/n8n.server";
 import type { Json } from "@/integrations/supabase/types";
 
@@ -110,19 +108,6 @@ function downloadJson(filename: string, value: unknown) {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-function normalizeWorkflow(value: unknown): N8nWorkflowDocument {
-  const candidate = isRecord(value) && isRecord(value["workflow"]) ? value["workflow"] : value;
-  if (
-    !isRecord(candidate) ||
-    typeof candidate["name"] !== "string" ||
-    !Array.isArray(candidate["nodes"]) ||
-    !isRecord(candidate["connections"])
-  ) {
-    throw new Error("O arquivo não é um workflow n8n com name, nodes e connections.");
-  }
-  return candidate as unknown as N8nWorkflowDocument;
-}
-
 function FunisPage() {
   return <RecoveryFunnelsPanel />;
 }
@@ -140,11 +125,9 @@ export function RecoveryFunnelsPanel({
   const setN8nActiveFn = useServerFn(setN8nRecoveryFunnelActive);
   const deleteN8nFn = useServerFn(deleteN8nRecoveryFunnel);
   const exportN8nFn = useServerFn(exportN8nRecoveryFunnel);
-  const n8nStatusFn = useServerFn(getN8nConnectionStatus);
   const testN8nFn = useServerFn(testN8nRecoveryFunnel);
   const importFileRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<FunnelDraft | null>(null);
-  const [createTypeOpen, setCreateTypeOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [n8nBusy, setN8nBusy] = useState<string | null>(null);
@@ -171,6 +154,7 @@ export function RecoveryFunnelsPanel({
             "id, name, created_at, flow_type, workflow_json, n8n_active, n8n_workflow_id, flow_sync_error",
           )
           .eq("owner_id", ownerId)
+          .neq("flow_type", "n8n")
           .order("created_at"),
       ]);
       for (const result of [botsResult, funnelsResult]) {
@@ -254,17 +238,16 @@ export function RecoveryFunnelsPanel({
     refetchOnWindowFocus: true,
   });
 
-  function createFunnel(flowType: "basic" | "n8n") {
-    setCreateTypeOpen(false);
+  function createFunnel() {
     setTestBotId(botId ?? "");
     setTestChatId("");
     setDraft({
       id: crypto.randomUUID(),
-      name: flowType === "n8n" ? "Novo fluxo n8n" : "",
-      flowType,
+      name: "",
+      flowType: "basic",
       botIds: botId ? [botId] : [],
-      steps: flowType === "basic" ? [blankStep(1)] : [],
-      workflow: flowType === "n8n" ? createBlankN8nWorkflow() : null,
+      steps: [blankStep(1)],
+      workflow: null,
     });
   }
 
@@ -323,18 +306,6 @@ export function RecoveryFunnelsPanel({
     }
   }
 
-  async function checkN8nConnection() {
-    setN8nBusy("connection");
-    try {
-      const result = await n8nStatusFn();
-      toast.success(result.connected ? "n8n conectado." : "n8n não respondeu.");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível conectar ao n8n.");
-    } finally {
-      setN8nBusy(null);
-    }
-  }
-
   async function importFunnelFile(file: File) {
     if (!data) return;
     if (file.size > 1_000_000) {
@@ -382,18 +353,7 @@ export function RecoveryFunnelsPanel({
         setTestChatId("");
         toast.info("Fluxo importado. Reenvie manualmente as mídias privadas do funil.");
       } else {
-        const workflow = normalizeWorkflow(isTigerBotFlow ? packageData?.["workflow"] : imported);
-        setDraft({
-          id: crypto.randomUUID(),
-          name: workflow.name,
-          flowType: "n8n",
-          botIds: botId ? [botId] : [],
-          steps: [],
-          workflow,
-        });
-        setTestBotId(botId ?? "");
-        setTestChatId("");
-        toast.success("Workflow n8n importado para edição. Revise os nós antes de publicar.");
+        throw new Error("Importe aqui apenas sequências de recuperação TigerBot.");
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível importar o arquivo.");
@@ -675,8 +635,8 @@ export function RecoveryFunnelsPanel({
         title={embedded ? "Recuperação de leads" : "Lead Recovery"}
         desc={
           embedded
-            ? "Escolha e gerencie os fluxos vinculados a este bot."
-            : "Crie fluxos TigerBot ou n8n, importe arquivos e vincule-os aos bots."
+            ? "Configure sequências para recuperar leads que não concluíram uma compra."
+            : "Crie e gerencie sequências de recuperação de leads dos seus bots."
         }
         actions={
           <div className="flex flex-wrap gap-2">
@@ -694,37 +654,20 @@ export function RecoveryFunnelsPanel({
             <Button type="button" variant="outline" onClick={() => importFileRef.current?.click()}>
               <FileJson2 className="size-4" /> Importar JSON
             </Button>
-            <Button type="button" onClick={() => setCreateTypeOpen(true)}>
+            <Button type="button" onClick={createFunnel}>
               <Plus className="size-4" /> Novo fluxo
             </Button>
           </div>
         }
       />
 
-      <div className="flex flex-col gap-3 rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="font-semibold">Fluxos base e n8n</p>
-          <p className="mt-1 text-muted-foreground">
-            Fluxos base mantêm o agendamento atual do TigerBot. Quando um fluxo n8n está vinculado,
-            ele recebe os eventos privados do Telegram e substitui as sequências base desse bot.
-            Pagamentos e liberação de acesso continuam validados pelo TigerBot.
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Para publicar n8n, configure N8N_API_URL e N8N_API_KEY somente no servidor. Fluxos
-            importados com nós não permitidos podem ser editados/exportados, mas não são ativados.
-          </p>
-        </div>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="shrink-0"
-          disabled={n8nBusy === "connection"}
-          onClick={() => void checkN8nConnection()}
-        >
-          <RefreshCw className="size-4" />
-          {n8nBusy === "connection" ? "Conectando…" : "Testar n8n"}
-        </Button>
+      <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm">
+        <p className="font-semibold">Recuperação de leads</p>
+        <p className="mt-1 text-muted-foreground">
+          Configure mensagens e intervalos para acompanhar leads que iniciaram uma compra e não
+          concluíram o pagamento. As automações do bot e os workflows n8n ficam na etapa
+          “Automações” de cada bot.
+        </p>
       </div>
 
       {error && (
@@ -760,7 +703,7 @@ export function RecoveryFunnelsPanel({
           <p className="mt-1 text-sm text-muted-foreground">
             Crie sua primeira sequência e escolha em quais bots ela será usada.
           </p>
-          <Button className="mt-4" onClick={() => setCreateTypeOpen(true)}>
+          <Button className="mt-4" onClick={createFunnel}>
             <Plus className="size-4" /> Criar fluxo
           </Button>
         </div>
@@ -835,47 +778,6 @@ export function RecoveryFunnelsPanel({
           </section>
         ))}
       </div>
-
-      <Dialog open={createTypeOpen} onOpenChange={setCreateTypeOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Escolha o tipo de fluxo</DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-3">
-            <button
-              type="button"
-              className="rounded-xl border p-4 text-left transition hover:border-primary"
-              onClick={() => createFunnel("basic")}
-            >
-              <strong>Fluxo básico TigerBot</strong>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Sequência pronta de recuperação com mensagens, mídias e intervalos.
-              </p>
-            </button>
-            <button
-              type="button"
-              className="rounded-xl border border-primary/30 bg-primary/5 p-4 text-left transition hover:border-primary"
-              onClick={() => createFunnel("n8n")}
-            >
-              <strong>Workflow n8n</strong>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Crie visualmente, conecte nós, importe JSON e publique na instância n8n.
-              </p>
-            </button>
-            <button
-              type="button"
-              disabled
-              className="cursor-not-allowed rounded-xl border border-dashed p-4 text-left opacity-60"
-            >
-              <strong>Fluxo humanizado</strong>
-              <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[10px] uppercase">
-                Em desenvolvimento
-              </span>
-              <p className="mt-1 text-sm text-muted-foreground">Em breve.</p>
-            </button>
-          </div>
-        </DialogContent>
-      </Dialog>
 
       <Dialog open={Boolean(draft)} onOpenChange={(open) => !open && !saving && setDraft(null)}>
         <DialogContent className="flex max-h-[calc(100dvh-1rem)] min-h-0 w-[calc(100%-1rem)] min-w-0 flex-col overflow-hidden p-4 sm:max-h-[90dvh] sm:w-[calc(100%-2rem)] sm:p-6">

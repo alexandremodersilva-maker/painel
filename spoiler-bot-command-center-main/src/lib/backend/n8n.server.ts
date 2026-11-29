@@ -157,7 +157,7 @@ export function inspectN8nWorkflow(input: unknown) {
 function safeWorkflowPayload(
   workflow: N8nWorkflowDocument,
   webhookPath: string,
-  action: { funnelId: string; token: string; tigerBotBaseUrl: string },
+  action: { flowId: string; token: string; tigerBotBaseUrl: string },
 ) {
   const nodes = workflow.nodes.map((node) => {
     if (node.type === TIGERBOT_ACTION_NODE) {
@@ -183,7 +183,7 @@ function safeWorkflowPayload(
           specifyBody: "keypair",
           bodyParameters: {
             parameters: [
-              { name: "flowId", value: action.funnelId },
+              { name: "flowId", value: action.flowId },
               { name: "action", value: "sendMessage" },
               { name: "botId", value: "={{$json.botId}}" },
               { name: "chatId", value: chatId },
@@ -231,7 +231,7 @@ export async function getN8nWorkflow(workflowId: string) {
 export async function createN8nWorkflow(
   workflow: N8nWorkflowDocument,
   webhookPath: string,
-  action: { funnelId: string; token: string; tigerBotBaseUrl: string },
+  action: { flowId: string; token: string; tigerBotBaseUrl: string },
 ) {
   const payload = safeWorkflowPayload(workflow, webhookPath, action);
   return n8nRequest<{ id: string; name: string }>("/workflows", {
@@ -244,7 +244,7 @@ export async function updateN8nWorkflow(
   workflowId: string,
   workflow: N8nWorkflowDocument,
   webhookPath: string,
-  action: { funnelId: string; token: string; tigerBotBaseUrl: string },
+  action: { flowId: string; token: string; tigerBotBaseUrl: string },
 ) {
   const payload = safeWorkflowPayload(workflow, webhookPath, action);
   return n8nRequest<{ id: string; name: string }>(`/workflows/${encodeURIComponent(workflowId)}`, {

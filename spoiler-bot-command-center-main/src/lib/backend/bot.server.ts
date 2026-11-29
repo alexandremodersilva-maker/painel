@@ -1056,11 +1056,12 @@ async function upsertChat(chat: any, extra: Record<string, unknown> = {}) {
 
 const quiet = (p: Promise<unknown>) => p.catch((e) => console.error("telegram", e));
 
-type N8nDispatchUpdate = {
+type BotAutomationUpdate = {
   update_id?: number;
   message?: {
     chat?: { type?: string; id?: number };
     from?: { id?: number };
+    text?: string;
   };
   callback_query?: {
     message?: { chat?: { type?: string; id?: number } };
@@ -1068,68 +1069,72 @@ type N8nDispatchUpdate = {
   };
 };
 
-async function dispatchN8nUpdate(update: N8nDispatchUpdate) {
+async function dispatchBotAutomationFlows(update: BotAutomationUpdate) {
   const message = update.message ?? update.callback_query?.message;
   const user = update.message?.from ?? update.callback_query?.from;
-  if (message?.chat?.type !== "private" || !message.chat.id || !user?.id) return false;
+  const chatId = message?.chat?.id;
+  if (message?.chat?.type !== "private" || !chatId || !user?.id) return;
 
-  const { data: assignments, error: assignmentError } = await db()
-    .from("recovery_funnel_bots")
-    .select("funnel_id")
-    .eq("bot_id", currentBot().id);
-  if (assignmentError)
-    throw new Error(
-      `Não foi possível verificar os workflows n8n do bot: ${assignmentError.message}`,
-    );
-  const funnelIds = (assignments ?? []).map((assignment) => assignment.funnel_id);
-  if (!funnelIds.length) return false;
+  const { data: flows, error } = await supabaseAdmin
+    .from("bot_automation_flows")
+    .select("id, flow_type, template_key, flow_config, n8n_webhook_path")
+    .eq("bot_id", currentBot().id)
+    .eq("active", true);
+  if (error) throw new Error(`Não foi possível carregar as automações do bot: ${error.message}`);
+  const text = typeof update.message?.text === "string" ? update.message.text.trim() : "";
 
-  const { data: funnels, error: funnelError } = await db()
-    .from("recovery_funnels")
-    .select("id, flow_type, n8n_webhook_path, n8n_active")
-    .in("id", funnelIds);
-  if (funnelError)
-    throw new Error(`Não foi possível carregar os workflows n8n do bot: ${funnelError.message}`);
-  const n8nFunnels = (funnels ?? []).filter((funnel) => funnel.flow_type === "n8n");
-  if (!n8nFunnels.length) return false;
-
-  type FunnelWithWebhook = (typeof n8nFunnels)[number] & { n8n_webhook_path: string };
-  const activeFunnels = n8nFunnels.filter(
-    (funnel): funnel is FunnelWithWebhook => funnel.n8n_active && Boolean(funnel.n8n_webhook_path),
-  );
-  if (!activeFunnels.length) {
-    console.warn("n8n recovery flow is assigned but none is active.", {
-      botId: currentBot().id,
-      funnelIds: n8nFunnels.map((funnel) => funnel.id),
-    });
-    return true;
-  }
-
-  const { triggerN8nWorkflow } = await import("@/lib/backend/n8n.server");
   await Promise.all(
-    activeFunnels.map(async (funnel) => {
+    (flows ?? []).map(async (flow) => {
       try {
-        await triggerN8nWorkflow(funnel.n8n_webhook_path, {
-          source: "tigerbot",
-          event: "telegram.update",
-          flowId: funnel.id,
+        if (flow.flow_type === "n8n") {
+          if (!flow.n8n_webhook_path) return;
+          const { triggerN8nWorkflow } = await import("@/lib/backend/n8n.server");
+          await triggerN8nWorkflow(flow.n8n_webhook_path, {
+            source: "tigerbot",
+            event: "telegram.update",
+            flowId: flow.id,
+            botId: currentBot().id,
+            chat_id: String(chatId),
+            tg_user_id: user.id,
+            update_id: update.update_id,
+            update,
+          });
+          return;
+        }
+
+        if (
+          !text ||
+          !flow.flow_config ||
+          typeof flow.flow_config !== "object" ||
+          Array.isArray(flow.flow_config)
+        )
+          return;
+        const config = flow.flow_config as Record<string, unknown>;
+        const reply = typeof config["message"] === "string" ? config["message"].trim() : "";
+        if (!reply || reply.length > 4096) return;
+
+        if (flow.template_key === "welcome" && text.split(/\s+/, 1)[0] === "/start") {
+          await tg("sendMessage", { chat_id: chatId, text: reply });
+          return;
+        }
+        const keyword =
+          typeof config["keyword"] === "string" ? config["keyword"].trim().toLowerCase() : "";
+        if (
+          flow.template_key === "keyword_reply" &&
+          keyword &&
+          text.toLowerCase().includes(keyword)
+        ) {
+          await tg("sendMessage", { chat_id: chatId, text: reply });
+        }
+      } catch (flowError) {
+        console.error("Could not run bot automation flow.", {
           botId: currentBot().id,
-          chat_id: String(message.chat.id),
-          tg_user_id: user.id,
-          update_id: update.update_id,
-          update,
-        });
-      } catch (error) {
-        console.error("Could not dispatch Telegram update to n8n workflow.", {
-          botId: currentBot().id,
-          funnelId: funnel.id,
-          updateId: update.update_id,
-          error,
+          flowId: flow.id,
+          error: flowError,
         });
       }
     }),
   );
-  return true;
 }
 
 export async function handleUpdate(update: any) {
@@ -1174,17 +1179,15 @@ export async function handleUpdate(update: any) {
     return;
   }
 
-  let hasN8nFlow = false;
   try {
-    hasN8nFlow = await dispatchN8nUpdate(update);
+    await dispatchBotAutomationFlows(update);
   } catch (error) {
-    console.error("Could not check n8n flow assignments for Telegram update.", {
+    console.error("Could not check bot automation flows for Telegram update.", {
       botId: currentBot().id,
       updateId: update.update_id,
       error,
     });
   }
-
   if (update.callback_query) {
     const q = update.callback_query;
     const chatId = q.message?.chat?.id ?? q.from.id;
@@ -1487,10 +1490,7 @@ export async function handleUpdate(update: any) {
       text === "/start"
         ? testAccount
           ? sendLanguagePrompt(msg.chat.id)
-          : Promise.all([
-              sendLanguagePrompt(msg.chat.id),
-              hasN8nFlow ? Promise.resolve() : queueFollowup(from.id, msg.chat.id),
-            ])
+          : Promise.all([sendLanguagePrompt(msg.chat.id), queueFollowup(from.id, msg.chat.id)])
         : text === "/meusplanos" || text === "/status"
           ? (async () => {
               const locale = (await userPreferences(from.id)).locale;

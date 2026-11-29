@@ -31,21 +31,57 @@ export const Route = createFileRoute("/api/public/n8n/actions")({
         const { hashN8nActionToken } = await import("@/lib/backend/n8n.server");
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const { runWithBot, tg } = await import("@/lib/backend/telegram.server");
-        const { data: funnel, error: funnelError } = await supabaseAdmin
-          .from("recovery_funnels")
-          .select("id, owner_id, n8n_action_token_hash, n8n_active")
+        const { data: automationFlow, error: automationError } = await supabaseAdmin
+          .from("bot_automation_flows")
+          .select("id, owner_id, bot_id, n8n_action_token_hash, active")
           .eq("id", parsed.data.flowId)
           .eq("flow_type", "n8n")
           .maybeSingle();
-        if (funnelError) {
-          console.error("n8n action funnel lookup failed", funnelError);
+        if (automationError) {
+          console.error("n8n bot automation lookup failed", automationError);
           return new Response("Could not validate workflow", { status: 500 });
         }
+        let flow: {
+          id: string;
+          owner_id: string;
+          bot_id: string | null;
+          n8n_action_token_hash: string | null;
+          active: boolean;
+        } | null = automationFlow
+          ? {
+              id: automationFlow.id,
+              owner_id: automationFlow.owner_id,
+              bot_id: automationFlow.bot_id,
+              n8n_action_token_hash: automationFlow.n8n_action_token_hash,
+              active: automationFlow.active,
+            }
+          : null;
+        if (!flow) {
+          const { data: recoveryFlow, error: recoveryError } = await supabaseAdmin
+            .from("recovery_funnels")
+            .select("id, owner_id, n8n_action_token_hash, n8n_active")
+            .eq("id", parsed.data.flowId)
+            .eq("flow_type", "n8n")
+            .maybeSingle();
+          if (recoveryError) {
+            console.error("n8n recovery flow lookup failed", recoveryError);
+            return new Response("Could not validate workflow", { status: 500 });
+          }
+          if (recoveryFlow) {
+            flow = {
+              id: recoveryFlow.id,
+              owner_id: recoveryFlow.owner_id,
+              bot_id: null,
+              n8n_action_token_hash: recoveryFlow.n8n_action_token_hash,
+              active: recoveryFlow.n8n_active,
+            };
+          }
+        }
         const actualHash = Buffer.from(hashN8nActionToken(token));
-        const expectedHash = Buffer.from(funnel?.n8n_action_token_hash ?? "");
+        const expectedHash = Buffer.from(flow?.n8n_action_token_hash ?? "");
         if (
-          !funnel?.n8n_active ||
-          !funnel.n8n_action_token_hash ||
+          !flow?.active ||
+          !flow.n8n_action_token_hash ||
           actualHash.length !== expectedHash.length ||
           !timingSafeEqual(actualHash, expectedHash)
         ) {
@@ -57,18 +93,23 @@ export const Route = createFileRoute("/api/public/n8n/actions")({
           { data: bot, error: botError },
           { data: secret, error: secretError },
         ] = await Promise.all([
-          supabaseAdmin
-            .from("recovery_funnel_bots")
-            .select("bot_id")
-            .eq("funnel_id", funnel.id)
-            .eq("bot_id", parsed.data.botId)
-            .eq("owner_id", funnel.owner_id)
-            .maybeSingle(),
+          flow.bot_id
+            ? Promise.resolve({
+                data: flow.bot_id === parsed.data.botId ? { bot_id: flow.bot_id } : null,
+                error: null,
+              })
+            : supabaseAdmin
+                .from("recovery_funnel_bots")
+                .select("bot_id")
+                .eq("funnel_id", flow.id)
+                .eq("bot_id", parsed.data.botId)
+                .eq("owner_id", flow.owner_id)
+                .maybeSingle(),
           supabaseAdmin
             .from("bots")
             .select("id, owner_id, active")
             .eq("id", parsed.data.botId)
-            .eq("owner_id", funnel.owner_id)
+            .eq("owner_id", flow.owner_id)
             .maybeSingle(),
           supabaseAdmin
             .from("bot_secrets")
@@ -81,7 +122,7 @@ export const Route = createFileRoute("/api/public/n8n/actions")({
             assignmentError,
             botError,
             secretError,
-            flowId: funnel.id,
+            flowId: flow.id,
             botId: parsed.data.botId,
           });
           return new Response("Could not validate bot", { status: 500 });
@@ -98,7 +139,7 @@ export const Route = createFileRoute("/api/public/n8n/actions")({
           );
         } catch (error) {
           console.error("n8n Telegram action failed", {
-            flowId: funnel.id,
+            flowId: flow.id,
             botId: bot.id,
             error,
           });

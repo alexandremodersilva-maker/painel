@@ -83,7 +83,7 @@ describe("n8n workflow validation and sync", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await createN8nWorkflow(workflow, "tigerbot-random-path", {
-      funnelId: "flow-id",
+      flowId: "flow-id",
       token: "action-token",
       tigerBotBaseUrl: "https://tigerbot.example",
     });
@@ -100,5 +100,9 @@ describe("n8n workflow validation and sync", () => {
     });
     expect(action?.type).toBe("n8n-nodes-base.httpRequest");
     expect(action?.parameters["url"]).toBe("https://tigerbot.example/api/public/n8n/actions");
+    const bodyParameters = action?.parameters["bodyParameters"] as {
+      parameters: Array<{ name: string; value: string }>;
+    };
+    expect(bodyParameters.parameters).toContainEqual({ name: "flowId", value: "flow-id" });
   });
 });

@@ -28,10 +28,12 @@ Depois que o domínio HTTPS do n8n estiver ativo, crie uma API key na instância
 - `N8N_API_URL=https://<hostname-publico>`
 - `N8N_API_KEY=<api-key-do-n8n>`
 
-A API key fica somente no servidor TigerBot. Não use prefixo `VITE_` e não a coloque em fluxos exportados. O painel TigerBot verifica a conexão antes de importar, atualizar ou ativar fluxos.
+A API key fica somente no servidor TigerBot. Não use prefixo `VITE_` e não a coloque em fluxos exportados. O painel TigerBot exige conexão com a API do n8n para sincronizar ou ativar workflows.
 
 ## Fluxos e isolamento
 
-Os fluxos pertencem ao usuário TigerBot que os criou e são gerenciados pelo backend do TigerBot. Para proteger uma instância n8n compartilhada, a integração só ativa nós explicitamente permitidos pelo TigerBot; importações com nós de código, credenciais externas ou chamadas HTTP arbitrárias ficam inativas até serem revisadas. Os arquivos JSON originais continuam disponíveis para exportação.
+No TigerBot, crie e gerencie workflows em **Configuração do bot → Automações**. Eles usam a tabela `bot_automation_flows` e são independentes das sequências de recuperação de leads. Aplique a migração `20261129120000_bot_automation_flows.sql` no Supabase do TigerBot; o banco do n8n continua separado.
+
+O painel integrado importa e exporta arquivos JSON sem exigir conexão imediata. Para sincronizar ou ativar, a API do n8n precisa estar conectada. O editor visual do TigerBot oferece os nós permitidos pela integração; use **Abrir painel n8n** para acessar a interface completa da instância. Para proteger uma instância n8n compartilhada, a integração só ativa nós explicitamente permitidos pelo TigerBot; importações com nós de código, credenciais externas ou chamadas HTTP arbitrárias ficam inativas até serem revisadas.
 
 O n8n Community não oferece, por padrão, isolamento de dados entre cada conta TigerBot. Não compartilhe o login do editor n8n com clientes finais nem exponha a API key da instância. Para permitir execução irrestrita de workflows de terceiros, cada cliente precisa de uma instância n8n isolada.

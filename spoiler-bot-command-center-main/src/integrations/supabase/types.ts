@@ -633,6 +633,68 @@ export type Database = {
           },
         ];
       };
+      bot_automation_flows: {
+        Row: {
+          active: boolean;
+          bot_id: string;
+          created_at: string;
+          flow_config: Json;
+          flow_sync_error: string | null;
+          flow_type: "base" | "n8n";
+          id: string;
+          name: string;
+          n8n_action_token_hash: string | null;
+          n8n_webhook_path: string | null;
+          n8n_workflow_id: string | null;
+          owner_id: string;
+          template_key: string | null;
+          updated_at: string;
+          workflow_json: Json | null;
+        };
+        Insert: {
+          active?: boolean;
+          bot_id: string;
+          created_at?: string;
+          flow_config?: Json;
+          flow_sync_error?: string | null;
+          flow_type: "base" | "n8n";
+          id?: string;
+          name: string;
+          n8n_action_token_hash?: string | null;
+          n8n_webhook_path?: string | null;
+          n8n_workflow_id?: string | null;
+          owner_id: string;
+          template_key?: string | null;
+          updated_at?: string;
+          workflow_json?: Json | null;
+        };
+        Update: {
+          active?: boolean;
+          bot_id?: string;
+          created_at?: string;
+          flow_config?: Json;
+          flow_sync_error?: string | null;
+          flow_type?: "base" | "n8n";
+          id?: string;
+          name?: string;
+          n8n_action_token_hash?: string | null;
+          n8n_webhook_path?: string | null;
+          n8n_workflow_id?: string | null;
+          owner_id?: string;
+          template_key?: string | null;
+          updated_at?: string;
+          workflow_json?: Json | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "bot_automation_flows_bot_id_fkey";
+            columns: ["bot_id"];
+            isOneToOne: false;
+            referencedRelation: "bots";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       recovery_funnels: {
         Row: {
           created_at: string;
