@@ -6,7 +6,7 @@
   "scripts": {
     "cap:sync": "cap sync android",
     "android:debug": "npm run cap:sync && cd android && gradlew.bat assembleDebug",
-    "assets:android": "capacitor-assets generate --android --assetPath resources --iconBackgroundColor \"#101323\" --iconBackgroundColorDark \"#101323\" --splashBackgroundColor \"#101323\" --splashBackgroundColorDark \"#101323\""
+    "assets:android": "capacitor-assets generate --android --assetPath resources --iconBackgroundColor \"#000000\" --iconBackgroundColorDark \"#000000\" --splashBackgroundColor \"#000000\" --splashBackgroundColorDark \"#000000\" --logoSplashScale \"0.45\""
   },
   "dependencies": {
     "@capacitor/android": "8.6.0",

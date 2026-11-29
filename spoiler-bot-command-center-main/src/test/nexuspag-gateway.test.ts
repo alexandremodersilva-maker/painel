@@ -16,6 +16,7 @@ const ctx: GatewayCtx = {
     client_id: "",
     client_secret: "",
     certificate_b64: "",
+    public_key: "",
     secret_key: "",
     hmac_secret: "",
   },

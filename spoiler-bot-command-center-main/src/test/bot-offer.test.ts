@@ -3,6 +3,7 @@ import {
   groupSpoilers,
   localizedBotMessage,
   localizedSpoilerCaption,
+  normalizeBotMessageText,
   planStyle,
 } from "@/lib/bot-offer";
 
@@ -37,6 +38,14 @@ describe("preview media grouping", () => {
       const spoiler = { caption: "Prévia", caption_en: "Preview", caption_es: null };
       expect(localizedSpoilerCaption(spoiler, "en")).toBe("Preview");
       expect(localizedSpoilerCaption(spoiler, "es")).toBe("Prévia");
+    });
+  });
+
+  describe("bot message formatting", () => {
+    it("normalizes pasted line endings and excess whitespace without losing paragraphs", () => {
+      expect(normalizeBotMessageText("  Título  \r\n\r\n\r\n  Texto\tcom espaços  ")).toBe(
+        "Título\n\nTexto com espaços",
+      );
     });
   });
 

@@ -79,7 +79,7 @@ function AdminRouteError({ error, reset }: ErrorComponentProps) {
       <div>
         <h1 className="text-xl font-semibold">Falha ao carregar o painel administrativo</h1>
         <p className="mt-2 max-w-xl break-words text-sm text-muted-foreground" role="alert">
-          {error.message || "Ocorreu um erro inesperado."}
+          {error instanceof Error ? error.message : "Ocorreu um erro inesperado."}
         </p>
       </div>
       <div className="flex gap-2">

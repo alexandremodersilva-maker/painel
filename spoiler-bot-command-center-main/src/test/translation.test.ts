@@ -21,8 +21,10 @@ describe("automatic bot translation", () => {
     expect(await autoTranslateBotText("Olá!", "en")).toBe("Welcome!");
 
     expect(fetchMock).toHaveBeenCalledOnce();
-    expect(fetchMock.mock.calls[0][0]).toBe("https://api-free.deepl.com/v2/translate");
-    expect(String(fetchMock.mock.calls[0][1]?.body)).toContain("target_lang=EN");
+    const request = fetchMock.mock.calls[0];
+    if (!request) throw new Error("A solicitação de tradução não foi enviada.");
+    expect(request[0]).toBe("https://api-free.deepl.com/v2/translate");
+    expect(String(request[1]?.body)).toContain("target_lang=EN");
   });
 
   it("keeps the original text when the provider is not configured", async () => {

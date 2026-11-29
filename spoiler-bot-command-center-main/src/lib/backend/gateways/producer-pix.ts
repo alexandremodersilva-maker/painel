@@ -184,7 +184,7 @@ export function createProducerPixAdapter(
       const pix =
         asObject(transaction?.["pix"]) ?? asObject(asObject(transaction?.["order"])?.["pix"]);
       const pixCode = stringValue(pix?.["code"]);
-      if (!providerRef || !pixCode) {
+      if (!providerRef || !pixCode || !pix) {
         const missing = [
           !providerRef ? "transactionId" : null,
           !pixCode ? "pix.code" : null,

@@ -29,6 +29,7 @@ import {
   formatBotCurrency,
   localizedBotMessage,
   localizedPlanField,
+  normalizeBotMessageText,
   type BotLocale,
 } from "@/lib/bot-offer";
 import {
@@ -189,10 +190,10 @@ function TelegramFlowPreview({
   const [stage, setStage] = useState<"welcome" | "plans" | "payment">("welcome");
   const translatePreviewFn = useServerFn(translateBotPreview);
   const previewTexts = [
-    settings.welcome_text,
-    settings.start_help_text,
-    settings.cta_text,
-    settings.after_payment_text,
+    settings["welcome_text"] ?? "",
+    settings["start_help_text"] ?? "",
+    settings["cta_text"] ?? "",
+    settings["after_payment_text"] ?? "",
     ...plans.map((plan) => plan.name),
     settings.access_button_text,
     settings.featured_button_text,
@@ -248,7 +249,7 @@ function TelegramFlowPreview({
       ? settings.featured_button_text
       : settings[`featured_button_text_${locale}`]
     )?.trim() || translatedAt(plans.length + 5)?.trim();
-  const message =
+  const message = normalizeBotMessageText(
     stage === "payment"
       ? paymentText
       : stage === "plans"
@@ -257,7 +258,8 @@ function TelegramFlowPreview({
           : botCopy(locale, "noPlans")
         : [welcomeText, helpText, ctaText, ...(plans.length ? [] : [botCopy(locale, "noPlans")])]
             .filter(Boolean)
-            .join("\n\n");
+            .join("\n\n"),
+  );
   const template = settings.offer_template;
   const buttonStyle = (value?: string) =>
     PLAN_BUTTON_STYLES.find((style) => style.value === value)?.className ??
@@ -348,7 +350,11 @@ function TelegramFlowPreview({
           <span className="ml-auto text-[10px] text-slate-400">agora</span>
         </div>
         <div className="space-y-2 rounded-xl rounded-tl-sm bg-[#263442] p-3 text-sm leading-relaxed">
-          <p className="whitespace-pre-wrap break-words">{message}</p>
+          <p
+            className={`whitespace-pre-wrap break-words${stage === "welcome" ? " font-semibold" : ""}`}
+          >
+            {message}
+          </p>
           {stage === "welcome" && template === "featured" && featuredPlan && (
             <p className="border-t border-white/10 pt-2 text-xs">
               ✨ {locale === "en" ? "Featured" : locale === "es" ? "Destacado" : "Em destaque"}
@@ -1175,6 +1181,10 @@ function BotEditor({ bot, initialStep = "setup" }: { bot: any; initialStep?: str
                 onChange={(e) => setS({ ...s, cta_text: e.target.value })}
               />
             </div>
+            <p className="text-xs text-muted-foreground">
+              Use texto simples. O bot organiza os espaços e as quebras de linha e destaca a
+              mensagem em negrito.
+            </p>
             <details className="rounded-xl border bg-background/40 p-3">
               <summary className="cursor-pointer text-sm font-medium">
                 Traduções em inglês e espanhol

@@ -154,24 +154,298 @@
   --shadow-float: 0 24px 64px -30px oklch(0.06 0.035 255 / 0.8), 0 0 0 1px var(--glass-border);
 }
 
+.n8n-workflow-editor {
+  --flow-accent: #d11b79;
+  --flow-accent-glow: #ff72bd;
+  --xy-edge-stroke: var(--flow-accent);
+  --xy-edge-stroke-selected: var(--flow-accent-glow);
+  border-color: color-mix(in oklab, var(--flow-accent) 32%, var(--border));
+  background:
+    radial-gradient(
+      70% 80% at 0% 0%,
+      color-mix(in oklab, var(--flow-accent) 12%, transparent),
+      transparent 68%
+    ),
+    var(--background);
+}
+
+.n8n-workflow-editor--studio {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  border-radius: 1.25rem;
+  box-shadow:
+    0 24px 70px -38px color-mix(in oklab, var(--flow-accent) 42%, transparent),
+    inset 0 1px color-mix(in oklab, white 8%, transparent);
+}
+
+.n8n-workflow-editor__toolbar {
+  flex-shrink: 0;
+  background:
+    linear-gradient(
+      110deg,
+      color-mix(in oklab, var(--flow-accent) 13%, var(--card)),
+      var(--card) 55%
+    ),
+    var(--card);
+}
+
+.n8n-workflow-canvas {
+  position: relative;
+  height: min(58dvh, 820px);
+  min-height: 320px;
+  overflow: hidden;
+  background-color: var(--background);
+}
+
+.n8n-workflow-canvas--studio {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  height: auto;
+}
+
+.n8n-workflow-editor .react-flow {
+  background:
+    radial-gradient(
+      70% 90% at 50% 40%,
+      color-mix(in oklab, var(--flow-accent) 8%, transparent),
+      transparent 78%
+    ),
+    var(--background);
+}
+
+.n8n-workflow-editor .react-flow__edge-path {
+  stroke: var(--flow-accent) !important;
+  stroke-width: 2.5px;
+}
+
+.n8n-workflow-editor .react-flow__arrowhead {
+  fill: var(--flow-accent);
+}
+
+.n8n-workflow-editor .react-flow__handle {
+  background: var(--flow-accent) !important;
+  border-color: var(--background) !important;
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--flow-accent) 22%, transparent);
+}
+
+.tiger-flow-node {
+  border-color: color-mix(in oklab, var(--flow-accent) 45%, var(--border));
+  background: linear-gradient(
+    145deg,
+    color-mix(in oklab, var(--flow-accent) 13%, var(--card)),
+    var(--card) 60%
+  );
+  box-shadow:
+    0 12px 30px -18px color-mix(in oklab, var(--flow-accent) 70%, transparent),
+    0 0 0 1px color-mix(in oklab, var(--flow-accent) 12%, transparent);
+}
+
+.tiger-flow-node--selected {
+  border-color: var(--flow-accent);
+  box-shadow:
+    0 0 0 3px color-mix(in oklab, var(--flow-accent) 24%, transparent),
+    0 16px 36px -18px color-mix(in oklab, var(--flow-accent) 80%, transparent);
+}
+
+.n8n-node-palette__backdrop {
+  position: absolute;
+  z-index: 20;
+  inset: 0;
+  border: 0;
+  background: color-mix(in oklab, black 32%, transparent);
+}
+
+.n8n-node-palette {
+  position: absolute;
+  z-index: 30;
+  inset-block: 0.75rem;
+  left: 0.75rem;
+  width: min(360px, calc(100% - 1.5rem));
+  overflow-y: auto;
+  border: 1px solid color-mix(in oklab, var(--flow-accent) 34%, var(--border));
+  border-radius: 1.25rem;
+  background:
+    radial-gradient(
+      80% 50% at 0% 0%,
+      color-mix(in oklab, var(--flow-accent) 16%, transparent),
+      transparent 72%
+    ),
+    color-mix(in oklab, var(--card) 96%, transparent);
+  padding: 1rem;
+  box-shadow: 0 26px 70px -30px color-mix(in oklab, black 80%, transparent);
+  backdrop-filter: blur(18px);
+}
+
+.n8n-node-palette__item {
+  border-color: color-mix(in oklab, var(--flow-accent) 14%, transparent);
+  background: color-mix(in oklab, var(--card) 78%, transparent);
+}
+
+.n8n-node-palette__item:hover {
+  border-color: color-mix(in oklab, var(--flow-accent) 56%, var(--border));
+  background: color-mix(in oklab, var(--flow-accent) 10%, var(--card));
+  box-shadow: 0 8px 24px -16px color-mix(in oklab, var(--flow-accent) 76%, transparent);
+}
+
+.n8n-node-palette__icon {
+  background: color-mix(in oklab, var(--flow-accent) 13%, var(--muted));
+  color: var(--flow-accent);
+}
+
+.n8n-add-node-button {
+  border-color: color-mix(in oklab, var(--flow-accent) 54%, var(--border));
+  background: linear-gradient(135deg, var(--flow-accent), #ed4ca0);
+  color: white;
+  box-shadow: 0 8px 22px -12px color-mix(in oklab, var(--flow-accent) 80%, transparent);
+}
+
+.n8n-add-node-button:hover {
+  background: linear-gradient(135deg, #ba1468, var(--flow-accent-glow));
+}
+
+.n8n-node-settings--studio {
+  position: absolute;
+  z-index: 40;
+  inset-block: 5.25rem 1rem;
+  right: 1rem;
+  width: min(420px, calc(100% - 2rem));
+  overflow-y: auto;
+  border: 1px solid color-mix(in oklab, var(--flow-accent) 42%, var(--border));
+  border-radius: 1.25rem;
+  background:
+    radial-gradient(
+      80% 40% at 100% 0%,
+      color-mix(in oklab, var(--flow-accent) 17%, transparent),
+      transparent 72%
+    ),
+    color-mix(in oklab, var(--card) 96%, transparent);
+  padding: 1rem;
+  box-shadow: 0 24px 66px -28px color-mix(in oklab, black 80%, transparent);
+  backdrop-filter: blur(18px);
+}
+
 .n8n-workflow-editor--light {
   color-scheme: light;
-  --background: oklch(0.985 0.004 250);
-  --foreground: oklch(0.22 0.025 255);
+  --background: oklch(0.985 0.014 350);
+  --foreground: oklch(0.22 0.055 350);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.22 0.025 255);
+  --card-foreground: oklch(0.22 0.055 350);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.22 0.025 255);
-  --primary-foreground: oklch(0.98 0.008 250);
-  --secondary: oklch(0.95 0.008 250);
-  --secondary-foreground: oklch(0.26 0.025 255);
-  --muted: oklch(0.95 0.008 250);
-  --muted-foreground: oklch(0.5 0.025 255);
-  --accent: oklch(0.94 0.015 250);
-  --accent-foreground: oklch(0.24 0.025 255);
-  --border: oklch(0.87 0.012 250);
-  --input: oklch(0.92 0.01 250);
-  --ring: oklch(0.7 0.16 150);
+  --popover-foreground: oklch(0.22 0.055 350);
+  --primary: #d11b79;
+  --primary-foreground: white;
+  --primary-glow: #f472b6;
+  --secondary: oklch(0.95 0.035 350);
+  --secondary-foreground: oklch(0.26 0.06 350);
+  --muted: oklch(0.96 0.025 350);
+  --muted-foreground: oklch(0.5 0.055 350);
+  --accent: oklch(0.94 0.045 350);
+  --accent-foreground: oklch(0.24 0.06 350);
+  --border: oklch(0.87 0.04 350);
+  --input: oklch(0.92 0.03 350);
+  --ring: oklch(0.65 0.22 350);
+}
+
+@media (max-width: 640px) {
+  .n8n-workflow-editor--studio {
+    border-radius: 1rem;
+  }
+
+  .n8n-node-settings--studio {
+    inset-block: 4.75rem 0.5rem;
+    right: 0.5rem;
+    width: calc(100% - 1rem);
+    padding: 0.75rem;
+  }
+}
+
+.flow-create-dialog {
+  border-color: color-mix(in oklab, #d11b79 28%, var(--border));
+  background:
+    radial-gradient(
+      90% 50% at 0% 0%,
+      color-mix(in oklab, #d11b79 12%, transparent),
+      transparent 74%
+    ),
+    var(--card);
+  box-shadow: 0 28px 90px -38px color-mix(in oklab, #d11b79 38%, transparent);
+}
+
+.flow-create-option {
+  border-color: color-mix(in oklab, #d11b79 22%, var(--border));
+  background: linear-gradient(
+    140deg,
+    color-mix(in oklab, #d11b79 10%, var(--card)),
+    var(--card) 72%
+  );
+}
+
+.flow-create-option:hover {
+  border-color: color-mix(in oklab, #d11b79 62%, var(--border));
+  box-shadow: 0 18px 34px -24px color-mix(in oklab, #d11b79 80%, transparent);
+}
+
+.flow-create-option__icon {
+  background: color-mix(in oklab, #d11b79 13%, var(--muted));
+  color: #d11b79;
+}
+
+.flow-create-option:hover .flow-create-option__icon {
+  background: #d11b79;
+  color: white;
+}
+
+.flow-create-option--studio {
+  background:
+    radial-gradient(
+      90% 80% at 100% 0%,
+      color-mix(in oklab, #f472b6 18%, transparent),
+      transparent 68%
+    ),
+    linear-gradient(140deg, color-mix(in oklab, #d11b79 8%, var(--card)), var(--card) 72%);
+}
+
+.flow-template-card {
+  display: flex;
+  min-height: 7rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.6rem;
+  border: 1px solid color-mix(in oklab, #d11b79 16%, var(--border));
+  border-radius: 1rem;
+  background: color-mix(in oklab, var(--card) 92%, transparent);
+  padding: 0.9rem;
+  text-align: left;
+  transition:
+    border-color 160ms ease,
+    background 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+.flow-template-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in oklab, #d11b79 55%, var(--border));
+  background: color-mix(in oklab, #d11b79 7%, var(--card));
+}
+
+.flow-template-card--selected {
+  border-color: #d11b79;
+  background: color-mix(in oklab, #d11b79 11%, var(--card));
+  box-shadow: 0 0 0 2px color-mix(in oklab, #d11b79 22%, transparent);
+}
+
+.flow-template-card__icon {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border-radius: 0.7rem;
+  background: color-mix(in oklab, #d11b79 13%, var(--muted));
+  color: #d11b79;
 }
 
 .auth-page {

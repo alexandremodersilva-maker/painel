@@ -204,14 +204,14 @@ function N8nCanvasNode({ data, selected }: NodeProps<CanvasNode>) {
 
   return (
     <div
-      className={`relative min-w-52 rounded-xl border bg-card px-4 py-3 text-card-foreground shadow-lg transition-shadow ${
-        selected ? "border-primary ring-2 ring-primary/30" : "border-border"
+      className={`tiger-flow-node relative min-w-52 rounded-xl border px-4 py-3 text-card-foreground shadow-lg transition-shadow ${
+        selected ? "tiger-flow-node--selected" : ""
       }`}
     >
       <Handle
         type="target"
         position={Position.Left}
-        className="!size-3 !border-2 !border-background !bg-primary"
+        className="tiger-flow-handle !size-3 !border-2 !border-background"
         isConnectableEnd
       />
       <div className="flex items-center gap-2 text-xs font-medium text-primary">
@@ -232,7 +232,7 @@ function N8nCanvasNode({ data, selected }: NodeProps<CanvasNode>) {
             type="source"
             position={Position.Right}
             style={{ top: "38%" }}
-            className="!size-3 !border-2 !border-background !bg-primary"
+            className="tiger-flow-handle !size-3 !border-2 !border-background"
             isConnectableStart
           />
           <Handle
@@ -240,7 +240,7 @@ function N8nCanvasNode({ data, selected }: NodeProps<CanvasNode>) {
             type="source"
             position={Position.Right}
             style={{ top: "72%" }}
-            className="!size-3 !border-2 !border-background !bg-primary"
+            className="tiger-flow-handle !size-3 !border-2 !border-background"
             isConnectableStart
           />
         </>
@@ -249,7 +249,7 @@ function N8nCanvasNode({ data, selected }: NodeProps<CanvasNode>) {
           id="0"
           type="source"
           position={Position.Right}
-          className="!size-3 !border-2 !border-background !bg-primary"
+          className="tiger-flow-handle !size-3 !border-2 !border-background"
           isConnectableStart
         />
       )}
@@ -290,7 +290,8 @@ function toCanvas(workflow: N8nWorkflowDocument | null) {
           label: outputIndex > 0 ? `Saída ${outputIndex + 1}` : undefined,
           type: "smoothstep",
           animated: true,
-          markerEnd: { type: MarkerType.ArrowClosed },
+          markerEnd: { type: MarkerType.ArrowClosed, color: "var(--flow-accent)" },
+          style: { stroke: "var(--flow-accent)", strokeWidth: 2.5 },
         });
       }
     }
@@ -336,9 +337,11 @@ function fromCanvas(nodes: CanvasNode[], edges: Edge[], original: N8nWorkflowDoc
 export function N8nWorkflowEditor({
   workflow,
   onChange,
+  studio = false,
 }: {
   workflow: N8nWorkflowDocument;
   onChange: (value: N8nWorkflowDocument) => void;
+  studio?: boolean;
 }) {
   const initial = useMemo(() => toCanvas(workflow), [workflow]);
   return (
@@ -348,6 +351,7 @@ export function N8nWorkflowEditor({
         initialNodes={initial.nodes}
         initialEdges={initial.edges}
         onChange={onChange}
+        studio={studio}
       />
     </ReactFlowProvider>
   );
@@ -358,11 +362,13 @@ function N8nWorkflowCanvas({
   initialNodes,
   initialEdges,
   onChange,
+  studio,
 }: {
   workflow: N8nWorkflowDocument;
   initialNodes: CanvasNode[];
   initialEdges: Edge[];
   onChange: (value: N8nWorkflowDocument) => void;
+  studio: boolean;
 }) {
   const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
@@ -420,10 +426,12 @@ function N8nWorkflowCanvas({
                   longitude: "={{$json.body.update.message.location.longitude}}",
                 }
               : {};
-    const position = {
-      x: 120 + (nodes.length % 2) * 280,
-      y: 120 + Math.floor(nodes.length / 2) * 190,
-    };
+    const previousNode =
+      nodes.find((existing) => existing.id === selectedId) ??
+      [...nodes].reverse().find((existing) => !edges.some((edge) => edge.source === existing.id));
+    const position = previousNode
+      ? { x: previousNode.position.x + 300, y: previousNode.position.y }
+      : { x: 120 + (nodes.length % 2) * 280, y: 120 + Math.floor(nodes.length / 2) * 190 };
     const node: CanvasNode = {
       id: name,
       type: "tigerFlowNode",
@@ -442,9 +450,6 @@ function N8nWorkflowCanvas({
         },
       },
     };
-    const previousNode =
-      nodes.find((existing) => existing.id === selectedId) ??
-      [...nodes].reverse().find((existing) => !edges.some((edge) => edge.source === existing.id));
     setNodes((current) => [...current, node]);
     if (previousNode) {
       setEdges((current) =>
@@ -456,7 +461,8 @@ function N8nWorkflowCanvas({
             target: node.id,
             type: "smoothstep" as const,
             animated: true,
-            markerEnd: { type: MarkerType.ArrowClosed },
+            markerEnd: { type: MarkerType.ArrowClosed, color: "var(--flow-accent)" },
+            style: { stroke: "var(--flow-accent)", strokeWidth: 2.5 },
           },
           current,
         ),
@@ -536,7 +542,8 @@ function N8nWorkflowCanvas({
           target: connectTarget,
           type: "smoothstep" as const,
           animated: true,
-          markerEnd: { type: MarkerType.ArrowClosed },
+          markerEnd: { type: MarkerType.ArrowClosed, color: "var(--flow-accent)" },
+          style: { stroke: "var(--flow-accent)", strokeWidth: 2.5 },
         },
         current,
       ),
@@ -548,11 +555,11 @@ function N8nWorkflowCanvas({
 
   return (
     <div
-      className={`n8n-workflow-editor overflow-hidden rounded-2xl border text-foreground ${
+      className={`n8n-workflow-editor relative overflow-hidden rounded-2xl border text-foreground ${
         isDark ? "" : "n8n-workflow-editor--light"
-      }`}
+      } ${studio ? "n8n-workflow-editor--studio" : ""}`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-card px-3 py-3 sm:px-4">
+      <div className="n8n-workflow-editor__toolbar flex flex-wrap items-center justify-between gap-3 border-b px-3 py-3 sm:px-4">
         <div className="flex items-center gap-2">
           <span className="flex size-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <Workflow className="size-5" />
@@ -588,11 +595,12 @@ function N8nWorkflowCanvas({
           <Button
             type="button"
             size="sm"
-            className="lg:hidden"
+            className="n8n-add-node-button"
             onClick={() => setPaletteOpen((open) => !open)}
+            aria-expanded={paletteOpen}
           >
             <Plus className="mr-1 size-4" />
-            Adicionar ação
+            Adicionar etapa
           </Button>
         </div>
       </div>
@@ -671,134 +679,165 @@ function N8nWorkflowCanvas({
         </div>
       )}
 
-      <div className="relative h-[min(58dvh,820px)] min-h-[320px] bg-background sm:h-[min(72vh,820px)] sm:min-h-[480px]">
-        <div className="grid h-full lg:grid-cols-[260px_minmax(0,1fr)]">
-          <aside
-            className={`absolute inset-y-0 left-0 z-20 w-[min(85%,320px)] overflow-y-auto border-r bg-card p-3 shadow-xl transition-transform lg:static lg:block lg:w-auto lg:translate-x-0 lg:shadow-none ${
-              paletteOpen ? "translate-x-0" : "-translate-x-full"
-            }`}
-            aria-label="Adicionar nós ao fluxo"
+      <div className={`n8n-workflow-canvas ${studio ? "n8n-workflow-canvas--studio" : ""}`}>
+        <div className="relative h-full min-h-0 w-full">
+          <ReactFlow
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={nodeTypes}
+            onNodesChange={onNodesChange}
+            onEdgesChange={onEdgesChange}
+            onConnect={(connection: Connection) => {
+              if (
+                edges.some(
+                  (edge) =>
+                    edge.source === connection.source &&
+                    edge.target === connection.target &&
+                    edge.sourceHandle === connection.sourceHandle,
+                )
+              ) {
+                setConnectionFeedback("Essas etapas já estão conectadas por essa saída.");
+                return;
+              }
+              setEdges((current) =>
+                addEdge(
+                  {
+                    id: `edge-${connection.source}-${connection.sourceHandle ?? "0"}-${connection.target}`,
+                    ...connection,
+                    type: "smoothstep" as const,
+                    animated: true,
+                    markerEnd: { type: MarkerType.ArrowClosed, color: "var(--flow-accent)" },
+                    style: { stroke: "var(--flow-accent)", strokeWidth: 2.5 },
+                  },
+                  current,
+                ),
+              );
+              setConnectionFeedback("Conexão adicionada.");
+            }}
+            isValidConnection={(connection) => connection.source !== connection.target}
+            onNodeClick={(_event, node) => {
+              setSelectedId(node.id);
+              setParametersText(JSON.stringify(node.data.parameters, null, 2));
+              setParametersError(null);
+              setConnectionFeedback(null);
+            }}
+            onPaneClick={() => setSelectedId(null)}
+            connectionMode={ConnectionMode.Loose}
+            connectionRadius={56}
+            connectionLineStyle={{ stroke: "var(--flow-accent)", strokeWidth: 2.5 }}
+            style={{ colorScheme: isDark ? "dark" : "light" }}
+            fitView
+            fitViewOptions={{ padding: 0.25 }}
+            minZoom={0.2}
+            maxZoom={2}
+            deleteKeyCode={["Backspace", "Delete"]}
+            proOptions={{ hideAttribution: true }}
           >
-            <div className="mb-3 flex items-center justify-between lg:hidden">
-              <p className="text-sm font-semibold">Escolher próxima etapa</p>
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                aria-label="Fechar lista de nós"
-                onClick={() => setPaletteOpen(false)}
-              >
-                <X className="size-4" />
-              </Button>
-            </div>
-            <p className="mb-3 hidden text-sm font-semibold lg:block">Escolher próxima etapa</p>
-            <div className="space-y-4">
-              {nodeGroups.map((group) => (
-                <div key={group}>
-                  <p className="mb-1.5 px-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    {group}
-                  </p>
-                  <div className="space-y-1">
-                    {availableNodes
-                      .filter((item) => item.group === group)
-                      .map((item) => {
-                        const Icon = item.icon;
-                        return (
-                          <button
-                            key={item.type}
-                            type="button"
-                            onClick={() => addNode(item.type)}
-                            disabled={
-                              item.type === "n8n-nodes-base.webhook" &&
-                              nodes.some((node) => node.data.n8nType === item.type)
-                            }
-                            className="group flex w-full items-start gap-2.5 rounded-lg border border-transparent p-2 text-left transition hover:border-primary/25 hover:bg-primary/5 disabled:pointer-events-none disabled:opacity-40 disabled:hover:border-transparent disabled:hover:bg-transparent"
-                          >
-                            <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-primary group-hover:bg-primary/10">
-                              <Icon className="size-4" />
-                            </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block text-xs font-medium">{item.label}</span>
-                              <span className="mt-0.5 block text-[10px] leading-4 text-muted-foreground">
-                                {item.description}
-                              </span>
-                            </span>
-                            <Plus className="mt-1 size-3.5 shrink-0 text-muted-foreground opacity-0 transition group-hover:opacity-100" />
-                          </button>
-                        );
-                      })}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </aside>
-
-          <div className="h-full min-w-0">
-            <ReactFlow
-              nodes={nodes}
-              edges={edges}
-              nodeTypes={nodeTypes}
-              onNodesChange={onNodesChange}
-              onEdgesChange={onEdgesChange}
-              onConnect={(connection: Connection) => {
-                if (
-                  edges.some(
-                    (edge) =>
-                      edge.source === connection.source &&
-                      edge.target === connection.target &&
-                      edge.sourceHandle === connection.sourceHandle,
-                  )
-                ) {
-                  setConnectionFeedback("Essas etapas já estão conectadas por essa saída.");
-                  return;
-                }
-                setEdges((current) =>
-                  addEdge(
-                    {
-                      id: `edge-${connection.source}-${connection.sourceHandle ?? "0"}-${connection.target}`,
-                      ...connection,
-                      type: "smoothstep" as const,
-                      animated: true,
-                      markerEnd: { type: MarkerType.ArrowClosed },
-                    },
-                    current,
-                  ),
-                );
-                setConnectionFeedback("Conexão adicionada.");
-              }}
-              isValidConnection={(connection) => connection.source !== connection.target}
-              onNodeClick={(_event, node) => {
-                setSelectedId(node.id);
-                setParametersText(JSON.stringify(node.data.parameters, null, 2));
-                setParametersError(null);
-                setConnectionFeedback(null);
-              }}
-              onPaneClick={() => setSelectedId(null)}
-              connectionMode={ConnectionMode.Loose}
-              connectionRadius={56}
-              style={{ colorScheme: isDark ? "dark" : "light" }}
-              fitView
-              fitViewOptions={{ padding: 0.25 }}
-              minZoom={0.2}
-              maxZoom={2}
-              deleteKeyCode={["Backspace", "Delete"]}
-              proOptions={{ hideAttribution: true }}
-            >
-              <Background
-                variant={BackgroundVariant.Dots}
-                gap={20}
-                size={1}
-                color={isDark ? "rgba(255,255,255,0.12)" : "rgba(15,23,42,0.12)"}
-              />
-              <Controls position="bottom-right" />
-            </ReactFlow>
-          </div>
+            <Background
+              variant={BackgroundVariant.Dots}
+              gap={20}
+              size={1.2}
+              color="rgba(226, 36, 132, 0.2)"
+            />
+            <Controls position="bottom-right" />
+          </ReactFlow>
         </div>
+
+        {paletteOpen && (
+          <>
+            <button
+              type="button"
+              className="n8n-node-palette__backdrop"
+              aria-label="Fechar menu de etapas"
+              onClick={() => setPaletteOpen(false)}
+            />
+            <aside className="n8n-node-palette animate-in fade-in-0 slide-in-from-left-2">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold">Adicionar ao seu fluxo</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Escolha uma etapa para conectar no canvas.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  aria-label="Fechar lista de etapas"
+                  onClick={() => setPaletteOpen(false)}
+                >
+                  <X className="size-4" />
+                </Button>
+              </div>
+              <div className="space-y-4">
+                {nodeGroups.map((group) => (
+                  <div key={group}>
+                    <p className="mb-1.5 px-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      {group}
+                    </p>
+                    <div className="space-y-1">
+                      {availableNodes
+                        .filter((item) => item.group === group)
+                        .map((item) => {
+                          const Icon = item.icon;
+                          return (
+                            <button
+                              key={item.type}
+                              type="button"
+                              onClick={() => addNode(item.type)}
+                              disabled={
+                                item.type === "n8n-nodes-base.webhook" &&
+                                nodes.some((node) => node.data.n8nType === item.type)
+                              }
+                              className="n8n-node-palette__item group flex w-full items-start gap-2.5 rounded-xl border p-2.5 text-left transition disabled:pointer-events-none disabled:opacity-40"
+                            >
+                              <span className="n8n-node-palette__icon mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl">
+                                <Icon className="size-4" />
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block text-xs font-semibold">{item.label}</span>
+                                <span className="mt-0.5 block text-[10px] leading-4 text-muted-foreground">
+                                  {item.description}
+                                </span>
+                              </span>
+                              <Plus className="mt-1 size-3.5 shrink-0 text-primary opacity-70 transition group-hover:scale-110" />
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </aside>
+          </>
+        )}
       </div>
 
       {selectedNode && (
-        <section className="grid gap-4 border-t bg-card p-4 md:grid-cols-[minmax(200px,0.7fr)_minmax(0,1.3fr)]">
+        <section
+          className={`n8n-node-settings ${
+            studio
+              ? "n8n-node-settings--studio"
+              : "grid gap-4 border-t bg-card p-4 md:grid-cols-[minmax(200px,0.7fr)_minmax(0,1.3fr)]"
+          }`}
+        >
           <div className="space-y-3">
+            {studio && (
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-primary">
+                  Configurar etapa
+                </p>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  aria-label="Fechar configurações da etapa"
+                  onClick={() => setSelectedId(null)}
+                >
+                  <X className="size-4" />
+                </Button>
+              </div>
+            )}
             <div>
               <Label htmlFor="n8n-node-name">Nome da etapa</Label>
               <Input

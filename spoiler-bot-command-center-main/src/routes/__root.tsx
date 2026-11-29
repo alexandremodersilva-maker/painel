@@ -144,12 +144,12 @@ function RootComponent() {
 
   useEffect(() => {
     if (Capacitor.isNativePlatform() || !window.matchMedia("(max-width: 860px)").matches) return;
-    document.documentElement.dataset.mobileWeb = "true";
+    document.documentElement.dataset["mobileWeb"] = "true";
     setShowWebSplash(true);
     const timer = window.setTimeout(() => setShowWebSplash(false), 950);
     return () => {
       window.clearTimeout(timer);
-      delete document.documentElement.dataset.mobileWeb;
+      delete document.documentElement.dataset["mobileWeb"];
     };
   }, []);
 

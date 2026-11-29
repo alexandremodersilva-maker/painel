@@ -78,6 +78,18 @@ export function localizedBotMessage(
   return DEFAULT_BOT_MESSAGES[field][locale];
 }
 
+export function normalizeBotMessageText(text: string): string {
+  return text
+    .replace(/\r\n?/g, "\n")
+    .replace(/\u00a0/g, " ")
+    .replace(/[\u200b\ufeff]/g, "")
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 const BOT_COPY = {
   pt: {
     chooseLanguage: "🌎 Escolha seu idioma:",

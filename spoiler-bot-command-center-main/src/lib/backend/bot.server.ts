@@ -10,6 +10,7 @@ import {
 import { fanvueSalesEnabled } from "./fanvue.server";
 import { scheduleSpoilerDeletion, sendConfiguredBotMessage, sendSpoilers } from "./media.server";
 import { brl } from "@/lib/providers-meta";
+import { resolveBotAutomationRoute, type BotAutomationRoute } from "@/lib/bot-automation";
 import {
   OFFER_TEMPLATES,
   botCopy,
@@ -17,6 +18,7 @@ import {
   formatBotCurrency,
   localizedBotMessage,
   localizedPlanField,
+  normalizeBotMessageText,
   planButtonRows,
   planStyle,
   type BotCurrency,
@@ -352,6 +354,7 @@ async function sendOffer(
   mode: "intro" | "plans" = "plans",
   locale: BotLocale = "pt",
   currency?: BotCurrency | null,
+  offerTemplate?: OfferTemplate,
 ) {
   const s = texts();
   const loadedPlans = await (plansP ?? botPlans());
@@ -372,8 +375,11 @@ async function sendOffer(
     botMessage("welcome_text", locale),
     botMessage("cta_text", locale),
   ]);
-  const help = mode === "intro" && helpText ? `\n\n<b>${esc(helpText)}</b>` : "";
-  const head = `<b>${esc(welcomeText)}</b>${help}${ctaText ? `\n\n<b>${esc(ctaText)}</b>` : ""}`;
+  const head = [welcomeText, ...(mode === "intro" ? [helpText] : []), ctaText]
+    .map(normalizeBotMessageText)
+    .filter(Boolean)
+    .map((text) => `<b>${esc(text)}</b>`)
+    .join("\n\n");
   const send = (text: string, replyMarkup?: Record<string, unknown>) =>
     mode === "intro"
       ? sendConfiguredBotMessage(chatId, "start", text, replyMarkup, "HTML")
@@ -409,9 +415,11 @@ async function sendOffer(
           })
         : undefined,
     );
-  const template = OFFER_TEMPLATES.some((item) => item.id === s.offer_template)
-    ? (s.offer_template as OfferTemplate)
-    : "button_reveal";
+  const template =
+    offerTemplate ??
+    (OFFER_TEMPLATES.some((item) => item.id === s.offer_template)
+      ? (s.offer_template as OfferTemplate)
+      : "button_reveal");
 
   if (mode === "intro" && template === "compact")
     return send(
@@ -501,8 +509,8 @@ async function sendOffer(
 }
 
 /** Sends the localized welcome and free-preview media after language selection. */
-async function sendStart(chatId: number, locale: BotLocale) {
-  await sendOffer(chatId, botPlans(), "intro", locale);
+async function sendStart(chatId: number, locale: BotLocale, offerTemplate?: OfferTemplate) {
+  await sendOffer(chatId, botPlans(), "intro", locale, undefined, offerTemplate);
 }
 
 const localizedName = (row: any, locale: BotLocale) => localizedPlanText(row, "name", locale);
@@ -1073,68 +1081,58 @@ async function dispatchBotAutomationFlows(update: BotAutomationUpdate) {
   const message = update.message ?? update.callback_query?.message;
   const user = update.message?.from ?? update.callback_query?.from;
   const chatId = message?.chat?.id;
-  if (message?.chat?.type !== "private" || !chatId || !user?.id) return;
+  if (message?.chat?.type !== "private" || !chatId || !user?.id)
+    return resolveBotAutomationRoute(null);
 
   const { data: flows, error } = await supabaseAdmin
     .from("bot_automation_flows")
     .select("id, flow_type, template_key, flow_config, n8n_webhook_path")
     .eq("bot_id", currentBot().id)
-    .eq("active", true);
+    .eq("active", true)
+    .limit(2);
   if (error) throw new Error(`Não foi possível carregar as automações do bot: ${error.message}`);
+  if (flows && flows.length > 1)
+    throw new Error("Há mais de um fluxo ativo para este bot. Deixe apenas um fluxo ativo.");
+  const flow = flows?.[0];
+  const route = resolveBotAutomationRoute(flow ?? null);
+  if (!flow) return route;
+
+  if (flow.flow_type === "n8n") {
+    if (!flow.n8n_webhook_path) throw new Error("O fluxo n8n ativo não possui um webhook.");
+    const { triggerN8nWorkflow } = await import("@/lib/backend/n8n.server");
+    await triggerN8nWorkflow(flow.n8n_webhook_path, {
+      source: "tigerbot",
+      event: "telegram.update",
+      flowId: flow.id,
+      botId: currentBot().id,
+      chat_id: String(chatId),
+      tg_user_id: user.id,
+      update_id: update.update_id,
+      update,
+    });
+    return route;
+  }
+
+  if (flow.template_key === "sales") return route;
   const text = typeof update.message?.text === "string" ? update.message.text.trim() : "";
+  const config =
+    flow.flow_config && typeof flow.flow_config === "object" && !Array.isArray(flow.flow_config)
+      ? (flow.flow_config as Record<string, unknown>)
+      : {};
+  const reply = typeof config["message"] === "string" ? config["message"].trim() : "";
+  if (!reply || reply.length > 4096) return route;
 
-  await Promise.all(
-    (flows ?? []).map(async (flow) => {
-      try {
-        if (flow.flow_type === "n8n") {
-          if (!flow.n8n_webhook_path) return;
-          const { triggerN8nWorkflow } = await import("@/lib/backend/n8n.server");
-          await triggerN8nWorkflow(flow.n8n_webhook_path, {
-            source: "tigerbot",
-            event: "telegram.update",
-            flowId: flow.id,
-            botId: currentBot().id,
-            chat_id: String(chatId),
-            tg_user_id: user.id,
-            update_id: update.update_id,
-            update,
-          });
-          return;
-        }
-
-        if (
-          !text ||
-          !flow.flow_config ||
-          typeof flow.flow_config !== "object" ||
-          Array.isArray(flow.flow_config)
-        )
-          return;
-        const config = flow.flow_config as Record<string, unknown>;
-        const reply = typeof config["message"] === "string" ? config["message"].trim() : "";
-        if (!reply || reply.length > 4096) return;
-
-        if (flow.template_key === "welcome" && text.split(/\s+/, 1)[0] === "/start") {
-          await tg("sendMessage", { chat_id: chatId, text: reply });
-          return;
-        }
-        const keyword =
-          typeof config["keyword"] === "string" ? config["keyword"].trim().toLowerCase() : "";
-        if (
-          flow.template_key === "keyword_reply" &&
-          keyword &&
-          text.toLowerCase().includes(keyword)
-        ) {
-          await tg("sendMessage", { chat_id: chatId, text: reply });
-        }
-      } catch (flowError) {
-        console.error("Could not run bot automation flow.", {
-          botId: currentBot().id,
-          flowId: flow.id,
-          error: flowError,
-        });
-      }
-    }),
-  );
+  const command = text.split(/\s+/, 1)[0]?.split("@", 1)[0];
+  if (flow.template_key === "welcome" && command === "/start") {
+    await tg("sendMessage", { chat_id: chatId, text: reply });
+    return route;
+  }
+  const keyword =
+    typeof config["keyword"] === "string" ? config["keyword"].trim().toLowerCase() : "";
+  if (flow.template_key === "keyword_reply" && keyword && text.toLowerCase().includes(keyword)) {
+    await tg("sendMessage", { chat_id: chatId, text: reply });
+  }
+  return route;
 }
 
 export async function handleUpdate(update: any) {
@@ -1179,19 +1177,27 @@ export async function handleUpdate(update: any) {
     return;
   }
 
+  let automationRoute: BotAutomationRoute;
   try {
-    await dispatchBotAutomationFlows(update);
+    automationRoute = await dispatchBotAutomationFlows(update);
   } catch (error) {
     console.error("Could not check bot automation flows for Telegram update.", {
       botId: currentBot().id,
       updateId: update.update_id,
       error,
     });
+    return;
   }
   if (update.callback_query) {
     const q = update.callback_query;
     const chatId = q.message?.chat?.id ?? q.from.id;
     const [kind, id, token, localeArg] = String(q.data ?? "").split(":");
+    const isLegacyCheckoutCallback = ["featured", "currency", "plan", "upsell", "check"].includes(
+      kind ?? "",
+    );
+    if (automationRoute.mode === "custom" && !isLegacyCheckoutCallback) {
+      return tg("answerCallbackQuery", { callback_query_id: q.id });
+    }
     if (kind === "language" && (id === "pt" || id === "en" || id === "es")) {
       const locale = localeValue(id);
       const ack = quiet(tg("answerCallbackQuery", { callback_query_id: q.id }));
@@ -1209,7 +1215,7 @@ export async function handleUpdate(update: any) {
           awaiting_pix_customer_data: false,
         }),
       ]);
-      await sendStart(chatId, locale);
+      await sendStart(chatId, locale, automationRoute.offerTemplate ?? undefined);
       return;
     }
     if (kind === "featured" && id) {
@@ -1486,8 +1492,10 @@ export async function handleUpdate(update: any) {
       return db().from("telegram_users").upsert(userData, { onConflict: "bot_id,tg_user_id" });
     };
     const testAccount = await isTestAccount(from.id);
-    const response =
-      text === "/start"
+    const shouldRunLegacyResponder = automationRoute.mode === "legacy";
+    const response = !shouldRunLegacyResponder
+      ? Promise.resolve()
+      : text === "/start"
         ? testAccount
           ? sendLanguagePrompt(msg.chat.id)
           : Promise.all([sendLanguagePrompt(msg.chat.id), queueFollowup(from.id, msg.chat.id)])
@@ -1508,7 +1516,14 @@ export async function handleUpdate(update: any) {
                 })()
               : (async () => {
                   const locale = (await userPreferences(from.id)).locale;
-                  await sendOffer(msg.chat.id, undefined, "intro", locale);
+                  await sendOffer(
+                    msg.chat.id,
+                    undefined,
+                    "intro",
+                    locale,
+                    undefined,
+                    automationRoute.offerTemplate ?? undefined,
+                  );
                 })();
     const saveStartEvent = async () => {
       if (text !== "/start" || testAccount) return;

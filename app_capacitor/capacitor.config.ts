@@ -6,7 +6,7 @@ const config: CapacitorConfig = {
   appName: "TigerBot",
   webDir: "www",
   loggingBehavior: "production",
-  backgroundColor: "#101323",
+  backgroundColor: "#000000",
   server: {
     url: FRONTEND_URL,
     cleartext: false,
@@ -14,15 +14,15 @@ const config: CapacitorConfig = {
     androidScheme: "https",
   },
   android: {
-    backgroundColor: "#101323",
+    backgroundColor: "#000000",
     allowMixedContent: false,
     captureInput: true,
   },
   plugins: {
     StatusBar: {
       overlaysWebView: true,
-      style: "DARK",
-      backgroundColor: "#101323",
+      style: "LIGHT",
+      backgroundColor: "#000000",
     },
   },
 };

@@ -52,7 +52,7 @@ vi.mock("@/lib/backend/telegram.server", () => ({
     id: "bot-a",
     row: mocks.botRow,
   }),
-  esc: (s: string) => s,
+  esc: (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"),
   tg: mocks.send,
   fetchTelegramUserPhoto: mocks.fetchTelegramUserPhoto,
   tgUpload: mocks.upload,
@@ -742,6 +742,31 @@ describe("/start sales layout", () => {
     ]);
   });
 
+  it("cleans and separates configured welcome, help, and call text for leads", async () => {
+    mocks.botRow = {
+      ...mocks.botRow,
+      offer_template: "compact",
+      welcome_text: "  Bem-vindo\r\n\r\n\r\n ao VIP  ",
+      start_help_text: "  Veja os planos\t\r\n  escolha um ",
+      cta_text: "  Clique & compre  ",
+    };
+    mocks.rows = {
+      telegram_chats: [{ chat_id: -100 }],
+      plans: [{ id: "p1", name: "Mensal", price_cents: 1990 }],
+    };
+
+    await chooseLanguage("pt");
+
+    const offer = mocks.send.mock.calls.find(
+      (call) =>
+        call[0] === "sendMessage" &&
+        call[1].reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data === "menu:plans:pt",
+    )?.[1];
+    expect(offer.text).toBe(
+      "<b>Bem-vindo\n\nao VIP</b>\n\n<b>Veja os planos\nescolha um</b>\n\n<b>Clique &amp; compre</b>",
+    );
+  });
+
   it("sends the preview in the selected language without deleting the menu message", async () => {
     mocks.rows = {
       telegram_users: [{ locale: "pt", selected_currency: "BRL" }],
@@ -1092,6 +1117,7 @@ describe("/start sales layout", () => {
       expect.objectContaining({ amountCents: 1990, taxFeeApplicable: true }),
     );
     const qrMessage = mocks.upload.mock.calls.find((call) => call[0] === "sendPhoto");
+    if (!qrMessage) throw new Error("A mensagem QR de pagamento não foi enviada.");
     expect(qrMessage[2]).toMatch(/^data:image\/png;base64,/);
     expect(qrMessage[3].caption).toContain("Finalize seu pagamento");
     expect(qrMessage[3].caption).toContain("Realize o pagamento utilizando o código Pix abaixo.");

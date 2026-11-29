@@ -22,6 +22,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database, Json } from "@/integrations/supabase/types";
 import type { N8nWorkflowDocument } from "@/lib/backend/n8n.server";
+import { OFFER_TEMPLATES, type OfferTemplate } from "@/lib/bot-offer";
 import {
   createBaseBotAutomationFlow,
   createN8nBotAutomationFlow,
@@ -49,31 +50,48 @@ import {
 import { N8nWorkflowEditor } from "@/components/n8n-workflow-editor";
 
 type AutomationFlow = Database["public"]["Tables"]["bot_automation_flows"]["Row"];
-type TemplateKey = "welcome" | "keyword_reply";
-type FlowConfig = { message?: string; keyword?: string };
+type TemplateKey = "welcome" | "keyword_reply" | "sales";
+type FlowConfig = {
+  message?: string;
+  keyword?: string;
+  offer_template?: OfferTemplate;
+};
 const EMPTY_AUTOMATION_FLOWS: AutomationFlow[] = [];
 
 const templates: Array<{
-  key: TemplateKey;
+  id: string;
+  templateKey: TemplateKey;
   title: string;
   description: string;
   defaultName: string;
   defaultMessage: string;
+  offerTemplate?: OfferTemplate;
 }> = [
   {
-    key: "welcome",
+    id: "welcome",
+    templateKey: "welcome",
     title: "Boas-vindas",
     description: "Envie uma mensagem personalizada quando a pessoa iniciar o bot.",
     defaultName: "Boas-vindas",
     defaultMessage: "Oi! Que bom ter você por aqui. Como posso ajudar?",
   },
   {
-    key: "keyword_reply",
+    id: "keyword_reply",
+    templateKey: "keyword_reply",
     title: "Resposta por palavra-chave",
     description: "Responda automaticamente quando uma mensagem contiver uma palavra.",
     defaultName: "Resposta automática",
     defaultMessage: "Claro! Vou te passar mais informações.",
   },
+  ...OFFER_TEMPLATES.map((template) => ({
+    id: `sales-${template.id}`,
+    templateKey: "sales" as const,
+    title: template.label,
+    description: template.description,
+    defaultName: `Vendas · ${template.label}`,
+    defaultMessage: "",
+    offerTemplate: template.id,
+  })),
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -109,9 +127,13 @@ function readWorkflow(value: Json | null): N8nWorkflowDocument | null {
 
 function readConfig(value: Json): FlowConfig {
   if (!isRecord(value)) return {};
+  const offerTemplate = OFFER_TEMPLATES.find(
+    (template) => template.id === value["offer_template"],
+  )?.id;
   return {
     message: typeof value["message"] === "string" ? value["message"] : "",
     keyword: typeof value["keyword"] === "string" ? value["keyword"] : "",
+    ...(offerTemplate ? { offer_template: offerTemplate } : {}),
   };
 }
 
@@ -167,7 +189,7 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
   const activeFlow = flows.find((flow) => flow.active) ?? null;
   const [creating, setCreating] = useState(false);
   const [creationKind, setCreationKind] = useState<"base" | "n8n" | null>(null);
-  const [templateKey, setTemplateKey] = useState<TemplateKey | null>(null);
+  const [templateKey, setTemplateKey] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [newMessage, setNewMessage] = useState("");
   const [newKeyword, setNewKeyword] = useState("");
@@ -176,6 +198,7 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
   const [flowName, setFlowName] = useState("");
   const [flowMessage, setFlowMessage] = useState("");
   const [flowKeyword, setFlowKeyword] = useState("");
+  const [flowOfferTemplate, setFlowOfferTemplate] = useState<OfferTemplate>("button_reveal");
   const [workflow, setWorkflow] = useState<N8nWorkflowDocument | null>(null);
   const [workflowRevision, setWorkflowRevision] = useState(0);
   const [testChatId, setTestChatId] = useState("");
@@ -185,6 +208,7 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
     () => flows.find((flow) => flow.id === selectedFlowId) ?? null,
     [flows, selectedFlowId],
   );
+  const creationTemplate = templates.find((item) => item.id === templateKey) ?? null;
 
   useEffect(() => {
     if (!flows.length) {
@@ -202,6 +226,7 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
     const config = readConfig(selectedFlow.flow_config);
     setFlowMessage(config.message ?? "");
     setFlowKeyword(config.keyword ?? "");
+    setFlowOfferTemplate(config.offer_template ?? "button_reveal");
     setWorkflow(readWorkflow(selectedFlow.workflow_json));
     setWorkflowRevision((revision) => revision + 1);
   }, [selectedFlow]);
@@ -220,7 +245,7 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
   }
 
   function chooseTemplate(template: (typeof templates)[number]) {
-    setTemplateKey(template.key);
+    setTemplateKey(template.id);
     setNewName(template.defaultName);
     setNewMessage(template.defaultMessage);
     setNewKeyword("");
@@ -228,24 +253,27 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
 
   async function createBaseFlow() {
     if (!templateKey) return;
-    const template = templates.find((item) => item.key === templateKey);
+    const template = templates.find((item) => item.id === templateKey);
     if (!template) return;
     setBusy(true);
     try {
       const flow = await createBase({
         data: {
           botId,
-          templateKey,
+          templateKey: template.templateKey,
           name: newName,
-          message: newMessage,
-          ...(templateKey === "keyword_reply" ? { keyword: newKeyword } : {}),
+          ...(template.templateKey !== "sales" ? { message: newMessage } : {}),
+          ...(template.templateKey === "keyword_reply" ? { keyword: newKeyword } : {}),
+          ...(template.offerTemplate ? { offerTemplate: template.offerTemplate } : {}),
         },
       });
       await refreshFlows();
       setSelectedFlowId(flow.id);
       setEditingFlow(true);
       setCreating(false);
-      toast.success("Fluxo base criado.");
+      toast.success(
+        template.templateKey === "sales" ? "Fluxo de vendas base criado." : "Fluxo base criado.",
+      );
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível criar o fluxo.");
     } finally {
@@ -281,8 +309,9 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
           data: {
             flowId: selectedFlow.id,
             name: flowName,
-            message: flowMessage,
+            ...(selectedFlow.template_key !== "sales" ? { message: flowMessage } : {}),
             ...(selectedFlow.template_key === "keyword_reply" ? { keyword: flowKeyword } : {}),
+            ...(selectedFlow.template_key === "sales" ? { offerTemplate: flowOfferTemplate } : {}),
           },
         });
         toast.success("Fluxo base salvo.");
@@ -491,7 +520,14 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
             <>
               <p className="mt-1 truncate font-semibold">{activeFlow.name}</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                {activeFlow.flow_type === "n8n" ? "n8n · automação personalizada" : "Fluxo base"}
+                {activeFlow.flow_type === "n8n"
+                  ? "n8n · automação personalizada"
+                  : activeFlow.template_key === "sales"
+                    ? "Fluxo de vendas · checkout TigerBot"
+                    : "Fluxo base"}
+              </p>
+              <p className="mt-1 text-xs text-primary">
+                Somente este fluxo responde. Ativar outro pausa o atual.
               </p>
             </>
           ) : (
@@ -548,7 +584,7 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
               if (!busy) setCreating(open);
             }}
           >
-            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+            <DialogContent className="flow-create-dialog max-h-[90vh] overflow-y-auto sm:max-w-2xl">
               <DialogHeader>
                 <DialogTitle className="text-xl">Crie seu fluxo</DialogTitle>
                 <DialogDescription>
@@ -562,15 +598,15 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
                       <button
                         type="button"
                         onClick={() => setCreationKind("base")}
-                        className="group min-h-40 rounded-2xl border bg-card p-5 text-left transition duration-200 hover:-translate-y-0.5 hover:border-primary hover:bg-primary/5 hover:shadow-lg"
+                        className="flow-create-option flow-create-option--base group min-h-40 rounded-2xl border p-5 text-left transition duration-200 hover:-translate-y-0.5"
                       >
-                        <span className="mb-4 flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary transition group-hover:bg-primary group-hover:text-primary-foreground">
+                        <span className="flow-create-option__icon mb-4 flex size-11 items-center justify-center rounded-xl transition">
                           <GitBranch className="size-5" />
                         </span>
-                        <span className="block text-base font-semibold">Fluxo base</span>
+                        <span className="block text-base font-semibold">Fluxo base TigerBot</span>
                         <span className="mt-2 block text-sm text-muted-foreground">
-                          Comece com boas-vindas ou respostas por palavra-chave, sem configurar o
-                          n8n.
+                          Escolha um modelo clássico de vendas, boas-vindas ou resposta por
+                          palavra-chave.
                         </span>
                       </button>
                       <button
@@ -579,12 +615,12 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
                           setCreationKind("n8n");
                           setNewName("Novo fluxo n8n");
                         }}
-                        className="group min-h-40 rounded-2xl border bg-card p-5 text-left transition duration-200 hover:-translate-y-0.5 hover:border-violet-500 hover:bg-violet-500/5 hover:shadow-lg"
+                        className="flow-create-option flow-create-option--studio group min-h-40 rounded-2xl border p-5 text-left transition duration-200 hover:-translate-y-0.5"
                       >
-                        <span className="mb-4 flex size-11 items-center justify-center rounded-xl bg-violet-500/10 text-violet-500 transition group-hover:bg-violet-500 group-hover:text-white">
+                        <span className="flow-create-option__icon mb-4 flex size-11 items-center justify-center rounded-xl transition">
                           <Workflow className="size-5" />
                         </span>
-                        <span className="block text-base font-semibold">Criar com n8n</span>
+                        <span className="block text-base font-semibold">TigerBot Flow Studio</span>
                         <span className="mt-2 block text-sm text-muted-foreground">
                           Monte etapas conectáveis para automatizar respostas e ações do Telegram.
                         </span>
@@ -607,18 +643,25 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
                       </button>
                       <p className="text-sm font-medium">Escolha um fluxo base</p>
                     </div>
-                    <div className="grid gap-2">
+                    <div className="grid gap-3 sm:grid-cols-2">
                       {templates.map((template) => (
                         <button
-                          key={template.key}
+                          key={template.id}
                           type="button"
                           onClick={() => chooseTemplate(template)}
-                          className={`rounded-xl border p-3 text-left transition ${
-                            templateKey === template.key
-                              ? "border-primary bg-primary/5 ring-1 ring-primary/20"
-                              : "bg-card hover:border-primary/50"
+                          className={`flow-template-card ${
+                            templateKey === template.id ? "flow-template-card--selected" : ""
                           }`}
                         >
+                          <span className="flow-template-card__icon" aria-hidden="true">
+                            {template.templateKey === "sales" ? (
+                              <Workflow className="size-4" />
+                            ) : template.templateKey === "welcome" ? (
+                              <Bot className="size-4" />
+                            ) : (
+                              <GitBranch className="size-4" />
+                            )}
+                          </span>
                           <span className="text-sm font-semibold">{template.title}</span>
                           <span className="mt-1 block text-xs text-muted-foreground">
                             {template.description}
@@ -637,7 +680,7 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
                             onChange={(event) => setNewName(event.target.value)}
                           />
                         </div>
-                        {templateKey === "keyword_reply" && (
+                        {creationTemplate?.templateKey === "keyword_reply" && (
                           <div>
                             <Label htmlFor="new-flow-keyword">Palavra-chave</Label>
                             <Input
@@ -649,27 +692,45 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
                             />
                           </div>
                         )}
-                        <div>
-                          <Label htmlFor="new-flow-message">Mensagem automática</Label>
-                          <Textarea
-                            id="new-flow-message"
-                            className="mt-1"
-                            value={newMessage}
-                            onChange={(event) => setNewMessage(event.target.value)}
-                          />
-                        </div>
+                        {creationTemplate?.templateKey === "sales" ? (
+                          <div className="rounded-xl border border-primary/20 bg-primary/[0.06] p-3 text-sm">
+                            <p className="font-medium text-primary">Modelo de vendas TigerBot</p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              Mantém o checkout, os planos e o botão “Aproveitar” deste bot. Você
+                              pode trocar o layout depois.
+                            </p>
+                          </div>
+                        ) : (
+                          <div>
+                            <Label htmlFor="new-flow-message">Mensagem automática</Label>
+                            <Textarea
+                              id="new-flow-message"
+                              className="mt-1"
+                              value={newMessage}
+                              onChange={(event) => setNewMessage(event.target.value)}
+                            />
+                          </div>
+                        )}
                         <Button
                           className="w-full"
                           size="sm"
                           onClick={createBaseFlow}
-                          disabled={busy || !newName.trim() || !newMessage.trim()}
+                          disabled={
+                            busy ||
+                            !newName.trim() ||
+                            (creationTemplate?.templateKey !== "sales" && !newMessage.trim()) ||
+                            (creationTemplate?.templateKey === "keyword_reply" &&
+                              !newKeyword.trim())
+                          }
                         >
                           {busy ? (
                             <LoaderCircle className="mr-2 size-4 animate-spin" />
                           ) : (
                             <Plus className="mr-2 size-4" />
                           )}
-                          Criar fluxo base
+                          {creationTemplate?.templateKey === "sales"
+                            ? "Criar fluxo de vendas"
+                            : "Criar fluxo base"}
                         </Button>
                       </div>
                     )}
@@ -755,7 +816,11 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium">{flow.name}</span>
                     <span className="mt-1 block text-xs text-muted-foreground">
-                      {flow.flow_type === "n8n" ? "n8n" : "Fluxo base"}
+                      {flow.flow_type === "n8n"
+                        ? "n8n"
+                        : flow.template_key === "sales"
+                          ? "Vendas TigerBot"
+                          : "Fluxo base"}
                     </span>
                   </span>
                   <span
@@ -786,15 +851,31 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
         >
           <DialogContent className="!fixed !inset-0 !left-0 !top-0 !z-[70] !flex !h-[100dvh] !w-screen !max-w-none !translate-x-0 !translate-y-0 !flex-col !gap-0 !overflow-hidden !rounded-none !border-0 !p-0">
             <DialogHeader className="shrink-0 border-b px-4 py-4 pr-14 text-left sm:px-6">
-              <DialogTitle className="text-xl">Configurar automação do Telegram</DialogTitle>
+              <DialogTitle className="text-xl">
+                {selectedFlow?.flow_type === "n8n"
+                  ? "TigerBot Flow Studio"
+                  : "Configurar automação do Telegram"}
+              </DialogTitle>
               <DialogDescription>
-                Escolha o que o bot deve fazer quando receber uma mensagem privada.
+                {selectedFlow?.flow_type === "n8n"
+                  ? "Monte, conecte e publique seu fluxo em uma tela de trabalho completa."
+                  : "Escolha o que o bot deve fazer quando receber uma mensagem privada."}
               </DialogDescription>
             </DialogHeader>
-            <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
+            <div
+              className={`min-h-0 flex-1 ${
+                selectedFlow?.flow_type === "n8n"
+                  ? "flex flex-col p-2 sm:p-4"
+                  : "overflow-y-auto p-3 sm:p-6"
+              }`}
+            >
               <section
                 id="automation-flow-editor"
-                className="mx-auto min-w-0 max-w-[1600px] rounded-2xl border bg-card p-3 sm:p-5"
+                className={
+                  selectedFlow?.flow_type === "n8n"
+                    ? "flex min-h-0 flex-1 flex-col"
+                    : "mx-auto min-w-0 max-w-[1600px] rounded-2xl border bg-card p-3 sm:p-5"
+                }
               >
                 {!selectedFlow ? (
                   <div className="flex min-h-64 flex-col items-center justify-center text-center">
@@ -805,8 +886,14 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
                     </p>
                   </div>
                 ) : (
-                  <div className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+                  <div
+                    className={
+                      selectedFlow.flow_type === "n8n"
+                        ? "flex min-h-0 flex-1 flex-col gap-3"
+                        : "space-y-4"
+                    }
+                  >
+                    <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b pb-3">
                       <div className="min-w-48 flex-1">
                         <Label htmlFor="automation-flow-name">Nome do fluxo</Label>
                         <Input
@@ -847,35 +934,64 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
                           <p className="text-sm font-medium">
                             {selectedFlow.template_key === "welcome"
                               ? "Resposta ao comando /start"
-                              : "Resposta quando detectar a palavra-chave"}
+                              : selectedFlow.template_key === "keyword_reply"
+                                ? "Resposta quando detectar a palavra-chave"
+                                : "Fluxo de vendas e checkout"}
                           </p>
                           <p className="mt-1 text-xs text-muted-foreground">
-                            Este fluxo usa as atualizações do bot e não altera as regras de
-                            recuperação de leads.
+                            {selectedFlow.template_key === "sales"
+                              ? "Preserva o checkout e os planos do bot; apenas o modelo visual da oferta é escolhido aqui."
+                              : "Ao ativar este fluxo, o n8n e as respostas padrão deixam de responder em paralelo."}
                           </p>
                         </div>
-                        {selectedFlow.template_key === "keyword_reply" && (
+                        {selectedFlow.template_key === "sales" ? (
                           <div>
-                            <Label htmlFor="automation-keyword">Palavra-chave</Label>
-                            <Input
-                              id="automation-keyword"
-                              className="mt-1"
-                              value={flowKeyword}
-                              onChange={(event) => setFlowKeyword(event.target.value)}
-                              maxLength={80}
-                            />
+                            <Label htmlFor="automation-offer-template">Modelo de venda</Label>
+                            <select
+                              id="automation-offer-template"
+                              className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm"
+                              value={flowOfferTemplate}
+                              onChange={(event) =>
+                                setFlowOfferTemplate(event.target.value as OfferTemplate)
+                              }
+                            >
+                              {OFFER_TEMPLATES.map((template) => (
+                                <option key={template.id} value={template.id}>
+                                  {template.label}
+                                </option>
+                              ))}
+                            </select>
+                            <p className="mt-2 text-xs text-muted-foreground">
+                              Textos, planos, prévia e regras de pagamento continuam sendo os que
+                              você já configurou neste bot.
+                            </p>
                           </div>
+                        ) : (
+                          <>
+                            {selectedFlow.template_key === "keyword_reply" && (
+                              <div>
+                                <Label htmlFor="automation-keyword">Palavra-chave</Label>
+                                <Input
+                                  id="automation-keyword"
+                                  className="mt-1"
+                                  value={flowKeyword}
+                                  onChange={(event) => setFlowKeyword(event.target.value)}
+                                  maxLength={80}
+                                />
+                              </div>
+                            )}
+                            <div>
+                              <Label htmlFor="automation-message">Mensagem automática</Label>
+                              <Textarea
+                                id="automation-message"
+                                className="mt-1 min-h-28"
+                                value={flowMessage}
+                                onChange={(event) => setFlowMessage(event.target.value)}
+                                maxLength={4096}
+                              />
+                            </div>
+                          </>
                         )}
-                        <div>
-                          <Label htmlFor="automation-message">Mensagem automática</Label>
-                          <Textarea
-                            id="automation-message"
-                            className="mt-1 min-h-28"
-                            value={flowMessage}
-                            onChange={(event) => setFlowMessage(event.target.value)}
-                            maxLength={4096}
-                          />
-                        </div>
                         <Button onClick={saveSelectedFlow} disabled={busy}>
                           {busy ? (
                             <LoaderCircle className="mr-2 size-4 animate-spin" />
@@ -886,13 +1002,12 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
                         </Button>
                       </div>
                     ) : (
-                      <div className="space-y-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-h-0 flex-1 flex-col gap-2">
+                        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
                           <div>
-                            <p className="text-sm font-medium">Editor visual conectado ao n8n</p>
+                            <p className="text-sm font-semibold">Editor visual conectado ao n8n</p>
                             <p className="text-xs text-muted-foreground">
-                              Nós suportados pelo TigerBot. Para recursos avançados, use o painel
-                              n8n.
+                              Arraste para conectar ou use + para adicionar etapas TigerBot.
                             </p>
                           </div>
                           <div className="flex flex-wrap gap-2">
@@ -921,22 +1036,23 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
                             </Button>
                           </div>
                         </div>
-                        <p className="rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
-                          O Start recebe mensagens privadas enviadas ao bot. Adicione Texto ou Foto
-                          para responder no mesmo chat; o destino é preenchido automaticamente.
+                        <p className="shrink-0 rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                          O Start recebe mensagens privadas do bot. Texto, Foto e Localização
+                          respondem ao chat que iniciou a conversa.
                         </p>
                         {workflow ? (
                           <N8nWorkflowEditor
                             key={`${selectedFlow.id}-${workflowRevision}`}
                             workflow={workflow}
                             onChange={setWorkflow}
+                            studio
                           />
                         ) : (
                           <p className="rounded-xl border border-destructive/30 p-4 text-sm text-destructive">
                             O workflow salvo está inválido. Importe um JSON válido para continuar.
                           </p>
                         )}
-                        <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+                        <div className="flex shrink-0 flex-wrap items-center gap-2 border-t pt-3">
                           <Button onClick={saveSelectedFlow} disabled={busy || !workflow}>
                             {busy ? (
                               <LoaderCircle className="mr-2 size-4 animate-spin" />

@@ -3,9 +3,45 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Json } from "@/integrations/supabase/types";
+import { OFFER_TEMPLATES, type OfferTemplate } from "./bot-offer";
 
 const flowIdSchema = z.object({ flowId: z.string().uuid() });
-const botFlowTemplateSchema = z.enum(["welcome", "keyword_reply"]);
+const botFlowTemplateSchema = z.enum(["welcome", "keyword_reply", "sales"]);
+const offerTemplateSchema = z.enum(
+  OFFER_TEMPLATES.map((template) => template.id) as [OfferTemplate, ...OfferTemplate[]],
+);
+const baseFlowInputSchema = z
+  .object({
+    botId: z.string().uuid(),
+    templateKey: botFlowTemplateSchema,
+    name: z.string().trim().min(1).max(100),
+    message: z.string().trim().max(4096).optional(),
+    keyword: z.string().trim().max(80).optional(),
+    offerTemplate: offerTemplateSchema.optional(),
+  })
+  .superRefine((data, context) => {
+    if (data.templateKey === "sales" && !data.offerTemplate) {
+      context.addIssue({
+        code: "custom",
+        path: ["offerTemplate"],
+        message: "Escolha um modelo de venda para este fluxo.",
+      });
+    }
+    if (data.templateKey !== "sales" && !data.message?.trim()) {
+      context.addIssue({
+        code: "custom",
+        path: ["message"],
+        message: "Informe a mensagem automática.",
+      });
+    }
+    if (data.templateKey === "keyword_reply" && !data.keyword?.trim()) {
+      context.addIssue({
+        code: "custom",
+        path: ["keyword"],
+        message: "Informe a palavra-chave para este fluxo.",
+      });
+    }
+  });
 
 export const getN8nDashboardUrl = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -23,20 +59,8 @@ export const getN8nDashboardUrl = createServerFn({ method: "GET" })
 
 export const createBaseBotAutomationFlow = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((data: unknown) =>
-    z
-      .object({
-        botId: z.string().uuid(),
-        templateKey: botFlowTemplateSchema,
-        name: z.string().trim().min(1).max(100),
-        message: z.string().trim().min(1).max(4096),
-        keyword: z.string().trim().max(80).optional(),
-      })
-      .parse(data),
-  )
+  .validator((data: unknown) => baseFlowInputSchema.parse(data))
   .handler(async ({ context, data }) => {
-    if (data.templateKey === "keyword_reply" && !data.keyword?.trim())
-      throw new Error("Informe a palavra-chave para este fluxo.");
     const { data: bot, error: botError } = await context.supabase
       .from("bots")
       .select("id")
@@ -46,6 +70,19 @@ export const createBaseBotAutomationFlow = createServerFn({ method: "POST" })
     if (botError) throw new Error(`Não foi possível verificar o bot: ${botError.message}`);
     if (!bot) throw new Error("Bot não encontrado nesta conta.");
 
+    let flowConfig: Json;
+    if (data.templateKey === "sales") {
+      if (!data.offerTemplate) throw new Error("Escolha um modelo de venda para este fluxo.");
+      flowConfig = { offer_template: data.offerTemplate };
+    } else {
+      const message = data.message?.trim();
+      if (!message) throw new Error("Informe a mensagem automática.");
+      flowConfig = {
+        message,
+        ...(data.templateKey === "keyword_reply" ? { keyword: data.keyword?.trim() } : {}),
+      };
+    }
+
     const { data: flow, error } = await context.supabase
       .from("bot_automation_flows")
       .insert({
@@ -54,10 +91,7 @@ export const createBaseBotAutomationFlow = createServerFn({ method: "POST" })
         flow_type: "base",
         template_key: data.templateKey,
         name: data.name,
-        flow_config: {
-          message: data.message,
-          ...(data.templateKey === "keyword_reply" ? { keyword: data.keyword?.trim() } : {}),
-        },
+        flow_config: flowConfig,
       })
       .select("id")
       .single();
@@ -120,8 +154,9 @@ export const saveBaseBotAutomationFlow = createServerFn({ method: "POST" })
       .object({
         flowId: z.string().uuid(),
         name: z.string().trim().min(1).max(100),
-        message: z.string().trim().min(1).max(4096),
+        message: z.string().trim().max(4096).optional(),
         keyword: z.string().trim().max(80).optional(),
+        offerTemplate: offerTemplateSchema.optional(),
       })
       .parse(data),
   )
@@ -135,18 +170,32 @@ export const saveBaseBotAutomationFlow = createServerFn({ method: "POST" })
     if (lookupError) throw new Error(`Não foi possível verificar o fluxo: ${lookupError.message}`);
     if (!flow || flow.flow_type !== "base")
       throw new Error("Fluxo base não encontrado nesta conta.");
+    if (flow.template_key === "sales" && !data.offerTemplate)
+      throw new Error("Escolha um modelo de venda para este fluxo.");
+    if (flow.template_key !== "sales" && !data.message?.trim())
+      throw new Error("Informe a mensagem automática.");
     if (flow.template_key === "keyword_reply" && !data.keyword?.trim())
       throw new Error("Informe a palavra-chave para este fluxo.");
+
+    let flowConfig: Json;
+    if (flow.template_key === "sales") {
+      if (!data.offerTemplate) throw new Error("Escolha um modelo de venda para este fluxo.");
+      flowConfig = { offer_template: data.offerTemplate };
+    } else {
+      const message = data.message?.trim();
+      if (!message) throw new Error("Informe a mensagem automática.");
+      flowConfig = {
+        message,
+        ...(flow.template_key === "keyword_reply" ? { keyword: data.keyword?.trim() } : {}),
+      };
+    }
 
     const { error } = await context.supabase
       .from("bot_automation_flows")
       .update({
         name: data.name,
         updated_at: new Date().toISOString(),
-        flow_config: {
-          message: data.message,
-          ...(flow.template_key === "keyword_reply" ? { keyword: data.keyword?.trim() } : {}),
-        },
+        flow_config: flowConfig,
       })
       .eq("id", data.flowId);
     if (error) throw new Error(`Não foi possível salvar o fluxo: ${error.message}`);
