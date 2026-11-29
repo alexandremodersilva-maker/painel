@@ -1402,7 +1402,7 @@ html[data-mobile-web="true"] .app-startup-screen__brand .brand-logo__image {
         oklch(0.04 0.006 327 / 0.12) 52%,
         oklch(0.04 0.006 327 / 0.2) 100%
       ),
-      url("/tigerbot-landing-background.png?v=20261129");
+      url("/tigerbot-home-mobile-background.png?v=20261129");
     background-position:
       center,
       center top;
