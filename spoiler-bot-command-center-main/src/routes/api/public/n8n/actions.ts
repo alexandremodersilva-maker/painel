@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { shouldRunN8nStep } from "@/lib/n8n-workflow-templates";
 
 const actionBaseSchema = {
   flowId: z.string().uuid(),
@@ -21,12 +22,15 @@ const coordinateSchema = z
 const boldSchema = z
   .union([z.boolean(), z.enum(["true", "false"]).transform((value) => value === "true")])
   .optional();
+const triggerModeSchema = z.enum(["always", "start", "hot_lead", "start_or_hot_lead"]).optional();
 const actionSchema = z.discriminatedUnion("action", [
   z.object({
     ...actionBaseSchema,
     action: z.literal("sendMessage"),
     text: z.string().trim().min(1).max(4096),
     bold: boldSchema,
+    triggerMode: triggerModeSchema,
+    update: z.unknown().optional(),
   }),
   z.object({
     ...actionBaseSchema,
@@ -40,6 +44,17 @@ const actionSchema = z.discriminatedUnion("action", [
     action: z.literal("sendLocation"),
     latitude: coordinateSchema.refine((value) => value >= -90 && value <= 90),
     longitude: coordinateSchema,
+  }),
+  z.object({
+    ...actionBaseSchema,
+    action: z.literal("sendOffer"),
+    tgUserId: z.coerce.number().int().positive(),
+    update: z.unknown(),
+    introText: z.string().trim().max(4096).optional(),
+    offerTemplate: z
+      .enum(["button_reveal", "classic", "catalog_grid", "featured", "compact"])
+      .optional(),
+    triggerMode: triggerModeSchema,
   }),
 ]);
 
@@ -166,36 +181,66 @@ export const Route = createFileRoute("/api/public/n8n/actions")({
         }
         if (!assignment || !bot || !secret?.token || !bot.active)
           return new Response("Bot is not assigned to this workflow", { status: 403 });
+        if (parsed.data.action === "sendOffer" && !flow.bot_id)
+          return new Response("Sales offers are only available to bot workflows", { status: 403 });
+        if (
+          (parsed.data.action === "sendMessage" || parsed.data.action === "sendOffer") &&
+          !shouldRunN8nStep(parsed.data.triggerMode, parsed.data.update)
+        )
+          return Response.json({ ok: true, skipped: true });
 
+        const actionData = parsed.data;
         try {
           await runWithBot({ id: bot.id, token: secret.token, row: bot }, () => {
-            switch (parsed.data.action) {
+            switch (actionData.action) {
               case "sendMessage":
                 return tg("sendMessage", {
-                  chat_id: parsed.data.chatId,
-                  text: parsed.data.bold
-                    ? `<b>${escapeTelegramHtml(parsed.data.text)}</b>`
-                    : parsed.data.text,
-                  ...(parsed.data.bold ? { parse_mode: "HTML" } : {}),
+                  chat_id: actionData.chatId,
+                  text: actionData.bold
+                    ? `<b>${escapeTelegramHtml(actionData.text)}</b>`
+                    : actionData.text,
+                  ...(actionData.bold ? { parse_mode: "HTML" } : {}),
                 });
-              case "sendPhoto":
-                return tg("sendPhoto", {
-                  chat_id: parsed.data.chatId,
-                  photo: parsed.data.photo,
-                  ...(parsed.data.caption
-                    ? {
-                        caption: parsed.data.bold
-                          ? `<b>${escapeTelegramHtml(parsed.data.caption)}</b>`
-                          : parsed.data.caption,
-                      }
-                    : {}),
-                  ...(parsed.data.bold && parsed.data.caption ? { parse_mode: "HTML" } : {}),
-                });
+              case "sendPhoto": {
+                const photo = actionData.photo.startsWith(`${flow.owner_id}/n8n/`)
+                  ? supabaseAdmin.storage
+                      .from("bot-media")
+                      .createSignedUrl(actionData.photo, 300)
+                      .then(({ data, error }) => {
+                        if (error)
+                          throw new Error(`Não foi possível carregar a imagem: ${error.message}`);
+                        return data.signedUrl;
+                      })
+                  : Promise.resolve(actionData.photo);
+                return photo.then((photoUrl) =>
+                  tg("sendPhoto", {
+                    chat_id: actionData.chatId,
+                    photo: photoUrl,
+                    ...(actionData.caption
+                      ? {
+                          caption: actionData.bold
+                            ? `<b>${escapeTelegramHtml(actionData.caption)}</b>`
+                            : actionData.caption,
+                        }
+                      : {}),
+                    ...(actionData.bold && actionData.caption ? { parse_mode: "HTML" } : {}),
+                  }),
+                );
+              }
+              case "sendOffer":
+                return import("@/lib/backend/bot.server").then(({ sendN8nBotOffer }) =>
+                  sendN8nBotOffer(Number(actionData.chatId), actionData.tgUserId, {
+                    ...(actionData.introText ? { introText: actionData.introText } : {}),
+                    ...(actionData.offerTemplate
+                      ? { offerTemplate: actionData.offerTemplate }
+                      : {}),
+                  }),
+                );
               case "sendLocation":
                 return tg("sendLocation", {
-                  chat_id: parsed.data.chatId,
-                  latitude: parsed.data.latitude,
-                  longitude: parsed.data.longitude,
+                  chat_id: actionData.chatId,
+                  latitude: actionData.latitude,
+                  longitude: actionData.longitude,
                 });
             }
           });

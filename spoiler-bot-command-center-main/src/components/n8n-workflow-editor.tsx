@@ -28,17 +28,22 @@ import {
   MessageCircle,
   Moon,
   Plus,
+  ShoppingBag,
   Sun,
   Trash2,
   Workflow,
   X,
+  FileUp,
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { supabase } from "@/integrations/supabase/client";
+import { OFFER_TEMPLATES } from "@/lib/bot-offer";
 import type { N8nWorkflowDocument, N8nWorkflowNode } from "@/lib/backend/n8n.server";
+import { toast } from "sonner";
 
 type CanvasNodeData = {
   name: string;
@@ -126,11 +131,19 @@ const availableNodes: PaletteNode[] = [
     formatting: true,
   },
   {
+    type: "tigerbot.sendOffer",
+    label: "Planos e checkout",
+    version: 1,
+    group: "Loja TigerBot",
+    description: "Mostra os planos ativos do bot e usa o checkout e a entrega TigerBot.",
+    icon: ShoppingBag,
+  },
+  {
     type: "tigerbot.sendPhoto",
     label: "Foto",
     version: 1,
     group: "Telegram",
-    description: "Envia uma foto por URL com legenda opcional.",
+    description: "Envia uma imagem escolhida no seu dispositivo com legenda opcional.",
     icon: Image,
     formatting: true,
   },
@@ -144,7 +157,7 @@ const availableNodes: PaletteNode[] = [
   },
 ];
 
-const nodeGroups = ["Início", "Telegram", "Lógica", "Controle"];
+const nodeGroups = ["Início", "Loja TigerBot", "Telegram", "Lógica", "Controle"];
 
 const parameterFields: Record<
   string,
@@ -154,6 +167,7 @@ const parameterFields: Record<
     placeholder: string;
     multiline?: boolean;
     formatting?: boolean;
+    options?: Array<{ value: string; label: string }>;
   }>
 > = {
   "tigerbot.sendMessage": [
@@ -164,12 +178,50 @@ const parameterFields: Record<
       multiline: true,
       formatting: true,
     },
+    {
+      key: "triggerMode",
+      label: "Quando responder",
+      placeholder: "",
+      options: [
+        { value: "always", label: "Toda mensagem recebida" },
+        { value: "start", label: "Somente no /start" },
+        { value: "hot_lead", label: "Somente quando detectar intenção de compra" },
+        { value: "start_or_hot_lead", label: "/start ou intenção de compra" },
+      ],
+    },
+  ],
+  "tigerbot.sendOffer": [
+    {
+      key: "introText",
+      label: "Texto antes dos planos (opcional)",
+      placeholder: "Escreva a chamada para o lead.",
+      multiline: true,
+    },
+    {
+      key: "offerTemplate",
+      label: "Modelo de apresentação",
+      placeholder: "",
+      options: OFFER_TEMPLATES.map((template) => ({
+        value: template.id,
+        label: template.label,
+      })),
+    },
+    {
+      key: "triggerMode",
+      label: "Quando mostrar os planos",
+      placeholder: "",
+      options: [
+        { value: "start", label: "Somente no /start" },
+        { value: "hot_lead", label: "Somente quando detectar intenção de compra" },
+        { value: "start_or_hot_lead", label: "/start ou intenção de compra" },
+      ],
+    },
   ],
   "tigerbot.sendPhoto": [
     {
       key: "photo",
-      label: "Foto",
-      placeholder: "Cole uma URL pública ou file_id do Telegram.",
+      label: "Imagem do produto",
+      placeholder: "Escolha um arquivo abaixo. Não precisa colar link.",
     },
     {
       key: "caption",
@@ -382,6 +434,8 @@ function N8nWorkflowCanvas({
   const [connectOutput, setConnectOutput] = useState("0");
   const [connectionFeedback, setConnectionFeedback] = useState<string | null>(null);
   const [isDark, setIsDark] = useState(true);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const selectedNode = nodes.find((node) => node.id === selectedId) ?? null;
   const workflowRef = useRef(workflow);
   const onChangeRef = useRef(onChange);
@@ -417,15 +471,21 @@ function N8nWorkflowCanvas({
       spec.type === "n8n-nodes-base.wait"
         ? { resume: "timeInterval", amount: 1, unit: "minutes" }
         : spec.type === "tigerbot.sendMessage"
-          ? { text: "", bold: false }
-          : spec.type === "tigerbot.sendPhoto"
-            ? { photo: "", caption: "", bold: false }
-            : spec.type === "tigerbot.sendLocation"
-              ? {
-                  latitude: "={{$json.body.update.message.location.latitude}}",
-                  longitude: "={{$json.body.update.message.location.longitude}}",
-                }
-              : {};
+          ? { text: "", bold: false, triggerMode: "always" }
+          : spec.type === "tigerbot.sendOffer"
+            ? {
+                introText: "",
+                offerTemplate: "button_reveal",
+                triggerMode: "start_or_hot_lead",
+              }
+            : spec.type === "tigerbot.sendPhoto"
+              ? { photo: "", caption: "", bold: false }
+              : spec.type === "tigerbot.sendLocation"
+                ? {
+                    latitude: "={{$json.body.update.message.location.latitude}}",
+                    longitude: "={{$json.body.update.message.location.longitude}}",
+                  }
+                : {};
     const previousNode =
       nodes.find((existing) => existing.id === selectedId) ??
       [...nodes].reverse().find((existing) => !edges.some((edge) => edge.source === existing.id));
@@ -513,6 +573,42 @@ function N8nWorkflowCanvas({
     });
   }
 
+  async function uploadPhoto(file: File | undefined) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast.error("Escolha um arquivo de imagem.");
+      return;
+    }
+    if (file.size > 9_500_000) {
+      toast.error("A imagem precisa ter menos de 9,5 MB para o Telegram.");
+      return;
+    }
+
+    setUploadingPhoto(true);
+    try {
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+      if (userError) throw userError;
+      if (!user) throw new Error("Entre novamente para enviar uma imagem ao fluxo.");
+      const extension =
+        file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+      const path = `${user.id}/n8n/${crypto.randomUUID()}.${extension}`;
+      const { error } = await supabase.storage
+        .from("bot-media")
+        .upload(path, file, { contentType: file.type });
+      if (error) throw new Error(`Não foi possível salvar a imagem: ${error.message}`);
+      updateParameter("photo", path);
+      toast.success("Imagem anexada ao fluxo.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível enviar a imagem.");
+    } finally {
+      setUploadingPhoto(false);
+      if (photoInputRef.current) photoInputRef.current.value = "";
+    }
+  }
+
   function addManualConnection() {
     if (!connectSource || !connectTarget) {
       setConnectionFeedback("Adicione pelo menos dois nós antes de conectá-los.");
@@ -594,13 +690,17 @@ function N8nWorkflowCanvas({
           </Button>
           <Button
             type="button"
-            size="sm"
-            className="n8n-add-node-button"
+            size="icon"
+            className="n8n-add-node-button n8n-tiger-menu-trigger"
             onClick={() => setPaletteOpen((open) => !open)}
             aria-expanded={paletteOpen}
+            aria-label="Abrir opções TigerBot"
+            title="Adicionar etapa TigerBot"
           >
-            <Plus className="mr-1 size-4" />
-            Adicionar etapa
+            <span className="n8n-tiger-menu-trigger__mark">
+              <img src="/tigerbot-logo.png" alt="" />
+              <span aria-hidden="true">+</span>
+            </span>
           </Button>
         </div>
       </div>
@@ -754,9 +854,9 @@ function N8nWorkflowCanvas({
             <aside className="n8n-node-palette animate-in fade-in-0 slide-in-from-left-2">
               <div className="mb-4 flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-sm font-semibold">Adicionar ao seu fluxo</p>
+                  <p className="text-sm font-semibold">Opções TigerBot</p>
                   <p className="mt-0.5 text-xs text-muted-foreground">
-                    Escolha uma etapa para conectar no canvas.
+                    Escolha o que adicionar ao seu estúdio de vendas.
                   </p>
                 </div>
                 <Button
@@ -897,6 +997,8 @@ function N8nWorkflowCanvas({
                   const value = selectedNode.data.parameters[field.key];
                   const stringValue =
                     typeof value === "string" || typeof value === "number" ? String(value) : "";
+                  const uploadedPhoto = field.key === "photo" && /\/n8n\/[^/]+$/.test(stringValue);
+                  const fieldValue = uploadedPhoto ? "Imagem anexada no TigerBot" : stringValue;
                   const boldEnabled = selectedNode.data.parameters["bold"] === true;
                   return (
                     <div key={field.key}>
@@ -918,11 +1020,60 @@ function N8nWorkflowCanvas({
                           </Button>
                         </div>
                       )}
-                      {field.multiline ? (
+                      {field.options ? (
+                        <select
+                          id={`n8n-param-${field.key}`}
+                          className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm"
+                          value={stringValue || field.options[0]?.value || ""}
+                          onChange={(event) => updateParameter(field.key, event.target.value)}
+                        >
+                          {field.options.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      ) : field.key === "photo" ? (
+                        <div className="mt-1 space-y-2">
+                          <Input
+                            id={`n8n-param-${field.key}`}
+                            value={fieldValue}
+                            placeholder={field.placeholder}
+                            readOnly={uploadedPhoto}
+                            onChange={(event) => updateParameter(field.key, event.target.value)}
+                          />
+                          <input
+                            ref={photoInputRef}
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(event) => void uploadPhoto(event.target.files?.[0])}
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={uploadingPhoto}
+                            onClick={() => photoInputRef.current?.click()}
+                          >
+                            {uploadingPhoto ? (
+                              <Bot className="mr-1.5 size-4 animate-pulse" />
+                            ) : (
+                              <FileUp className="mr-1.5 size-4" />
+                            )}
+                            {uploadedPhoto ? "Trocar imagem" : "Escolher imagem"}
+                          </Button>
+                          {uploadedPhoto && (
+                            <p className="text-xs text-muted-foreground">
+                              Arquivo privado do seu fluxo; o TigerBot envia pelo Telegram.
+                            </p>
+                          )}
+                        </div>
+                      ) : field.multiline ? (
                         <Textarea
                           id={`n8n-param-${field.key}`}
                           className="mt-1 min-h-24"
-                          value={stringValue}
+                          value={fieldValue}
                           placeholder={field.placeholder}
                           onChange={(event) => updateParameter(field.key, event.target.value)}
                         />
@@ -930,7 +1081,7 @@ function N8nWorkflowCanvas({
                         <Input
                           id={`n8n-param-${field.key}`}
                           className="mt-1"
-                          value={stringValue}
+                          value={fieldValue}
                           placeholder={field.placeholder}
                           onChange={(event) => updateParameter(field.key, event.target.value)}
                         />
@@ -939,7 +1090,9 @@ function N8nWorkflowCanvas({
                   );
                 })}
                 <p className="text-xs text-muted-foreground">
-                  O TigerBot envia esta resposta ao chat que iniciou a conversa com o bot.
+                  {selectedNode.data.n8nType === "tigerbot.sendOffer"
+                    ? "Os planos, valores, gateways e confirmação de pagamento vêm da loja deste bot."
+                    : "O TigerBot envia esta resposta ao chat que iniciou a conversa com o bot."}
                 </p>
               </div>
             ) : (

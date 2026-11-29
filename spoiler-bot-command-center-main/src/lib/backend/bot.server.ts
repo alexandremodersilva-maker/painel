@@ -355,6 +355,7 @@ async function sendOffer(
   locale: BotLocale = "pt",
   currency?: BotCurrency | null,
   offerTemplate?: OfferTemplate,
+  introText?: string,
 ) {
   const s = texts();
   const loadedPlans = await (plansP ?? botPlans());
@@ -375,11 +376,14 @@ async function sendOffer(
     botMessage("welcome_text", locale),
     botMessage("cta_text", locale),
   ]);
-  const head = [welcomeText, ...(mode === "intro" ? [helpText] : []), ctaText]
-    .map(normalizeBotMessageText)
-    .filter(Boolean)
-    .map((text) => `<b>${esc(text)}</b>`)
-    .join("\n\n");
+  const customIntro = normalizeBotMessageText(introText ?? "");
+  const head = customIntro
+    ? `<b>${esc(customIntro)}</b>`
+    : [welcomeText, ...(mode === "intro" ? [helpText] : []), ctaText]
+        .map(normalizeBotMessageText)
+        .filter(Boolean)
+        .map((text) => `<b>${esc(text)}</b>`)
+        .join("\n\n");
   const send = (text: string, replyMarkup?: Record<string, unknown>) =>
     mode === "intro"
       ? sendConfiguredBotMessage(chatId, "start", text, replyMarkup, "HTML")
@@ -511,6 +515,23 @@ async function sendOffer(
 /** Sends the localized welcome and free-preview media after language selection. */
 async function sendStart(chatId: number, locale: BotLocale, offerTemplate?: OfferTemplate) {
   await sendOffer(chatId, botPlans(), "intro", locale, undefined, offerTemplate);
+}
+
+export async function sendN8nBotOffer(
+  chatId: number,
+  tgUserId: number,
+  options: { introText?: string; offerTemplate?: OfferTemplate },
+) {
+  const { locale } = await userPreferences(tgUserId);
+  await sendOffer(
+    chatId,
+    botPlans(),
+    "intro",
+    locale,
+    undefined,
+    options.offerTemplate,
+    options.introText,
+  );
 }
 
 const localizedName = (row: any, locale: BotLocale) => localizedPlanText(row, "name", locale);
@@ -1072,6 +1093,7 @@ type BotAutomationUpdate = {
     text?: string;
   };
   callback_query?: {
+    data?: string;
     message?: { chat?: { type?: string; id?: number } };
     from?: { id?: number };
   };
@@ -1098,18 +1120,31 @@ async function dispatchBotAutomationFlows(update: BotAutomationUpdate) {
   if (!flow) return route;
 
   if (flow.flow_type === "n8n") {
-    if (!flow.n8n_webhook_path) throw new Error("O fluxo n8n ativo não possui um webhook.");
-    const { triggerN8nWorkflow } = await import("@/lib/backend/n8n.server");
-    await triggerN8nWorkflow(flow.n8n_webhook_path, {
-      source: "tigerbot",
-      event: "telegram.update",
-      flowId: flow.id,
-      botId: currentBot().id,
-      chat_id: String(chatId),
-      tg_user_id: user.id,
-      update_id: update.update_id,
-      update,
-    });
+    const webhookPath = flow.n8n_webhook_path;
+    if (!webhookPath) throw new Error("O fluxo n8n ativo não possui um webhook.");
+    const callbackKind = String(update.callback_query?.data ?? "").split(":", 1)[0] ?? "";
+    const nativeCommerceCallback = [
+      "featured",
+      "currency",
+      "plan",
+      "upsell",
+      "check",
+      "menu",
+      "language",
+    ].includes(callbackKind);
+    if (!nativeCommerceCallback) {
+      const { triggerN8nWorkflow } = await import("@/lib/backend/n8n.server");
+      await triggerN8nWorkflow(webhookPath, {
+        source: "tigerbot",
+        event: "telegram.update",
+        flowId: flow.id,
+        botId: currentBot().id,
+        chat_id: String(chatId),
+        tg_user_id: user.id,
+        update_id: update.update_id,
+        update,
+      });
+    }
     return route;
   }
 
@@ -1192,9 +1227,15 @@ export async function handleUpdate(update: any) {
     const q = update.callback_query;
     const chatId = q.message?.chat?.id ?? q.from.id;
     const [kind, id, token, localeArg] = String(q.data ?? "").split(":");
-    const isLegacyCheckoutCallback = ["featured", "currency", "plan", "upsell", "check"].includes(
-      kind ?? "",
-    );
+    const isLegacyCheckoutCallback = [
+      "featured",
+      "currency",
+      "plan",
+      "upsell",
+      "check",
+      "menu",
+      "language",
+    ].includes(kind ?? "");
     if (automationRoute.mode === "custom" && !isLegacyCheckoutCallback) {
       return tg("answerCallbackQuery", { callback_query_id: q.id });
     }

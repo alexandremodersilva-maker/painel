@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Json } from "@/integrations/supabase/types";
 import { OFFER_TEMPLATES, type OfferTemplate } from "./bot-offer";
+import { createN8nWorkflowTemplate } from "./n8n-workflow-templates";
 
 const flowIdSchema = z.object({ flowId: z.string().uuid() });
 const botFlowTemplateSchema = z.enum(["welcome", "keyword_reply", "sales"]);
@@ -102,7 +103,15 @@ export const createBaseBotAutomationFlow = createServerFn({ method: "POST" })
 export const createN8nBotAutomationFlow = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((data: unknown) =>
-    z.object({ botId: z.string().uuid(), name: z.string().trim().min(1).max(100) }).parse(data),
+    z
+      .object({
+        botId: z.string().uuid(),
+        name: z.string().trim().min(1).max(100),
+        templateKey: z
+          .enum(["blank", "sales_direct", "sales_hot_lead", "sales_catalog"])
+          .default("blank"),
+      })
+      .parse(data),
   )
   .handler(async ({ context, data }) => {
     const { data: bot, error: botError } = await context.supabase
@@ -114,22 +123,7 @@ export const createN8nBotAutomationFlow = createServerFn({ method: "POST" })
     if (botError) throw new Error(`Não foi possível verificar o bot: ${botError.message}`);
     if (!bot) throw new Error("Bot não encontrado nesta conta.");
 
-    const webhook = "Start";
-    const workflow = {
-      name: data.name,
-      nodes: [
-        {
-          id: "tigerbot-webhook",
-          name: webhook,
-          type: "n8n-nodes-base.webhook",
-          typeVersion: 2,
-          position: [180, 160],
-          parameters: {},
-        },
-      ],
-      connections: {},
-      settings: {},
-    };
+    const workflow = createN8nWorkflowTemplate(data.name, data.templateKey);
     const { data: flow, error } = await context.supabase
       .from("bot_automation_flows")
       .insert({
@@ -139,7 +133,7 @@ export const createN8nBotAutomationFlow = createServerFn({ method: "POST" })
         template_key: null,
         name: data.name,
         flow_config: {},
-        workflow_json: workflow,
+        workflow_json: JSON.parse(JSON.stringify(workflow)),
       })
       .select("id")
       .single();

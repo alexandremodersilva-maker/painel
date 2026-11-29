@@ -10,10 +10,22 @@ const SAFE_NODE_TYPES = new Set([
   "n8n-nodes-base.merge",
 ]);
 const TIGERBOT_ACTION_NODES = {
-  "tigerbot.sendMessage": { action: "sendMessage", fields: ["text", "bold"] },
+  "tigerbot.sendMessage": { action: "sendMessage", fields: ["text", "bold", "triggerMode"] },
   "tigerbot.sendPhoto": { action: "sendPhoto", fields: ["photo", "caption", "bold"] },
   "tigerbot.sendLocation": { action: "sendLocation", fields: ["latitude", "longitude"] },
+  "tigerbot.sendOffer": {
+    action: "sendOffer",
+    fields: ["introText", "offerTemplate", "triggerMode"],
+  },
 } as const;
+const OFFER_TEMPLATES = new Set([
+  "button_reveal",
+  "classic",
+  "catalog_grid",
+  "featured",
+  "compact",
+]);
+const N8N_TRIGGER_MODES = new Set(["always", "start", "hot_lead", "start_or_hot_lead"]);
 
 export type N8nWorkflowNode = {
   id?: string;
@@ -172,10 +184,23 @@ export function inspectN8nWorkflow(input: unknown) {
     const hasValue = (value: unknown) =>
       (typeof value === "string" && value.trim().length > 0) ||
       (typeof value === "number" && Number.isFinite(value));
-    if (node.type === "tigerbot.sendMessage") return !hasValue(node.parameters["text"]);
+    const triggerMode = node.parameters["triggerMode"];
+    const invalidTriggerMode =
+      triggerMode !== undefined &&
+      (typeof triggerMode !== "string" || !N8N_TRIGGER_MODES.has(triggerMode));
+    if (node.type === "tigerbot.sendMessage")
+      return !hasValue(node.parameters["text"]) || invalidTriggerMode;
     if (node.type === "tigerbot.sendPhoto") return !hasValue(node.parameters["photo"]);
     if (node.type === "tigerbot.sendLocation")
       return !hasValue(node.parameters["latitude"]) || !hasValue(node.parameters["longitude"]);
+    if (node.type === "tigerbot.sendOffer") {
+      const offerTemplate = node.parameters["offerTemplate"];
+      return (
+        (offerTemplate !== undefined &&
+          (typeof offerTemplate !== "string" || !OFFER_TEMPLATES.has(offerTemplate))) ||
+        invalidTriggerMode
+      );
+    }
     return false;
   });
   if (incompleteActions.length) {
@@ -244,26 +269,34 @@ function safeWorkflowPayload(
         node.parameters["chatId"] !== "={{$json.chat_id}}"
           ? node.parameters["chatId"]
           : "={{$json.body.chat_id}}";
-      const actionParameters = actionSpec.fields.map((field) => {
-        const value = node.parameters[field];
-        const normalizedValue =
-          field === "latitude" && value === "={{$json.latitude}}"
-            ? "={{$json.body.update.message.location.latitude}}"
-            : field === "longitude" && value === "={{$json.longitude}}"
-              ? "={{$json.body.update.message.location.longitude}}"
-              : value;
-        return {
-          name: field,
-          value:
-            field === "bold" && normalizedValue === undefined
-              ? "false"
-              : typeof normalizedValue === "boolean"
-                ? String(normalizedValue)
-                : typeof normalizedValue === "string" || typeof normalizedValue === "number"
+      const actionParameters: Array<{ name: string; value: string }> = actionSpec.fields.map(
+        (field) => {
+          const value = node.parameters[field];
+          const normalizedValue =
+            field === "latitude" && value === "={{$json.latitude}}"
+              ? "={{$json.body.update.message.location.latitude}}"
+              : field === "longitude" && value === "={{$json.longitude}}"
+                ? "={{$json.body.update.message.location.longitude}}"
+                : value;
+          return {
+            name: field,
+            value:
+              field === "bold" && normalizedValue === undefined
+                ? "false"
+                : typeof normalizedValue === "boolean"
                   ? String(normalizedValue)
-                  : "",
-        };
-      });
+                  : typeof normalizedValue === "string" || typeof normalizedValue === "number"
+                    ? String(normalizedValue)
+                    : "",
+          };
+        },
+      );
+      if (node.type === "tigerbot.sendMessage" || node.type === "tigerbot.sendOffer") {
+        actionParameters.push(
+          { name: "tgUserId", value: "={{$json.body.tg_user_id}}" },
+          { name: "update", value: "={{$json.body.update}}" },
+        );
+      }
       return {
         id: node.id,
         name: node.name,

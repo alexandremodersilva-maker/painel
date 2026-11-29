@@ -23,6 +23,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Database, Json } from "@/integrations/supabase/types";
 import type { N8nWorkflowDocument } from "@/lib/backend/n8n.server";
 import { OFFER_TEMPLATES, type OfferTemplate } from "@/lib/bot-offer";
+import { N8N_SALES_TEMPLATES, type N8nWorkflowTemplateKey } from "@/lib/n8n-workflow-templates";
 import {
   createBaseBotAutomationFlow,
   createN8nBotAutomationFlow,
@@ -190,6 +191,7 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
   const [creating, setCreating] = useState(false);
   const [creationKind, setCreationKind] = useState<"base" | "n8n" | null>(null);
   const [templateKey, setTemplateKey] = useState<string | null>(null);
+  const [n8nTemplateKey, setN8nTemplateKey] = useState<N8nWorkflowTemplateKey | null>(null);
   const [newName, setNewName] = useState("");
   const [newMessage, setNewMessage] = useState("");
   const [newKeyword, setNewKeyword] = useState("");
@@ -239,6 +241,7 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
     setCreating(true);
     setCreationKind(null);
     setTemplateKey(null);
+    setN8nTemplateKey(null);
     setNewName("");
     setNewMessage("");
     setNewKeyword("");
@@ -282,10 +285,15 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
   }
 
   async function createN8nFlow() {
+    if (!n8nTemplateKey) return;
     setBusy(true);
     try {
       const flow = await createN8n({
-        data: { botId, name: newName.trim() || "Novo fluxo n8n" },
+        data: {
+          botId,
+          name: newName.trim() || "Novo fluxo n8n",
+          templateKey: n8nTemplateKey,
+        },
       });
       await refreshFlows();
       setSelectedFlowId(flow.id);
@@ -737,42 +745,109 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
                   </>
                 ) : (
                   <div className="space-y-3">
-                    <button
-                      type="button"
-                      className="rounded p-1 text-muted-foreground hover:bg-muted"
-                      aria-label="Voltar às opções"
-                      onClick={() => setCreationKind(null)}
-                    >
-                      <ArrowLeft className="size-4" />
-                    </button>
-                    <div>
-                      <Label htmlFor="new-n8n-name">Nome do fluxo</Label>
-                      <Input
-                        id="new-n8n-name"
-                        className="mt-1"
-                        value={newName}
-                        onChange={(event) => setNewName(event.target.value)}
-                      />
-                    </div>
-                    {!connectionQuery.data?.connected && (
-                      <p className="text-xs text-warning">
-                        A conexão n8n não está disponível. O fluxo será salvo aqui e poderá ser
-                        sincronizado depois.
-                      </p>
+                    {!n8nTemplateKey ? (
+                      <>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            className="rounded p-1 text-muted-foreground hover:bg-muted"
+                            aria-label="Voltar às opções"
+                            onClick={() => setCreationKind(null)}
+                          >
+                            <ArrowLeft className="size-4" />
+                          </button>
+                          <p className="text-sm font-medium">Escolha uma base n8n TigerBot</p>
+                        </div>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          {N8N_SALES_TEMPLATES.map((template) => (
+                            <button
+                              key={template.id}
+                              type="button"
+                              className="flow-create-option flow-create-option--studio min-h-36 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5"
+                              onClick={() => {
+                                setN8nTemplateKey(template.id);
+                                setNewName(`TigerBot · ${template.title}`);
+                              }}
+                            >
+                              <span className="flow-create-option__icon mb-3 flex size-10 items-center justify-center rounded-xl">
+                                <Workflow className="size-5" />
+                              </span>
+                              <span className="block text-sm font-semibold">{template.title}</span>
+                              <span className="mt-1 block text-xs text-muted-foreground">
+                                {template.description}
+                              </span>
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            className="flow-create-option min-h-36 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5"
+                            onClick={() => {
+                              setN8nTemplateKey("blank");
+                              setNewName("Novo fluxo n8n");
+                            }}
+                          >
+                            <span className="flow-create-option__icon mb-3 flex size-10 items-center justify-center rounded-xl">
+                              <Plus className="size-5" />
+                            </span>
+                            <span className="block text-sm font-semibold">Começar vazio</span>
+                            <span className="mt-1 block text-xs text-muted-foreground">
+                              Abra o canvas com o Start e monte a automação do zero.
+                            </span>
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            className="rounded p-1 text-muted-foreground hover:bg-muted"
+                            aria-label="Voltar aos modelos n8n"
+                            onClick={() => setN8nTemplateKey(null)}
+                          >
+                            <ArrowLeft className="size-4" />
+                          </button>
+                          <p className="text-sm font-medium">
+                            {N8N_SALES_TEMPLATES.find((item) => item.id === n8nTemplateKey)
+                              ?.title ?? "Fluxo vazio"}
+                          </p>
+                        </div>
+                        <div>
+                          <Label htmlFor="new-n8n-name">Nome do fluxo</Label>
+                          <Input
+                            id="new-n8n-name"
+                            className="mt-1"
+                            value={newName}
+                            onChange={(event) => setNewName(event.target.value)}
+                          />
+                        </div>
+                        {n8nTemplateKey !== "blank" && (
+                          <p className="rounded-xl border border-primary/20 bg-primary/[0.06] p-3 text-xs text-muted-foreground">
+                            O nó de ofertas consulta os planos ativos deste bot e usa o checkout, os
+                            gateways e a entrega de acesso já configurados na TigerBot.
+                          </p>
+                        )}
+                        {!connectionQuery.data?.connected && (
+                          <p className="text-xs text-warning">
+                            A conexão n8n não está disponível. O fluxo será salvo aqui e poderá ser
+                            sincronizado depois.
+                          </p>
+                        )}
+                        <Button
+                          className="w-full"
+                          size="sm"
+                          onClick={createN8nFlow}
+                          disabled={busy || !newName.trim()}
+                        >
+                          {busy ? (
+                            <LoaderCircle className="mr-2 size-4 animate-spin" />
+                          ) : (
+                            <Workflow className="mr-2 size-4" />
+                          )}
+                          Usar esta base e abrir estúdio
+                        </Button>
+                      </>
                     )}
-                    <Button
-                      className="w-full"
-                      size="sm"
-                      onClick={createN8nFlow}
-                      disabled={busy || !newName.trim()}
-                    >
-                      {busy ? (
-                        <LoaderCircle className="mr-2 size-4 animate-spin" />
-                      ) : (
-                        <Workflow className="mr-2 size-4" />
-                      )}
-                      Criar fluxo n8n
-                    </Button>
                   </div>
                 )}
                 <Button
@@ -865,7 +940,7 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
             <div
               className={`min-h-0 flex-1 ${
                 selectedFlow?.flow_type === "n8n"
-                  ? "flex flex-col p-2 sm:p-4"
+                  ? "flex flex-col p-0"
                   : "overflow-y-auto p-3 sm:p-6"
               }`}
             >
@@ -889,7 +964,7 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
                   <div
                     className={
                       selectedFlow.flow_type === "n8n"
-                        ? "flex min-h-0 flex-1 flex-col gap-3"
+                        ? "flex min-h-0 flex-1 flex-col gap-0"
                         : "space-y-4"
                     }
                   >
@@ -1036,10 +1111,6 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
                             </Button>
                           </div>
                         </div>
-                        <p className="shrink-0 rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
-                          O Start recebe mensagens privadas do bot. Texto, Foto e Localização
-                          respondem ao chat que iniciou a conversa.
-                        </p>
                         {workflow ? (
                           <N8nWorkflowEditor
                             key={`${selectedFlow.id}-${workflowRevision}`}
