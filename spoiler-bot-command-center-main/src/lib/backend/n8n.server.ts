@@ -1,0 +1,285 @@
+import { createHash } from "node:crypto";
+
+const SAFE_NODE_TYPES = new Set([
+  "n8n-nodes-base.webhook",
+  "n8n-nodes-base.set",
+  "n8n-nodes-base.if",
+  "n8n-nodes-base.switch",
+  "n8n-nodes-base.wait",
+  "n8n-nodes-base.noOp",
+  "n8n-nodes-base.merge",
+]);
+const TIGERBOT_ACTION_NODE = "tigerbot.sendMessage";
+
+export type N8nWorkflowNode = {
+  id?: string;
+  name: string;
+  type: string;
+  typeVersion: number;
+  position: [number, number];
+  parameters: Record<string, unknown>;
+  credentials?: Record<string, unknown>;
+  [key: string]: unknown;
+};
+
+export type N8nWorkflowDocument = {
+  name: string;
+  nodes: N8nWorkflowNode[];
+  connections: Record<string, unknown>;
+  settings?: Record<string, unknown>;
+  [key: string]: unknown;
+};
+
+export function hashN8nActionToken(token: string) {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+function n8nBaseUrl() {
+  const rawUrl = process.env["N8N_API_URL"]?.trim();
+  const apiKey = process.env["N8N_API_KEY"]?.trim();
+  if (!rawUrl || !apiKey) {
+    throw new Error("Configure N8N_API_URL e N8N_API_KEY no servidor TigerBot.");
+  }
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch (error) {
+    throw new Error("N8N_API_URL precisa ser uma URL válida.", { cause: error });
+  }
+  if (url.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(url.hostname)) {
+    throw new Error("N8N_API_URL precisa usar HTTPS fora do ambiente local.");
+  }
+  return { baseUrl: url.toString().replace(/\/+$/, ""), apiKey };
+}
+
+async function n8nRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const { baseUrl, apiKey } = n8nBaseUrl();
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/api/v1${path}`, {
+      ...init,
+      signal: AbortSignal.timeout(12_000),
+      headers: {
+        "X-N8N-API-KEY": apiKey,
+        ...(init.body ? { "Content-Type": "application/json" } : {}),
+        ...init.headers,
+      },
+    });
+  } catch (error) {
+    throw new Error("Não foi possível conectar à API do n8n.", { cause: error });
+  }
+  if (!response.ok) {
+    const message = (await response.text()).slice(0, 300);
+    throw new Error(`A API do n8n respondeu HTTP ${response.status}: ${message}`);
+  }
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+export function parseN8nWorkflow(input: unknown): N8nWorkflowDocument {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new Error("O arquivo não contém um workflow n8n válido.");
+  }
+  const candidate = input as Record<string, unknown>;
+  const workflow = (candidate["workflow"] ?? candidate) as Record<string, unknown>;
+  if (
+    typeof workflow["name"] !== "string" ||
+    !Array.isArray(workflow["nodes"]) ||
+    !workflow["connections"] ||
+    typeof workflow["connections"] !== "object" ||
+    Array.isArray(workflow["connections"])
+  ) {
+    throw new Error("O JSON precisa conter name, nodes e connections de um workflow n8n.");
+  }
+  if (workflow["nodes"].length < 1 || workflow["nodes"].length > 100) {
+    throw new Error("O workflow precisa ter entre 1 e 100 nós.");
+  }
+  if (JSON.stringify(workflow).length > 1_000_000) {
+    throw new Error("O arquivo do workflow excede o limite de 1 MB.");
+  }
+  const nodeNames = new Set<string>();
+  for (const [index, rawNode] of workflow["nodes"].entries()) {
+    if (!rawNode || typeof rawNode !== "object" || Array.isArray(rawNode)) {
+      throw new Error(`O nó ${index + 1} não tem o formato esperado pelo n8n.`);
+    }
+    const node = rawNode as Record<string, unknown>;
+    const position = node["position"];
+    const parameters = node["parameters"];
+    if (
+      typeof node["name"] !== "string" ||
+      !node["name"].trim() ||
+      nodeNames.has(node["name"]) ||
+      typeof node["type"] !== "string" ||
+      typeof node["typeVersion"] !== "number" ||
+      !Number.isFinite(node["typeVersion"]) ||
+      !Array.isArray(position) ||
+      position.length !== 2 ||
+      position.some(
+        (coordinate) => typeof coordinate !== "number" || !Number.isFinite(coordinate),
+      ) ||
+      !parameters ||
+      typeof parameters !== "object" ||
+      Array.isArray(parameters)
+    ) {
+      throw new Error(`O nó ${index + 1} não tem o formato esperado pelo n8n.`);
+    }
+    nodeNames.add(node["name"]);
+  }
+  return workflow as unknown as N8nWorkflowDocument;
+}
+
+export function inspectN8nWorkflow(input: unknown) {
+  const workflow = parseN8nWorkflow(input);
+  const webhookNodes = workflow.nodes.filter((node) => node.type === "n8n-nodes-base.webhook");
+  const unsupported = workflow.nodes
+    .filter(
+      (node) =>
+        (!SAFE_NODE_TYPES.has(node.type) && node.type !== TIGERBOT_ACTION_NODE) || node.credentials,
+    )
+    .map((node) => node.name);
+  if (webhookNodes.length !== 1) {
+    return {
+      workflow,
+      runnable: false,
+      reason: "O fluxo precisa ter exatamente um nó Webhook para receber eventos do TigerBot.",
+    };
+  }
+  if (unsupported.length) {
+    return {
+      workflow,
+      runnable: false,
+      reason: `Nós não permitidos em uma instância compartilhada: ${unsupported.join(", ")}.`,
+    };
+  }
+  return { workflow, runnable: true, reason: null };
+}
+
+function safeWorkflowPayload(
+  workflow: N8nWorkflowDocument,
+  webhookPath: string,
+  action: { funnelId: string; token: string; tigerBotBaseUrl: string },
+) {
+  const nodes = workflow.nodes.map((node) => {
+    if (node.type === TIGERBOT_ACTION_NODE) {
+      const chatId =
+        typeof node.parameters["chatId"] === "string"
+          ? node.parameters["chatId"]
+          : "={{$json.chat_id}}";
+      const text = typeof node.parameters["text"] === "string" ? node.parameters["text"] : "";
+      return {
+        id: node.id,
+        name: node.name,
+        type: "n8n-nodes-base.httpRequest",
+        typeVersion: 4.2,
+        position: node.position,
+        parameters: {
+          method: "POST",
+          url: `${action.tigerBotBaseUrl}/api/public/n8n/actions`,
+          sendHeaders: true,
+          headerParameters: {
+            parameters: [{ name: "Authorization", value: `Bearer ${action.token}` }],
+          },
+          sendBody: true,
+          specifyBody: "keypair",
+          bodyParameters: {
+            parameters: [
+              { name: "flowId", value: action.funnelId },
+              { name: "action", value: "sendMessage" },
+              { name: "botId", value: "={{$json.botId}}" },
+              { name: "chatId", value: chatId },
+              { name: "text", value: text },
+            ],
+          },
+          options: {},
+        },
+      };
+    }
+    return {
+      ...node,
+      ...(node.type === "n8n-nodes-base.webhook"
+        ? {
+            parameters: {
+              ...node.parameters,
+              httpMethod: "POST",
+              path: webhookPath,
+              responseMode: "onReceived",
+              authentication: "none",
+            },
+          }
+        : {}),
+    };
+  });
+  const {
+    id: _id,
+    active: _active,
+    createdAt: _createdAt,
+    updatedAt: _updatedAt,
+    ...rest
+  } = workflow as N8nWorkflowDocument & Record<string, unknown>;
+  return { ...rest, nodes };
+}
+
+export async function testN8nConnection() {
+  await n8nRequest<{ data?: Array<{ id?: string }> }>("/workflows?limit=1");
+  return { connected: true };
+}
+
+export async function getN8nWorkflow(workflowId: string) {
+  return n8nRequest<N8nWorkflowDocument>(`/workflows/${encodeURIComponent(workflowId)}`);
+}
+
+export async function createN8nWorkflow(
+  workflow: N8nWorkflowDocument,
+  webhookPath: string,
+  action: { funnelId: string; token: string; tigerBotBaseUrl: string },
+) {
+  const payload = safeWorkflowPayload(workflow, webhookPath, action);
+  return n8nRequest<{ id: string; name: string }>("/workflows", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateN8nWorkflow(
+  workflowId: string,
+  workflow: N8nWorkflowDocument,
+  webhookPath: string,
+  action: { funnelId: string; token: string; tigerBotBaseUrl: string },
+) {
+  const payload = safeWorkflowPayload(workflow, webhookPath, action);
+  return n8nRequest<{ id: string; name: string }>(`/workflows/${encodeURIComponent(workflowId)}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function setN8nWorkflowActive(workflowId: string, active: boolean) {
+  const action = active ? "activate" : "deactivate";
+  return n8nRequest<{ id: string }>(`/workflows/${encodeURIComponent(workflowId)}/${action}`, {
+    method: "POST",
+  });
+}
+
+export async function deleteN8nWorkflow(workflowId: string) {
+  return n8nRequest<void>(`/workflows/${encodeURIComponent(workflowId)}`, {
+    method: "DELETE",
+  });
+}
+
+export function n8nWebhookUrl(webhookPath: string) {
+  const { baseUrl } = n8nBaseUrl();
+  return `${baseUrl}/webhook/${encodeURIComponent(webhookPath)}`;
+}
+
+export async function triggerN8nWorkflow(webhookPath: string, event: unknown) {
+  const url = n8nWebhookUrl(webhookPath);
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(event),
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (!response.ok) {
+    throw new Error(`O webhook n8n respondeu HTTP ${response.status}.`);
+  }
+}

@@ -636,24 +636,45 @@ export type Database = {
       recovery_funnels: {
         Row: {
           created_at: string;
+          flow_sync_error: string | null;
+          flow_type: string;
           id: string;
           name: string;
+          n8n_action_token_hash: string | null;
+          n8n_active: boolean;
+          n8n_webhook_path: string | null;
+          n8n_workflow_id: string | null;
           owner_id: string;
           updated_at: string;
+          workflow_json: Json | null;
         };
         Insert: {
           created_at?: string;
+          flow_sync_error?: string | null;
+          flow_type?: string;
           id?: string;
           name: string;
+          n8n_action_token_hash?: string | null;
+          n8n_active?: boolean;
+          n8n_webhook_path?: string | null;
+          n8n_workflow_id?: string | null;
           owner_id: string;
           updated_at?: string;
+          workflow_json?: Json | null;
         };
         Update: {
           created_at?: string;
+          flow_sync_error?: string | null;
+          flow_type?: string;
           id?: string;
           name?: string;
+          n8n_action_token_hash?: string | null;
+          n8n_active?: boolean;
+          n8n_webhook_path?: string | null;
+          n8n_workflow_id?: string | null;
           owner_id?: string;
           updated_at?: string;
+          workflow_json?: Json | null;
         };
         Relationships: [];
       };

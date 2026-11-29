@@ -42,6 +42,7 @@ import { Route as ApiPublicFanvueCallbackRouteImport } from './routes/api/public
 import { Route as ApiPublicFanvueWebhookRouteImport } from './routes/api/public/fanvue/webhook'
 import { Route as ApiPublicJobsFollowupsRouteImport } from './routes/api/public/jobs/followups'
 import { Route as ApiPublicJobsMaintenanceRouteImport } from './routes/api/public/jobs/maintenance'
+import { Route as ApiPublicN8nActionsRouteImport } from './routes/api/public/n8n/actions'
 import { Route as ApiPublicPaySplatRouteImport } from './routes/api/public/pay/$'
 import { Route as ApiPublicTaxBotTaxBotIdRouteImport } from './routes/api/public/tax-bot/$taxBotId'
 import { Route as ApiPublicTelegramBotIdRouteImport } from './routes/api/public/telegram/$botId'
@@ -214,6 +215,11 @@ const ApiPublicJobsMaintenanceRoute =
     path: '/api/public/jobs/maintenance',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicN8nActionsRoute = ApiPublicN8nActionsRouteImport.update({
+  id: '/api/public/n8n/actions',
+  path: '/api/public/n8n/actions',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicPaySplatRoute = ApiPublicPaySplatRouteImport.update({
   id: '/api/public/pay/$',
   path: '/api/public/pay/$',
@@ -263,6 +269,7 @@ export interface FileRoutesByFullPath {
   '/api/public/fanvue/webhook': typeof ApiPublicFanvueWebhookRoute
   '/api/public/jobs/followups': typeof ApiPublicJobsFollowupsRoute
   '/api/public/jobs/maintenance': typeof ApiPublicJobsMaintenanceRoute
+  '/api/public/n8n/actions': typeof ApiPublicN8nActionsRoute
   '/api/public/pay/$': typeof ApiPublicPaySplatRoute
   '/api/public/tax-bot/$taxBotId': typeof ApiPublicTaxBotTaxBotIdRoute
   '/api/public/telegram/$botId': typeof ApiPublicTelegramBotIdRoute
@@ -300,6 +307,7 @@ export interface FileRoutesByTo {
   '/api/public/fanvue/webhook': typeof ApiPublicFanvueWebhookRoute
   '/api/public/jobs/followups': typeof ApiPublicJobsFollowupsRoute
   '/api/public/jobs/maintenance': typeof ApiPublicJobsMaintenanceRoute
+  '/api/public/n8n/actions': typeof ApiPublicN8nActionsRoute
   '/api/public/pay/$': typeof ApiPublicPaySplatRoute
   '/api/public/tax-bot/$taxBotId': typeof ApiPublicTaxBotTaxBotIdRoute
   '/api/public/telegram/$botId': typeof ApiPublicTelegramBotIdRoute
@@ -339,6 +347,7 @@ export interface FileRoutesById {
   '/api/public/fanvue/webhook': typeof ApiPublicFanvueWebhookRoute
   '/api/public/jobs/followups': typeof ApiPublicJobsFollowupsRoute
   '/api/public/jobs/maintenance': typeof ApiPublicJobsMaintenanceRoute
+  '/api/public/n8n/actions': typeof ApiPublicN8nActionsRoute
   '/api/public/pay/$': typeof ApiPublicPaySplatRoute
   '/api/public/tax-bot/$taxBotId': typeof ApiPublicTaxBotTaxBotIdRoute
   '/api/public/telegram/$botId': typeof ApiPublicTelegramBotIdRoute
@@ -378,6 +387,7 @@ export interface FileRouteTypes {
     | '/api/public/fanvue/webhook'
     | '/api/public/jobs/followups'
     | '/api/public/jobs/maintenance'
+    | '/api/public/n8n/actions'
     | '/api/public/pay/$'
     | '/api/public/tax-bot/$taxBotId'
     | '/api/public/telegram/$botId'
@@ -415,6 +425,7 @@ export interface FileRouteTypes {
     | '/api/public/fanvue/webhook'
     | '/api/public/jobs/followups'
     | '/api/public/jobs/maintenance'
+    | '/api/public/n8n/actions'
     | '/api/public/pay/$'
     | '/api/public/tax-bot/$taxBotId'
     | '/api/public/telegram/$botId'
@@ -453,6 +464,7 @@ export interface FileRouteTypes {
     | '/api/public/fanvue/webhook'
     | '/api/public/jobs/followups'
     | '/api/public/jobs/maintenance'
+    | '/api/public/n8n/actions'
     | '/api/public/pay/$'
     | '/api/public/tax-bot/$taxBotId'
     | '/api/public/telegram/$botId'
@@ -473,6 +485,7 @@ export interface RootRouteChildren {
   ApiPublicFanvueWebhookRoute: typeof ApiPublicFanvueWebhookRoute
   ApiPublicJobsFollowupsRoute: typeof ApiPublicJobsFollowupsRoute
   ApiPublicJobsMaintenanceRoute: typeof ApiPublicJobsMaintenanceRoute
+  ApiPublicN8nActionsRoute: typeof ApiPublicN8nActionsRoute
   ApiPublicPaySplatRoute: typeof ApiPublicPaySplatRoute
   ApiPublicTaxBotTaxBotIdRoute: typeof ApiPublicTaxBotTaxBotIdRoute
   ApiPublicTelegramBotIdRoute: typeof ApiPublicTelegramBotIdRoute
@@ -711,6 +724,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicJobsMaintenanceRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/n8n/actions': {
+      id: '/api/public/n8n/actions'
+      path: '/api/public/n8n/actions'
+      fullPath: '/api/public/n8n/actions'
+      preLoaderRoute: typeof ApiPublicN8nActionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/pay/$': {
       id: '/api/public/pay/$'
       path: '/api/public/pay/$'
@@ -797,6 +817,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicFanvueWebhookRoute: ApiPublicFanvueWebhookRoute,
   ApiPublicJobsFollowupsRoute: ApiPublicJobsFollowupsRoute,
   ApiPublicJobsMaintenanceRoute: ApiPublicJobsMaintenanceRoute,
+  ApiPublicN8nActionsRoute: ApiPublicN8nActionsRoute,
   ApiPublicPaySplatRoute: ApiPublicPaySplatRoute,
   ApiPublicTaxBotTaxBotIdRoute: ApiPublicTaxBotTaxBotIdRoute,
   ApiPublicTelegramBotIdRoute: ApiPublicTelegramBotIdRoute,
