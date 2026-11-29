@@ -4,12 +4,13 @@ This is a native Android shell around the existing TigerBot website. The React
 frontend remains hosted by Railway; this project does not copy, rebuild, or
 change its screens.
 
-The Railway URL is centralized in `src/config.ts`. The Android WebView clears
-its cache at each launch so a newly deployed website is fetched on the next
-app start. The app uses immersive fullscreen; Android system bars can be temporarily
-revealed with a swipe. The Android back button follows WebView history and
-exits at the root. Links with `target="_blank"` are handed to Android to open
-the matching app or the user's default browser.
+The hosted website URL is centralized in `src/config.ts`. After changing it,
+generate and install a new APK for the app to load the updated address. The
+Android WebView clears its cache at each launch so a newly deployed website is
+fetched on the next app start. The app uses immersive fullscreen; Android
+system bars can be temporarily revealed with a swipe. The Android back button
+follows WebView history and exits at the root. Links with `target="_blank"` are
+handed to Android to open the matching app or the user's default browser.
 
 ## Requirements
 
