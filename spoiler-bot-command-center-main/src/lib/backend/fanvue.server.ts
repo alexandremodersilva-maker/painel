@@ -7,6 +7,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { CANONICAL_SITE_ORIGIN } from "@/lib/storefront-url";
 
 const API_BASE = "https://api.fanvue.com";
 const AUTH_BASE = "https://auth.fanvue.com";
@@ -43,7 +44,11 @@ function encrypt(value: string) {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", encryptionKey(), iv);
   const ciphertext = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
-  return [iv.toString("base64"), cipher.getAuthTag().toString("base64"), ciphertext.toString("base64")].join(".");
+  return [
+    iv.toString("base64"),
+    cipher.getAuthTag().toString("base64"),
+    ciphertext.toString("base64"),
+  ].join(".");
 }
 
 function decrypt(value: string) {
@@ -61,14 +66,12 @@ function isConfigured() {
   const encodedKey = process.env["FANVUE_TOKEN_ENCRYPTION_KEY"]?.trim();
   const credentialsPresent = Boolean(
     process.env["FANVUE_CLIENT_ID"]?.trim() &&
-      process.env["FANVUE_CLIENT_SECRET"]?.trim() &&
-      process.env["FANVUE_REDIRECT_URI"]?.trim() &&
-      encodedKey,
+    process.env["FANVUE_CLIENT_SECRET"]?.trim() &&
+    process.env["FANVUE_REDIRECT_URI"]?.trim() &&
+    encodedKey,
   );
   return Boolean(
-    credentialsPresent &&
-      encodedKey &&
-      Buffer.from(encodedKey, "base64").length === 32,
+    credentialsPresent && encodedKey && Buffer.from(encodedKey, "base64").length === 32,
   );
 }
 
@@ -125,12 +128,14 @@ export async function startFanvueOAuth(userId: string) {
   const verifier = randomBytes(48).toString("base64url");
   const state = randomBytes(32).toString("base64url");
   const stateHash = createHash("sha256").update(state).digest("hex");
-  const { error } = await db().from("fanvue_oauth_states").insert({
-    state_hash: stateHash,
-    user_id: userId,
-    code_verifier: verifier,
-    expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
-  });
+  const { error } = await db()
+    .from("fanvue_oauth_states")
+    .insert({
+      state_hash: stateHash,
+      user_id: userId,
+      code_verifier: verifier,
+      expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+    });
   if (error) throw new Error(`Não foi possível iniciar a conexão Fanvue: ${error.message}`);
 
   const url = new URL("/oauth2/auth", AUTH_BASE);
@@ -139,10 +144,7 @@ export async function startFanvueOAuth(userId: string) {
   url.searchParams.set("redirect_uri", redirectUri);
   url.searchParams.set("scope", "read:self read:creator write:creator offline_access");
   url.searchParams.set("state", state);
-  url.searchParams.set(
-    "code_challenge",
-    createHash("sha256").update(verifier).digest("base64url"),
-  );
+  url.searchParams.set("code_challenge", createHash("sha256").update(verifier).digest("base64url"));
   url.searchParams.set("code_challenge_method", "S256");
   return url.toString();
 }
@@ -204,16 +206,23 @@ async function exchangeAuthorizationCode(code: string, verifier: string): Promis
 async function subscribeToWebhooks(accessToken: string) {
   const base = process.env["PUBLIC_BASE_URL"]?.trim();
   const redirectUri = requiredEnv("FANVUE_REDIRECT_URI");
-  const publicBase = new URL(base || redirectUri);
+  let publicBase = new URL(base || redirectUri);
+  if (["tigerbot.info", "www.tigerbot.info"].includes(publicBase.hostname.toLowerCase())) {
+    publicBase = new URL(CANONICAL_SITE_ORIGIN);
+  }
   if (publicBase.protocol !== "https:")
     throw new Error("O webhook Fanvue exige um domínio público HTTPS.");
-  return fanvueFetch<{ id: string; signingSecret: string }>("/webhooks/subscriptions", accessToken, {
-    method: "POST",
-    body: {
-      url: new URL("/api/public/fanvue/webhook", publicBase).toString(),
-      events: WEBHOOK_EVENTS,
+  return fanvueFetch<{ id: string; signingSecret: string }>(
+    "/webhooks/subscriptions",
+    accessToken,
+    {
+      method: "POST",
+      body: {
+        url: new URL("/api/public/fanvue/webhook", publicBase).toString(),
+        events: WEBHOOK_EVENTS,
+      },
     },
-  });
+  );
 }
 
 export async function completeFanvueOAuth(code: string, state: string) {
@@ -223,18 +232,23 @@ export async function completeFanvueOAuth(code: string, state: string) {
     .select("user_id, code_verifier, expires_at")
     .eq("state_hash", stateHash)
     .maybeSingle();
-  if (stateError) throw new Error(`Não foi possível validar o retorno OAuth: ${stateError.message}`);
+  if (stateError)
+    throw new Error(`Não foi possível validar o retorno OAuth: ${stateError.message}`);
   if (!oauthState || Date.parse(oauthState.expires_at) <= Date.now())
     throw new Error("A conexão Fanvue expirou. Inicie novamente a conexão.");
   const { error: deleteError } = await db()
     .from("fanvue_oauth_states")
     .delete()
     .eq("state_hash", stateHash);
-  if (deleteError) throw new Error(`Não foi possível consumir o estado OAuth: ${deleteError.message}`);
+  if (deleteError)
+    throw new Error(`Não foi possível consumir o estado OAuth: ${deleteError.message}`);
   await assertAllowlisted(oauthState.user_id);
 
   const tokens = await exchangeAuthorizationCode(code, oauthState.code_verifier);
-  const identity = await fanvueFetch<{ uuid?: string; displayName?: string }>("/users/me", tokens.access_token);
+  const identity = await fanvueFetch<{ uuid?: string; displayName?: string }>(
+    "/users/me",
+    tokens.access_token,
+  );
   if (!identity.uuid) throw new Error("A Fanvue não retornou o identificador da conta conectada.");
   const { data: previousConnection, error: previousError } = await db()
     .from("fanvue_connections")
@@ -242,7 +256,9 @@ export async function completeFanvueOAuth(code: string, state: string) {
     .eq("user_id", oauthState.user_id)
     .maybeSingle();
   if (previousError)
-    throw new Error(`Não foi possível verificar o webhook Fanvue anterior: ${previousError.message}`);
+    throw new Error(
+      `Não foi possível verificar o webhook Fanvue anterior: ${previousError.message}`,
+    );
   if (previousConnection) {
     try {
       const { accessToken: previousToken } = await accessTokenFor(oauthState.user_id);
@@ -265,7 +281,9 @@ export async function completeFanvueOAuth(code: string, state: string) {
       .delete()
       .eq("owner_id", oauthState.user_id);
     if (clearLinksError)
-      throw new Error(`Não foi possível renovar os links Fanvue da conta: ${clearLinksError.message}`);
+      throw new Error(
+        `Não foi possível renovar os links Fanvue da conta: ${clearLinksError.message}`,
+      );
   }
   const { error } = await db()
     .from("fanvue_connections")
@@ -286,9 +304,13 @@ export async function completeFanvueOAuth(code: string, state: string) {
     );
   if (error) {
     try {
-      await fanvueFetch(`/webhooks/subscriptions/${encodeURIComponent(webhook.id)}`, tokens.access_token, {
-        method: "DELETE",
-      });
+      await fanvueFetch(
+        `/webhooks/subscriptions/${encodeURIComponent(webhook.id)}`,
+        tokens.access_token,
+        {
+          method: "DELETE",
+        },
+      );
     } catch (cleanupError) {
       console.error("Could not remove orphaned Fanvue webhook subscription", cleanupError);
     }
@@ -361,7 +383,10 @@ async function accessTokenFor(userId: string) {
 export async function testFanvueConnection(userId: string) {
   await assertAllowlisted(userId);
   const { connection, accessToken } = await accessTokenFor(userId);
-  const identity = await fanvueFetch<{ uuid?: string; displayName?: string }>("/users/me", accessToken);
+  const identity = await fanvueFetch<{ uuid?: string; displayName?: string }>(
+    "/users/me",
+    accessToken,
+  );
   if (identity.uuid !== connection.creator_uuid)
     throw new Error("A conta Fanvue conectada mudou. Desconecte e autorize novamente.");
   return { connected: true, creatorName: identity.displayName ?? connection.creator_name };
@@ -380,8 +405,7 @@ export async function setFanvueSales(userId: string, enabled: boolean) {
       .select("user_id")
       .eq("user_id", userId)
       .maybeSingle();
-    if (error)
-      throw new Error(`Não foi possível verificar a conexão Fanvue: ${error.message}`);
+    if (error) throw new Error(`Não foi possível verificar a conexão Fanvue: ${error.message}`);
     if (!connection) throw new Error("Conecte uma conta Fanvue antes de alterar as vendas.");
   }
   const { error } = await db()
@@ -420,7 +444,11 @@ export async function createFanvueCheckout(
     throw new Error("O checkout Fanvue está bloqueado até a aprovação da conta para vendas.");
   if (!(await fanvueSalesEnabled(ownerId)))
     throw new Error("As vendas Fanvue estão pausadas para esta conta.");
-  if (!plan.fanvue_price_cents || plan.fanvue_price_cents < 300 || plan.fanvue_price_cents > 1_000_000)
+  if (
+    !plan.fanvue_price_cents ||
+    plan.fanvue_price_cents < 300 ||
+    plan.fanvue_price_cents > 1_000_000
+  )
     throw new Error("Configure um preço Fanvue válido entre US$ 3,00 e US$ 10.000,00 neste plano.");
   const { connection, accessToken } = await accessTokenFor(ownerId);
 
@@ -432,13 +460,17 @@ export async function createFanvueCheckout(
     .eq("price_cents", plan.fanvue_price_cents)
     .maybeSingle();
   if (existingError)
-    throw new Error(`Não foi possível consultar o checkout Fanvue existente: ${existingError.message}`);
+    throw new Error(
+      `Não foi possível consultar o checkout Fanvue existente: ${existingError.message}`,
+    );
 
   let link = existing;
   if (link?.status !== "ready" || !link.checkout_url) {
     let claimed = false;
     if (link?.status === "creating" && Date.now() - Date.parse(link.updated_at) < 120_000)
-      throw new Error("O checkout Fanvue deste plano já está sendo preparado. Tente novamente em instantes.");
+      throw new Error(
+        "O checkout Fanvue deste plano já está sendo preparado. Tente novamente em instantes.",
+      );
 
     const now = new Date().toISOString();
     if (link) {
@@ -455,17 +487,13 @@ export async function createFanvueCheckout(
         throw new Error(`Não foi possível reservar o checkout Fanvue: ${claimError.message}`);
       claimed = Boolean(updated);
     } else {
-      const { error: claimError } = await db()
-        .from("fanvue_checkout_links")
-        .insert(
-        {
-          owner_id: ownerId,
-          plan_id: plan.id,
-          price_cents: plan.fanvue_price_cents,
-          status: "creating",
-          updated_at: now,
-        },
-      );
+      const { error: claimError } = await db().from("fanvue_checkout_links").insert({
+        owner_id: ownerId,
+        plan_id: plan.id,
+        price_cents: plan.fanvue_price_cents,
+        status: "creating",
+        updated_at: now,
+      });
       if (claimError?.code === "23505") {
         const { data: raced, error: racedError } = await db()
           .from("fanvue_checkout_links")
@@ -478,7 +506,9 @@ export async function createFanvueCheckout(
           throw new Error(`Não foi possível verificar o checkout Fanvue: ${racedError.message}`);
         if (raced?.status === "ready" && raced.checkout_url) link = raced;
         else
-          throw new Error("O checkout Fanvue deste plano já está sendo preparado. Tente novamente em instantes.");
+          throw new Error(
+            "O checkout Fanvue deste plano já está sendo preparado. Tente novamente em instantes.",
+          );
       } else if (claimError) {
         throw new Error(`Não foi possível reservar o checkout Fanvue: ${claimError.message}`);
       } else {
@@ -487,73 +517,68 @@ export async function createFanvueCheckout(
     }
 
     if (claimed) {
-    const { data: priorProduct, error: productError } = await db()
-      .from("fanvue_checkout_links")
-      .select("product_uuid")
-      .eq("owner_id", ownerId)
-      .eq("plan_id", plan.id)
-      .eq("status", "ready")
-      .not("product_uuid", "is", null)
-      .order("updated_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (productError)
-      throw new Error(`Não foi possível localizar o produto Fanvue existente: ${productError.message}`);
-    const source = priorProduct?.product_uuid
-      ? {
-          kind: "existing_product",
-          productUuid: priorProduct.product_uuid,
-          price: { amount: plan.fanvue_price_cents, currency: "USD", isRecurring: false },
-        }
-      : {
-          kind: "new_product",
-          product: { name: plan.name.slice(0, 100) },
-          price: { amount: plan.fanvue_price_cents, currency: "USD", isRecurring: false },
-        };
-    const created = await fanvueFetch<{
-      uuid: string;
-      url: string | null;
-      productUuid: string | null;
-    }>(
-      "/checkout-links",
-      accessToken,
-      {
+      const { data: priorProduct, error: productError } = await db()
+        .from("fanvue_checkout_links")
+        .select("product_uuid")
+        .eq("owner_id", ownerId)
+        .eq("plan_id", plan.id)
+        .eq("status", "ready")
+        .not("product_uuid", "is", null)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (productError)
+        throw new Error(
+          `Não foi possível localizar o produto Fanvue existente: ${productError.message}`,
+        );
+      const source = priorProduct?.product_uuid
+        ? {
+            kind: "existing_product",
+            productUuid: priorProduct.product_uuid,
+            price: { amount: plan.fanvue_price_cents, currency: "USD", isRecurring: false },
+          }
+        : {
+            kind: "new_product",
+            product: { name: plan.name.slice(0, 100) },
+            price: { amount: plan.fanvue_price_cents, currency: "USD", isRecurring: false },
+          };
+      const created = await fanvueFetch<{
+        uuid: string;
+        url: string | null;
+        productUuid: string | null;
+      }>("/checkout-links", accessToken, {
         method: "POST",
         body: {
           source,
           description: "Pagamento de plano TigerBot",
         },
-      },
-    );
-    const safeUrl =
-      created.url && URL.canParse(created.url) ? new URL(created.url) : null;
-    if (
-      !safeUrl ||
-      safeUrl.protocol !== "https:" ||
-      !["www.fanvue.com", "fanvue.com"].includes(safeUrl.hostname) ||
-      !safeUrl.pathname.startsWith("/checkout/")
-    )
-      throw new Error("A Fanvue não retornou um link de checkout seguro.");
-    const { data: saved, error: saveError } = await db()
-      .from("fanvue_checkout_links")
-      .update(
-        {
+      });
+      const safeUrl = created.url && URL.canParse(created.url) ? new URL(created.url) : null;
+      if (
+        !safeUrl ||
+        safeUrl.protocol !== "https:" ||
+        !["www.fanvue.com", "fanvue.com"].includes(safeUrl.hostname) ||
+        !safeUrl.pathname.startsWith("/checkout/")
+      )
+        throw new Error("A Fanvue não retornou um link de checkout seguro.");
+      const { data: saved, error: saveError } = await db()
+        .from("fanvue_checkout_links")
+        .update({
           owner_id: ownerId,
           product_uuid: created.productUuid,
           checkout_link_uuid: created.uuid,
           checkout_url: safeUrl.toString(),
           status: "ready",
           updated_at: new Date().toISOString(),
-        }
-      )
-      .eq("owner_id", ownerId)
-      .eq("plan_id", plan.id)
-      .eq("price_cents", plan.fanvue_price_cents)
-      .select("checkout_link_uuid, checkout_url, product_uuid, status")
-      .single();
-    if (saveError || !saved)
-      throw new Error(`Não foi possível salvar o link de checkout Fanvue: ${saveError?.message}`);
-    link = saved;
+        })
+        .eq("owner_id", ownerId)
+        .eq("plan_id", plan.id)
+        .eq("price_cents", plan.fanvue_price_cents)
+        .select("checkout_link_uuid, checkout_url, product_uuid, status")
+        .single();
+      if (saveError || !saved)
+        throw new Error(`Não foi possível salvar o link de checkout Fanvue: ${saveError?.message}`);
+      link = saved;
     }
   }
 
@@ -587,9 +612,7 @@ export function verifyFanvueSignature(rawBody: string, header: string, secret: s
   }
   if (!timestamp || !/^\d+$/.test(timestamp) || !macs.length) return false;
   if (Math.abs(Math.floor(Date.now() / 1000) - Number(timestamp)) > 300) return false;
-  const expected = createHmac("sha256", secret)
-    .update(`${timestamp}.${rawBody}`)
-    .digest("hex");
+  const expected = createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex");
   const expectedBuffer = Buffer.from(expected, "hex");
   return macs.some((mac) => {
     if (!/^[\da-f]{64}$/i.test(mac)) return false;
@@ -616,14 +639,16 @@ async function recordWebhookEvent(
       .select("status")
       .eq("event_id", eventId)
       .maybeSingle();
-    if (error) throw new Error(`Não foi possível validar evento Fanvue duplicado: ${error.message}`);
+    if (error)
+      throw new Error(`Não foi possível validar evento Fanvue duplicado: ${error.message}`);
     if (prior?.status === "processed" || prior?.status === "processing") return false;
     const { error: retryError } = await db()
       .from("fanvue_webhook_events")
       .update({ status: "processing" })
       .eq("event_id", eventId)
       .eq("status", "failed");
-    if (retryError) throw new Error(`Não foi possível reprocessar evento Fanvue: ${retryError.message}`);
+    if (retryError)
+      throw new Error(`Não foi possível reprocessar evento Fanvue: ${retryError.message}`);
   } else if (insertError) {
     throw new Error(`Não foi possível registrar evento Fanvue: ${insertError.message}`);
   }
@@ -671,13 +696,7 @@ export async function handleFanvueWebhook(request: Request) {
   }
   let ownerId: string | null = null;
   for (const connection of connections ?? []) {
-    if (
-      verifyFanvueSignature(
-        rawBody,
-        signature,
-        decrypt(connection.webhook_secret_ciphertext),
-      )
-    ) {
+    if (verifyFanvueSignature(rawBody, signature, decrypt(connection.webhook_secret_ciphertext))) {
       ownerId = connection.user_id;
       break;
     }

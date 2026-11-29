@@ -18,17 +18,22 @@ const coordinateSchema = z
       .transform(Number),
   ])
   .refine((value) => value >= -180 && value <= 180);
+const boldSchema = z
+  .union([z.boolean(), z.enum(["true", "false"]).transform((value) => value === "true")])
+  .optional();
 const actionSchema = z.discriminatedUnion("action", [
   z.object({
     ...actionBaseSchema,
     action: z.literal("sendMessage"),
     text: z.string().trim().min(1).max(4096),
+    bold: boldSchema,
   }),
   z.object({
     ...actionBaseSchema,
     action: z.literal("sendPhoto"),
     photo: z.string().trim().min(1).max(2048),
     caption: z.string().max(1024).optional(),
+    bold: boldSchema,
   }),
   z.object({
     ...actionBaseSchema,
@@ -37,6 +42,10 @@ const actionSchema = z.discriminatedUnion("action", [
     longitude: coordinateSchema,
   }),
 ]);
+
+function escapeTelegramHtml(text: string) {
+  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
 
 export const Route = createFileRoute("/api/public/n8n/actions")({
   server: {
@@ -164,13 +173,23 @@ export const Route = createFileRoute("/api/public/n8n/actions")({
               case "sendMessage":
                 return tg("sendMessage", {
                   chat_id: parsed.data.chatId,
-                  text: parsed.data.text,
+                  text: parsed.data.bold
+                    ? `<b>${escapeTelegramHtml(parsed.data.text)}</b>`
+                    : parsed.data.text,
+                  ...(parsed.data.bold ? { parse_mode: "HTML" } : {}),
                 });
               case "sendPhoto":
                 return tg("sendPhoto", {
                   chat_id: parsed.data.chatId,
                   photo: parsed.data.photo,
-                  ...(parsed.data.caption ? { caption: parsed.data.caption } : {}),
+                  ...(parsed.data.caption
+                    ? {
+                        caption: parsed.data.bold
+                          ? `<b>${escapeTelegramHtml(parsed.data.caption)}</b>`
+                          : parsed.data.caption,
+                      }
+                    : {}),
+                  ...(parsed.data.bold && parsed.data.caption ? { parse_mode: "HTML" } : {}),
                 });
               case "sendLocation":
                 return tg("sendLocation", {

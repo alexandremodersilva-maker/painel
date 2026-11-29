@@ -80,8 +80,7 @@ export const createN8nBotAutomationFlow = createServerFn({ method: "POST" })
     if (botError) throw new Error(`Não foi possível verificar o bot: ${botError.message}`);
     if (!bot) throw new Error("Bot não encontrado nesta conta.");
 
-    const webhook = "Evento TigerBot";
-    const action = "Enviar mensagem";
+    const webhook = "Start";
     const workflow = {
       name: data.name,
       nodes: [
@@ -93,18 +92,8 @@ export const createN8nBotAutomationFlow = createServerFn({ method: "POST" })
           position: [180, 160],
           parameters: {},
         },
-        {
-          id: "tigerbot-send-message",
-          name: action,
-          type: "tigerbot.sendMessage",
-          typeVersion: 1,
-          position: [480, 160],
-          parameters: { chatId: "={{$json.chat_id}}", text: "Sua mensagem aqui" },
-        },
       ],
-      connections: {
-        [webhook]: { main: [[{ node: action, type: "main", index: 0 }]] },
-      },
+      connections: {},
       settings: {},
     };
     const { data: flow, error } = await context.supabase
@@ -255,22 +244,119 @@ export const setBotAutomationFlowActive = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { data: flow, error } = await context.supabase
       .from("bot_automation_flows")
-      .select("id, flow_type, workflow_json, n8n_workflow_id")
+      .select("id, bot_id, flow_type, workflow_json, n8n_workflow_id, active")
       .eq("id", data.flowId)
       .maybeSingle();
     if (error) throw new Error(`Não foi possível verificar o fluxo: ${error.message}`);
     if (!flow) throw new Error("Fluxo não encontrado nesta conta.");
 
+    const n8nServer = await import("@/lib/backend/n8n.server");
     if (flow.flow_type === "n8n") {
       if (!flow.n8n_workflow_id)
         throw new Error("Sincronize um fluxo n8n válido antes de ativá-lo.");
-      const { inspectN8nWorkflow, setN8nWorkflowActive } = await import("@/lib/backend/n8n.server");
       if (data.active) {
-        const inspection = inspectN8nWorkflow(flow.workflow_json);
+        const inspection = n8nServer.inspectN8nWorkflow(flow.workflow_json);
         if (!inspection.runnable)
           throw new Error(inspection.reason ?? "O workflow não pode ser executado.");
       }
-      await setN8nWorkflowActive(flow.n8n_workflow_id, data.active);
+    }
+
+    let previousFlows: Array<{
+      id: string;
+      flow_type: string;
+      n8n_workflow_id: string | null;
+    }> = [];
+    const deactivatedPreviousN8n: typeof previousFlows = [];
+
+    async function restorePreviousFlows() {
+      const failures: string[] = [];
+      const previousFlowIds = previousFlows.map((previousFlow) => previousFlow.id);
+      if (previousFlowIds.length) {
+        const { error: restoreError } = await context.supabase
+          .from("bot_automation_flows")
+          .update({ active: true, updated_at: new Date().toISOString() })
+          .in("id", previousFlowIds);
+        if (restoreError) failures.push(`restaurar status no TigerBot: ${restoreError.message}`);
+      }
+      for (const previousFlow of deactivatedPreviousN8n) {
+        if (!previousFlow.n8n_workflow_id) continue;
+        try {
+          const previousN8n = await import("@/lib/backend/n8n.server");
+          await previousN8n.setN8nWorkflowActive(previousFlow.n8n_workflow_id, true);
+        } catch (restoreError) {
+          failures.push(
+            `reativar n8n "${previousFlow.id}": ${
+              restoreError instanceof Error ? restoreError.message : "erro desconhecido"
+            }`,
+          );
+        }
+      }
+      return failures;
+    }
+
+    if (data.active) {
+      const { data: foundPreviousFlows, error: previousFlowsError } = await context.supabase
+        .from("bot_automation_flows")
+        .select("id, flow_type, n8n_workflow_id")
+        .eq("bot_id", flow.bot_id)
+        .eq("active", true)
+        .neq("id", flow.id);
+      if (previousFlowsError)
+        throw new Error(`Não foi possível verificar o fluxo ativo: ${previousFlowsError.message}`);
+      previousFlows = foundPreviousFlows ?? [];
+
+      try {
+        for (const previousFlow of previousFlows) {
+          if (previousFlow.flow_type === "n8n" && previousFlow.n8n_workflow_id) {
+            const previousN8n = await import("@/lib/backend/n8n.server");
+            await previousN8n.setN8nWorkflowActive(previousFlow.n8n_workflow_id, false);
+            deactivatedPreviousN8n.push(previousFlow);
+          }
+        }
+      } catch (deactivateError) {
+        const rollbackFailures = await restorePreviousFlows();
+        const detail =
+          deactivateError instanceof Error ? deactivateError.message : "erro desconhecido";
+        throw new Error(
+          `Não foi possível pausar o fluxo anterior: ${detail}${
+            rollbackFailures.length ? `; falha ao restaurar: ${rollbackFailures.join("; ")}` : ""
+          }`,
+          { cause: deactivateError },
+        );
+      }
+
+      const previousFlowIds = previousFlows.map((previousFlow) => previousFlow.id);
+      if (previousFlowIds.length) {
+        const { error: pauseError } = await context.supabase
+          .from("bot_automation_flows")
+          .update({ active: false, updated_at: new Date().toISOString() })
+          .in("id", previousFlowIds);
+        if (pauseError) {
+          const rollbackFailures = await restorePreviousFlows();
+          throw new Error(
+            `Não foi possível pausar o fluxo anterior no TigerBot: ${pauseError.message}${
+              rollbackFailures.length ? `; falha ao restaurar: ${rollbackFailures.join("; ")}` : ""
+            }`,
+            { cause: pauseError },
+          );
+        }
+      }
+    }
+
+    try {
+      if (flow.flow_type === "n8n" && flow.n8n_workflow_id) {
+        await n8nServer.setN8nWorkflowActive(flow.n8n_workflow_id, data.active);
+      }
+    } catch (activationError) {
+      const rollbackFailures = data.active ? await restorePreviousFlows() : [];
+      const detail =
+        activationError instanceof Error ? activationError.message : "erro desconhecido";
+      throw new Error(
+        `Não foi possível ${data.active ? "ativar" : "pausar"} o fluxo no n8n: ${detail}${
+          rollbackFailures.length ? `; falha ao restaurar: ${rollbackFailures.join("; ")}` : ""
+        }`,
+        { cause: activationError },
+      );
     }
 
     const { error: updateError } = await context.supabase
@@ -281,8 +367,27 @@ export const setBotAutomationFlowActive = createServerFn({ method: "POST" })
         updated_at: new Date().toISOString(),
       })
       .eq("id", data.flowId);
-    if (updateError)
-      throw new Error(`O fluxo foi atualizado, mas o status não foi salvo: ${updateError.message}`);
+    if (updateError) {
+      const rollbackFailures: string[] = [];
+      if (flow.flow_type === "n8n" && flow.n8n_workflow_id) {
+        try {
+          await n8nServer.setN8nWorkflowActive(flow.n8n_workflow_id, flow.active);
+        } catch (rollbackError) {
+          rollbackFailures.push(
+            `restaurar n8n: ${
+              rollbackError instanceof Error ? rollbackError.message : "erro desconhecido"
+            }`,
+          );
+        }
+      }
+      if (data.active) rollbackFailures.push(...(await restorePreviousFlows()));
+      throw new Error(
+        `O fluxo foi ${data.active ? "atualizado" : "pausado"} no n8n, mas o status não foi salvo no TigerBot: ${updateError.message}${
+          rollbackFailures.length ? `; falha ao restaurar: ${rollbackFailures.join("; ")}` : ""
+        }`,
+        { cause: updateError },
+      );
+    }
     return { active: data.active };
   });
 

@@ -1,8 +1,9 @@
 import { JWT } from "google-auth-library";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { CANONICAL_SITE_ORIGIN } from "@/lib/storefront-url";
 
 type PixNotification = "pix_generated" | "pix_confirmed";
-const DEFAULT_TIGERBOT_LOGO_URL = "https://tigerbot.info/tigerbot-logo.png";
+const DEFAULT_TIGERBOT_LOGO_URL = `${CANONICAL_SITE_ORIGIN}/tigerbot-logo.png`;
 export type InternationalPaymentNotification =
   "international_checkout_created" | "international_payment_confirmed";
 

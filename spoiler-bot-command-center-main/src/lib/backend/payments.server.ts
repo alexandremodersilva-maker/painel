@@ -24,6 +24,7 @@ import {
   sendPixPushNotification,
   type InternationalPaymentNotification,
 } from "@/lib/notifications.server";
+import { CANONICAL_SITE_ORIGIN } from "@/lib/storefront-url";
 import { createFanvueCheckout } from "./fanvue.server";
 
 // Typed loosely on purpose: jsonb columns and joins are easier to handle untyped here.
@@ -122,6 +123,8 @@ export async function getOwnerSettings(ownerId: string) {
 export function stableBase(origin: string) {
   try {
     const u = new URL(origin);
+    if (["tigerbot.info", "www.tigerbot.info"].includes(u.hostname.toLowerCase()))
+      return CANONICAL_SITE_ORIGIN;
     const m = /^id-preview--([0-9a-f-]+)\.(.+)$/.exec(u.host);
     const base = m ? `https://project--${m[1]}-dev.${m[2]}` : u.origin;
     return base.startsWith("https://") ? base : "";
@@ -148,7 +151,7 @@ export async function resolveBase(hint?: string | null) {
     return base;
   }
   const railwayBase = railwayPublicBase();
-  if (railwayBase) return railwayBase;
+  if (railwayBase) return CANONICAL_SITE_ORIGIN;
   const saved = String((await getGlobalSettings()).public_base_url ?? "").replace(/\/+$/, "");
   const savedBase = saved ? stableBase(saved) : "";
   if (savedBase) return savedBase;

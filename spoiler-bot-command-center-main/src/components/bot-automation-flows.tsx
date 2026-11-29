@@ -172,6 +172,7 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
   const [newMessage, setNewMessage] = useState("");
   const [newKeyword, setNewKeyword] = useState("");
   const [selectedFlowId, setSelectedFlowId] = useState<string | null>(null);
+  const [editingFlow, setEditingFlow] = useState(false);
   const [flowName, setFlowName] = useState("");
   const [flowMessage, setFlowMessage] = useState("");
   const [flowKeyword, setFlowKeyword] = useState("");
@@ -242,6 +243,7 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
       });
       await refreshFlows();
       setSelectedFlowId(flow.id);
+      setEditingFlow(true);
       setCreating(false);
       toast.success("Fluxo base criado.");
     } catch (error) {
@@ -259,6 +261,7 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
       });
       await refreshFlows();
       setSelectedFlowId(flow.id);
+      setEditingFlow(true);
       setCreating(false);
       setCreationKind(null);
       toast.success("Fluxo n8n criado. Edite e sincronize para enviá-lo ao n8n.");
@@ -324,6 +327,7 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
     setBusy(true);
     try {
       await removeFlow({ data: { flowId: selectedFlow.id } });
+      setEditingFlow(false);
       await refreshFlows();
       toast.success("Fluxo excluído.");
     } catch (error) {
@@ -507,9 +511,7 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
                 variant="outline"
                 onClick={() => {
                   setSelectedFlowId(activeFlow.id);
-                  document
-                    .getElementById("automation-flow-editor")
-                    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  setEditingFlow(true);
                 }}
               >
                 <Pencil className="mr-1.5 size-4" /> Editar fluxo
@@ -739,7 +741,10 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
               <button
                 key={flow.id}
                 type="button"
-                onClick={() => setSelectedFlowId(flow.id)}
+                onClick={() => {
+                  setSelectedFlowId(flow.id);
+                  setEditingFlow(true);
+                }}
                 className={`w-full rounded-xl border p-3 text-left transition ${
                   selectedFlowId === flow.id
                     ? "border-primary bg-primary/[0.04] ring-1 ring-primary/20"
@@ -773,167 +778,225 @@ export function BotAutomationFlows({ botId }: { botId: string }) {
           </div>
         </section>
 
-        <section id="automation-flow-editor" className="min-w-0 rounded-2xl border bg-card p-4">
-          {!selectedFlow ? (
-            <div className="flex min-h-64 flex-col items-center justify-center text-center">
-              <Workflow className="size-9 text-muted-foreground/50" />
-              <p className="mt-3 font-medium">Seu fluxo começa aqui</p>
-              <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                Crie um fluxo para configurar uma automação independente para este bot.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
-                <div className="min-w-48 flex-1">
-                  <Label htmlFor="automation-flow-name">Nome do fluxo</Label>
-                  <Input
-                    id="automation-flow-name"
-                    className="mt-1 max-w-lg"
-                    value={flowName}
-                    maxLength={100}
-                    onChange={(event) => setFlowName(event.target.value)}
-                  />
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs text-muted-foreground">
-                    {selectedFlow.active ? "Ativo" : "Pausado"}
-                  </span>
-                  <Switch
-                    checked={selectedFlow.active}
-                    disabled={
-                      busy || (selectedFlow.flow_type === "n8n" && !selectedFlow.n8n_workflow_id)
-                    }
-                    onCheckedChange={(checked) => void toggleFlow(checked)}
-                    aria-label={selectedFlow.active ? "Pausar fluxo" : "Ativar fluxo"}
-                  />
-                  <Button size="sm" variant="ghost" onClick={deleteSelectedFlow} disabled={busy}>
-                    <Trash2 className="size-4 text-destructive" />
-                  </Button>
-                </div>
-              </div>
-
-              {selectedFlow.flow_type === "base" ? (
-                <div className="max-w-2xl space-y-4">
-                  <div className="rounded-xl border bg-muted/30 p-3">
-                    <p className="text-sm font-medium">
-                      {selectedFlow.template_key === "welcome"
-                        ? "Resposta ao comando /start"
-                        : "Resposta quando detectar a palavra-chave"}
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Este fluxo usa as atualizações do bot e não altera as regras de recuperação de
-                      leads.
+        <Dialog
+          open={editingFlow && Boolean(selectedFlow)}
+          onOpenChange={(open) => {
+            if (!busy) setEditingFlow(open);
+          }}
+        >
+          <DialogContent className="!fixed !inset-0 !left-0 !top-0 !z-[70] !flex !h-[100dvh] !w-screen !max-w-none !translate-x-0 !translate-y-0 !flex-col !gap-0 !overflow-hidden !rounded-none !border-0 !p-0">
+            <DialogHeader className="shrink-0 border-b px-4 py-4 pr-14 text-left sm:px-6">
+              <DialogTitle className="text-xl">Configurar automação do Telegram</DialogTitle>
+              <DialogDescription>
+                Escolha o que o bot deve fazer quando receber uma mensagem privada.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
+              <section
+                id="automation-flow-editor"
+                className="mx-auto min-w-0 max-w-[1600px] rounded-2xl border bg-card p-3 sm:p-5"
+              >
+                {!selectedFlow ? (
+                  <div className="flex min-h-64 flex-col items-center justify-center text-center">
+                    <Workflow className="size-9 text-muted-foreground/50" />
+                    <p className="mt-3 font-medium">Seu fluxo começa aqui</p>
+                    <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+                      Crie um fluxo para configurar uma automação independente para este bot.
                     </p>
                   </div>
-                  {selectedFlow.template_key === "keyword_reply" && (
-                    <div>
-                      <Label htmlFor="automation-keyword">Palavra-chave</Label>
-                      <Input
-                        id="automation-keyword"
-                        className="mt-1"
-                        value={flowKeyword}
-                        onChange={(event) => setFlowKeyword(event.target.value)}
-                        maxLength={80}
-                      />
-                    </div>
-                  )}
-                  <div>
-                    <Label htmlFor="automation-message">Mensagem automática</Label>
-                    <Textarea
-                      id="automation-message"
-                      className="mt-1 min-h-28"
-                      value={flowMessage}
-                      onChange={(event) => setFlowMessage(event.target.value)}
-                      maxLength={4096}
-                    />
-                  </div>
-                  <Button onClick={saveSelectedFlow} disabled={busy}>
-                    {busy ? (
-                      <LoaderCircle className="mr-2 size-4 animate-spin" />
-                    ) : (
-                      <Save className="mr-2 size-4" />
-                    )}
-                    Salvar alterações
-                  </Button>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-medium">Editor visual conectado ao n8n</p>
-                      <p className="text-xs text-muted-foreground">
-                        Nós suportados pelo TigerBot. Para recursos avançados, use o painel n8n.
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <input
-                        ref={importInput}
-                        type="file"
-                        accept="application/json,.json"
-                        className="hidden"
-                        onChange={(event) => void importWorkflow(event.target.files?.[0])}
-                      />
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => importInput.current?.click()}
-                        disabled={busy}
-                      >
-                        <FileUp className="mr-1.5 size-4" /> Importar
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={exportSelectedFlow}
-                        disabled={busy}
-                      >
-                        <FileDown className="mr-1.5 size-4" /> Exportar
-                      </Button>
-                    </div>
-                  </div>
-                  {workflow ? (
-                    <N8nWorkflowEditor
-                      key={`${selectedFlow.id}-${workflowRevision}`}
-                      workflow={workflow}
-                      onChange={setWorkflow}
-                    />
-                  ) : (
-                    <p className="rounded-xl border border-destructive/30 p-4 text-sm text-destructive">
-                      O workflow salvo está inválido. Importe um JSON válido para continuar.
-                    </p>
-                  )}
-                  <div className="flex flex-wrap items-center gap-2 border-t pt-3">
-                    <Button onClick={saveSelectedFlow} disabled={busy || !workflow}>
-                      {busy ? (
-                        <LoaderCircle className="mr-2 size-4 animate-spin" />
-                      ) : (
-                        <Save className="mr-2 size-4" />
-                      )}
-                      Salvar e sincronizar
-                    </Button>
-                    {selectedFlow.active && (
-                      <>
+                ) : (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+                      <div className="min-w-48 flex-1">
+                        <Label htmlFor="automation-flow-name">Nome do fluxo</Label>
                         <Input
-                          className="w-48"
-                          value={testChatId}
-                          onChange={(event) => setTestChatId(event.target.value)}
-                          placeholder="ID do chat para teste"
-                          inputMode="numeric"
+                          id="automation-flow-name"
+                          className="mt-1 max-w-lg"
+                          value={flowName}
+                          maxLength={100}
+                          onChange={(event) => setFlowName(event.target.value)}
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs text-muted-foreground">
+                          {selectedFlow.active ? "Ativo" : "Pausado"}
+                        </span>
+                        <Switch
+                          checked={selectedFlow.active}
+                          disabled={
+                            busy ||
+                            (selectedFlow.flow_type === "n8n" && !selectedFlow.n8n_workflow_id)
+                          }
+                          onCheckedChange={(checked) => void toggleFlow(checked)}
+                          aria-label={selectedFlow.active ? "Pausar fluxo" : "Ativar fluxo"}
                         />
                         <Button
                           size="sm"
-                          variant="outline"
-                          onClick={runTest}
-                          disabled={busy || !testChatId.trim()}
+                          variant="ghost"
+                          onClick={deleteSelectedFlow}
+                          disabled={busy}
                         >
-                          <Check className="mr-1.5 size-4" /> Testar
+                          <Trash2 className="size-4 text-destructive" />
                         </Button>
-                      </>
+                      </div>
+                    </div>
+
+                    {selectedFlow.flow_type === "base" ? (
+                      <div className="max-w-2xl space-y-4">
+                        <div className="rounded-xl border bg-muted/30 p-3">
+                          <p className="text-sm font-medium">
+                            {selectedFlow.template_key === "welcome"
+                              ? "Resposta ao comando /start"
+                              : "Resposta quando detectar a palavra-chave"}
+                          </p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Este fluxo usa as atualizações do bot e não altera as regras de
+                            recuperação de leads.
+                          </p>
+                        </div>
+                        {selectedFlow.template_key === "keyword_reply" && (
+                          <div>
+                            <Label htmlFor="automation-keyword">Palavra-chave</Label>
+                            <Input
+                              id="automation-keyword"
+                              className="mt-1"
+                              value={flowKeyword}
+                              onChange={(event) => setFlowKeyword(event.target.value)}
+                              maxLength={80}
+                            />
+                          </div>
+                        )}
+                        <div>
+                          <Label htmlFor="automation-message">Mensagem automática</Label>
+                          <Textarea
+                            id="automation-message"
+                            className="mt-1 min-h-28"
+                            value={flowMessage}
+                            onChange={(event) => setFlowMessage(event.target.value)}
+                            maxLength={4096}
+                          />
+                        </div>
+                        <Button onClick={saveSelectedFlow} disabled={busy}>
+                          {busy ? (
+                            <LoaderCircle className="mr-2 size-4 animate-spin" />
+                          ) : (
+                            <Save className="mr-2 size-4" />
+                          )}
+                          Salvar alterações
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-medium">Editor visual conectado ao n8n</p>
+                            <p className="text-xs text-muted-foreground">
+                              Nós suportados pelo TigerBot. Para recursos avançados, use o painel
+                              n8n.
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            <input
+                              ref={importInput}
+                              type="file"
+                              accept="application/json,.json"
+                              className="hidden"
+                              onChange={(event) => void importWorkflow(event.target.files?.[0])}
+                            />
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => importInput.current?.click()}
+                              disabled={busy}
+                            >
+                              <FileUp className="mr-1.5 size-4" /> Importar
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={exportSelectedFlow}
+                              disabled={busy}
+                            >
+                              <FileDown className="mr-1.5 size-4" /> Exportar
+                            </Button>
+                          </div>
+                        </div>
+                        <p className="rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                          O Start recebe mensagens privadas enviadas ao bot. Adicione Texto ou Foto
+                          para responder no mesmo chat; o destino é preenchido automaticamente.
+                        </p>
+                        {workflow ? (
+                          <N8nWorkflowEditor
+                            key={`${selectedFlow.id}-${workflowRevision}`}
+                            workflow={workflow}
+                            onChange={setWorkflow}
+                          />
+                        ) : (
+                          <p className="rounded-xl border border-destructive/30 p-4 text-sm text-destructive">
+                            O workflow salvo está inválido. Importe um JSON válido para continuar.
+                          </p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+                          <Button onClick={saveSelectedFlow} disabled={busy || !workflow}>
+                            {busy ? (
+                              <LoaderCircle className="mr-2 size-4 animate-spin" />
+                            ) : (
+                              <Save className="mr-2 size-4" />
+                            )}
+                            Salvar e sincronizar
+                          </Button>
+                          {selectedFlow.active && (
+                            <>
+                              <Input
+                                className="w-48"
+                                value={testChatId}
+                                onChange={(event) => setTestChatId(event.target.value)}
+                                placeholder="ID do chat para teste"
+                                inputMode="numeric"
+                              />
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={runTest}
+                                disabled={busy || !testChatId.trim()}
+                              >
+                                <Check className="mr-1.5 size-4" /> Testar
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      </div>
                     )}
                   </div>
-                </div>
-              )}
+                )}
+              </section>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        <section className="min-w-0 rounded-2xl border bg-card p-5">
+          {selectedFlow ? (
+            <div className="flex h-full min-h-56 flex-col items-start justify-center">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Fluxo selecionado
+              </p>
+              <h3 className="mt-2 text-lg font-semibold">{selectedFlow.name}</h3>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {selectedFlow.flow_type === "n8n"
+                  ? "Automação visual para o Telegram"
+                  : "Modelo pronto de resposta do bot"}
+              </p>
+              <Button className="mt-5" onClick={() => setEditingFlow(true)}>
+                <Pencil className="mr-2 size-4" /> Abrir edição em tela cheia
+              </Button>
+            </div>
+          ) : (
+            <div className="flex h-full min-h-56 flex-col items-center justify-center text-center">
+              <Workflow className="size-9 text-muted-foreground/50" />
+              <p className="mt-3 font-medium">Selecione um fluxo para editar</p>
+              <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+                A edição abre em tela cheia e funciona da mesma forma no celular e no computador.
+              </p>
             </div>
           )}
         </section>

@@ -36,6 +36,7 @@ import {
 } from "@/lib/storefront.functions";
 import { unregisterNativePushNotifications } from "@/lib/native-app";
 import { acceptedPrivacyMetadata } from "@/lib/privacy";
+import { CANONICAL_SITE_ORIGIN } from "@/lib/storefront-url";
 import { initializeMetaPixel, trackMetaPixelEvent } from "@/lib/meta-pixel-client";
 import {
   isStoreLocale,
@@ -54,7 +55,7 @@ export const Route = createFileRoute("/loja/$slug")({
     const description = store?.name
       ? `Acesse a loja de ${store.name} e confira os planos disponíveis.`
       : "Confira os planos disponíveis nesta loja.";
-    const image = store?.backgroundImage ?? "https://tigerbot.info/tigerbot-banner.png";
+    const image = store?.backgroundImage ?? `${CANONICAL_SITE_ORIGIN}/tigerbot-banner.png`;
     return {
       meta: [
         { title },

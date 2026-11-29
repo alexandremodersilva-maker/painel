@@ -3,8 +3,9 @@ import { ArrowUpRight, Link2 } from "lucide-react";
 import { LinkBioCard, type LinkBioPresentation } from "@/components/link-bio-card";
 import { getPublicLinkBio } from "@/lib/link-bio.functions";
 import { linkBioBackground } from "@/lib/link-bio";
+import { CANONICAL_SITE_ORIGIN } from "@/lib/storefront-url";
 
-const defaultImage = "https://tigerbot.info/linkbio-default.svg";
+const defaultImage = `${CANONICAL_SITE_ORIGIN}/linkbio-default.svg`;
 const defaultDescription = "Conheça meu perfil e encontre todos os meus links em um só lugar.";
 
 export const Route = createFileRoute("/linkbio/$slug")({
@@ -85,7 +86,7 @@ function PublicLinkBio() {
       <div className="relative z-10 w-full">
         <LinkBioCard profile={presentation} />
         <a
-          href="https://tigerbot.info"
+          href={CANONICAL_SITE_ORIGIN}
           className="mx-auto mt-5 flex w-fit items-center gap-1.5 text-xs font-medium text-white/35 transition hover:text-white/65"
         >
           <span>Link Bio</span>

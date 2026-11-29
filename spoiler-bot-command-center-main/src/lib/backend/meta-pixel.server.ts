@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { storefrontOrigin } from "@/lib/storefront-url";
+import { CANONICAL_SITE_ORIGIN, storefrontOrigin } from "@/lib/storefront-url";
 
 const graphApiVersion = "v27.0";
 
@@ -244,7 +244,7 @@ export async function sendMetaPixelTest(ownerId: string, testEventCode: string) 
     event_name: "PageView",
     event_time: Math.floor(Date.now() / 1000),
     event_id: randomUUID(),
-    event_source_url: `${storefrontOrigin("https://tigerbot.info")}/`,
+    event_source_url: `${storefrontOrigin(CANONICAL_SITE_ORIGIN)}/`,
     action_source: "website",
     user_data: { client_user_agent: "TigerBot Meta Pixel connection test" },
   };
@@ -300,7 +300,7 @@ export async function sendStorePurchaseMetaEvent(transaction: StorePurchasePixel
     event_name: "Purchase",
     event_time: Math.floor(new Date(transaction.paid_at ?? Date.now()).getTime() / 1000),
     event_id: transaction.id,
-    event_source_url: `${storefrontOrigin("https://tigerbot.info")}/`,
+    event_source_url: `${storefrontOrigin(CANONICAL_SITE_ORIGIN)}/`,
     action_source: "website",
     user_data: userData,
     custom_data: {

@@ -19,6 +19,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import {
+  Bold,
   Bot,
   ChevronDown,
   GitBranch,
@@ -55,15 +56,16 @@ type PaletteNode = {
   group: string;
   description: string;
   icon: LucideIcon;
+  formatting?: boolean;
 };
 
 const availableNodes: PaletteNode[] = [
   {
     type: "n8n-nodes-base.webhook",
-    label: "Evento do bot",
+    label: "Start",
     version: 2,
     group: "Início",
-    description: "Recebe eventos enviados pelo TigerBot.",
+    description: "Ponto inicial que recebe atualizações do bot.",
     icon: Bot,
   },
   {
@@ -116,26 +118,28 @@ const availableNodes: PaletteNode[] = [
   },
   {
     type: "tigerbot.sendMessage",
-    label: "Enviar mensagem",
+    label: "Texto",
     version: 1,
     group: "Telegram",
-    description: "Envia uma mensagem pelo seu bot conectado.",
+    description: "Responde ao chat com texto pelo bot conectado.",
     icon: MessageCircle,
+    formatting: true,
   },
   {
     type: "tigerbot.sendPhoto",
-    label: "Enviar foto",
+    label: "Foto",
     version: 1,
     group: "Telegram",
     description: "Envia uma foto por URL com legenda opcional.",
     icon: Image,
+    formatting: true,
   },
   {
     type: "tigerbot.sendLocation",
     label: "Enviar localização",
     version: 1,
     group: "Telegram",
-    description: "Envia latitude e longitude para o chat.",
+    description: "Reenvia a localização recebida ou usa coordenadas que você informar.",
     icon: MapPin,
   },
 ];
@@ -144,26 +148,48 @@ const nodeGroups = ["Início", "Telegram", "Lógica", "Controle"];
 
 const parameterFields: Record<
   string,
-  Array<{ key: string; label: string; placeholder: string; multiline?: boolean }>
+  Array<{
+    key: string;
+    label: string;
+    placeholder: string;
+    multiline?: boolean;
+    formatting?: boolean;
+  }>
 > = {
   "tigerbot.sendMessage": [
-    { key: "chatId", label: "ID do chat", placeholder: "={{$json.chat_id}}" },
     {
       key: "text",
-      label: "Mensagem",
-      placeholder: "Olá! Como podemos ajudar?",
+      label: "Texto que o bot vai enviar",
+      placeholder: "Escreva a mensagem que o bot vai enviar.",
       multiline: true,
+      formatting: true,
     },
   ],
   "tigerbot.sendPhoto": [
-    { key: "chatId", label: "ID do chat", placeholder: "={{$json.chat_id}}" },
-    { key: "photo", label: "URL da foto", placeholder: "={{$json.photo_url}}" },
-    { key: "caption", label: "Legenda (opcional)", placeholder: "Confira esta novidade" },
+    {
+      key: "photo",
+      label: "Foto",
+      placeholder: "Cole uma URL pública ou file_id do Telegram.",
+    },
+    {
+      key: "caption",
+      label: "Legenda (opcional)",
+      placeholder: "Escreva uma legenda para a foto.",
+      multiline: true,
+      formatting: true,
+    },
   ],
   "tigerbot.sendLocation": [
-    { key: "chatId", label: "ID do chat", placeholder: "={{$json.chat_id}}" },
-    { key: "latitude", label: "Latitude", placeholder: "={{$json.latitude}}" },
-    { key: "longitude", label: "Longitude", placeholder: "={{$json.longitude}}" },
+    {
+      key: "latitude",
+      label: "Latitude",
+      placeholder: "={{$json.body.update.message.location.latitude}}",
+    },
+    {
+      key: "longitude",
+      label: "Longitude",
+      placeholder: "={{$json.body.update.message.location.longitude}}",
+    },
   ],
 };
 
@@ -375,28 +401,23 @@ function N8nWorkflowCanvas({
   function addNode(type: string) {
     const spec = availableNodes.find((item) => item.type === type);
     if (!spec) return;
-    let suffix = nodes.length + 1;
-    let name = `${spec.label} ${suffix}`;
+    let suffix = 2;
+    let name = spec.label;
     while (nodes.some((node) => node.id === name)) {
-      suffix += 1;
       name = `${spec.label} ${suffix}`;
+      suffix += 1;
     }
     const parameters =
       spec.type === "n8n-nodes-base.wait"
         ? { resume: "timeInterval", amount: 1, unit: "minutes" }
         : spec.type === "tigerbot.sendMessage"
-          ? { chatId: "={{$json.chat_id}}", text: "Sua mensagem aqui" }
+          ? { text: "", bold: false }
           : spec.type === "tigerbot.sendPhoto"
-            ? {
-                chatId: "={{$json.chat_id}}",
-                photo: "={{$json.photo_url}}",
-                caption: "",
-              }
+            ? { photo: "", caption: "", bold: false }
             : spec.type === "tigerbot.sendLocation"
               ? {
-                  chatId: "={{$json.chat_id}}",
-                  latitude: "={{$json.latitude}}",
-                  longitude: "={{$json.longitude}}",
+                  latitude: "={{$json.body.update.message.location.latitude}}",
+                  longitude: "={{$json.body.update.message.location.longitude}}",
                 }
               : {};
     const position = {
@@ -421,7 +442,31 @@ function N8nWorkflowCanvas({
         },
       },
     };
+    const previousNode =
+      nodes.find((existing) => existing.id === selectedId) ??
+      [...nodes].reverse().find((existing) => !edges.some((edge) => edge.source === existing.id));
     setNodes((current) => [...current, node]);
+    if (previousNode) {
+      setEdges((current) =>
+        addEdge(
+          {
+            id: `next-${previousNode.id}-${node.id}`,
+            source: previousNode.id,
+            sourceHandle: "0",
+            target: node.id,
+            type: "smoothstep" as const,
+            animated: true,
+            markerEnd: { type: MarkerType.ArrowClosed },
+          },
+          current,
+        ),
+      );
+      setConnectionFeedback(
+        `"${node.data.name}" adicionado depois de "${previousNode.data.name}".`,
+      );
+    } else {
+      setConnectionFeedback(`"${node.data.name}" foi adicionado ao fluxo.`);
+    }
     setSelectedId(node.id);
     setParametersText(JSON.stringify(parameters, null, 2));
     setParametersError(null);
@@ -455,7 +500,7 @@ function N8nWorkflowCanvas({
     setConnectionFeedback(null);
   }
 
-  function updateParameter(key: string, value: string) {
+  function updateParameter(key: string, value: unknown) {
     if (!selectedNode) return;
     updateSelected({
       parameters: { ...selectedNode.data.parameters, [key]: value },
@@ -513,9 +558,9 @@ function N8nWorkflowCanvas({
             <Workflow className="size-5" />
           </span>
           <div>
-            <p className="text-sm font-semibold">Editor visual</p>
+            <p className="text-sm font-semibold">Fluxo do Telegram</p>
             <p className="text-xs text-muted-foreground">
-              {nodes.length} nós · {edges.length} conexões
+              {nodes.length} etapas · {edges.length} ligações
             </p>
           </div>
         </div>
@@ -528,7 +573,7 @@ function N8nWorkflowCanvas({
             disabled={nodes.length < 2}
           >
             <GitBranch className="mr-1.5 size-4" />
-            Conectar nós
+            Ligar etapas
           </Button>
           <Button
             type="button"
@@ -547,10 +592,16 @@ function N8nWorkflowCanvas({
             onClick={() => setPaletteOpen((open) => !open)}
           >
             <Plus className="mr-1 size-4" />
-            Adicionar nó
+            Adicionar ação
           </Button>
         </div>
       </div>
+
+      {connectionFeedback && !connectOpen && (
+        <p className="border-b bg-muted/30 px-4 py-2 text-xs text-muted-foreground" role="status">
+          {connectionFeedback}
+        </p>
+      )}
 
       {connectOpen && (
         <div className="grid gap-3 border-b bg-muted/30 p-3 sm:grid-cols-[1fr_auto_1fr_auto] sm:items-end">
@@ -620,7 +671,7 @@ function N8nWorkflowCanvas({
         </div>
       )}
 
-      <div className="relative h-[min(72vh,820px)] min-h-[480px] bg-background">
+      <div className="relative h-[min(58dvh,820px)] min-h-[320px] bg-background sm:h-[min(72vh,820px)] sm:min-h-[480px]">
         <div className="grid h-full lg:grid-cols-[260px_minmax(0,1fr)]">
           <aside
             className={`absolute inset-y-0 left-0 z-20 w-[min(85%,320px)] overflow-y-auto border-r bg-card p-3 shadow-xl transition-transform lg:static lg:block lg:w-auto lg:translate-x-0 lg:shadow-none ${
@@ -629,7 +680,7 @@ function N8nWorkflowCanvas({
             aria-label="Adicionar nós ao fluxo"
           >
             <div className="mb-3 flex items-center justify-between lg:hidden">
-              <p className="text-sm font-semibold">Nós disponíveis</p>
+              <p className="text-sm font-semibold">Escolher próxima etapa</p>
               <Button
                 type="button"
                 size="icon"
@@ -640,7 +691,7 @@ function N8nWorkflowCanvas({
                 <X className="size-4" />
               </Button>
             </div>
-            <p className="mb-3 hidden text-sm font-semibold lg:block">Adicionar etapas</p>
+            <p className="mb-3 hidden text-sm font-semibold lg:block">Escolher próxima etapa</p>
             <div className="space-y-4">
               {nodeGroups.map((group) => (
                 <div key={group}>
@@ -657,7 +708,11 @@ function N8nWorkflowCanvas({
                             key={item.type}
                             type="button"
                             onClick={() => addNode(item.type)}
-                            className="group flex w-full items-start gap-2.5 rounded-lg border border-transparent p-2 text-left transition hover:border-primary/25 hover:bg-primary/5"
+                            disabled={
+                              item.type === "n8n-nodes-base.webhook" &&
+                              nodes.some((node) => node.data.n8nType === item.type)
+                            }
+                            className="group flex w-full items-start gap-2.5 rounded-lg border border-transparent p-2 text-left transition hover:border-primary/25 hover:bg-primary/5 disabled:pointer-events-none disabled:opacity-40 disabled:hover:border-transparent disabled:hover:bg-transparent"
                           >
                             <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-primary group-hover:bg-primary/10">
                               <Icon className="size-4" />
@@ -803,9 +858,27 @@ function N8nWorkflowCanvas({
                   const value = selectedNode.data.parameters[field.key];
                   const stringValue =
                     typeof value === "string" || typeof value === "number" ? String(value) : "";
+                  const boldEnabled = selectedNode.data.parameters["bold"] === true;
                   return (
                     <div key={field.key}>
                       <Label htmlFor={`n8n-param-${field.key}`}>{field.label}</Label>
+                      {field.formatting && (
+                        <div className="mt-2 flex items-center justify-between gap-3 rounded-lg border bg-muted/30 px-3 py-2">
+                          <span className="text-xs text-muted-foreground">
+                            Aplicar negrito ao texto inteiro
+                          </span>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={boldEnabled ? "default" : "outline"}
+                            aria-pressed={boldEnabled}
+                            onClick={() => updateParameter("bold", !boldEnabled)}
+                          >
+                            <Bold className="mr-1.5 size-4" />
+                            {boldEnabled ? "Negrito ligado" : "Negrito desligado"}
+                          </Button>
+                        </div>
+                      )}
                       {field.multiline ? (
                         <Textarea
                           id={`n8n-param-${field.key}`}
@@ -827,8 +900,7 @@ function N8nWorkflowCanvas({
                   );
                 })}
                 <p className="text-xs text-muted-foreground">
-                  Você pode usar expressões n8n, como{" "}
-                  <code className="rounded bg-muted px-1 py-0.5">{"={{$json.chat_id}}"}</code>.
+                  O TigerBot envia esta resposta ao chat que iniciou a conversa com o bot.
                 </p>
               </div>
             ) : (

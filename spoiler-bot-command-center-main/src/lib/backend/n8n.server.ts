@@ -10,8 +10,8 @@ const SAFE_NODE_TYPES = new Set([
   "n8n-nodes-base.merge",
 ]);
 const TIGERBOT_ACTION_NODES = {
-  "tigerbot.sendMessage": { action: "sendMessage", fields: ["text"] },
-  "tigerbot.sendPhoto": { action: "sendPhoto", fields: ["photo", "caption"] },
+  "tigerbot.sendMessage": { action: "sendMessage", fields: ["text", "bold"] },
+  "tigerbot.sendPhoto": { action: "sendPhoto", fields: ["photo", "caption", "bold"] },
   "tigerbot.sendLocation": { action: "sendLocation", fields: ["latitude", "longitude"] },
 } as const;
 
@@ -136,6 +136,9 @@ export function parseN8nWorkflow(input: unknown): N8nWorkflowDocument {
 export function inspectN8nWorkflow(input: unknown) {
   const workflow = parseN8nWorkflow(input);
   const webhookNodes = workflow.nodes.filter((node) => node.type === "n8n-nodes-base.webhook");
+  const actionNodes = workflow.nodes.filter((node) =>
+    Object.prototype.hasOwnProperty.call(TIGERBOT_ACTION_NODES, node.type),
+  );
   const unsupported = workflow.nodes
     .filter(
       (node) =>
@@ -158,6 +161,71 @@ export function inspectN8nWorkflow(input: unknown) {
       reason: `Nós não permitidos em uma instância compartilhada: ${unsupported.join(", ")}.`,
     };
   }
+  if (!actionNodes.length) {
+    return {
+      workflow,
+      runnable: false,
+      reason: "Adicione uma etapa Texto, Foto ou Localização conectada ao Start.",
+    };
+  }
+  const incompleteActions = actionNodes.filter((node) => {
+    const hasValue = (value: unknown) =>
+      (typeof value === "string" && value.trim().length > 0) ||
+      (typeof value === "number" && Number.isFinite(value));
+    if (node.type === "tigerbot.sendMessage") return !hasValue(node.parameters["text"]);
+    if (node.type === "tigerbot.sendPhoto") return !hasValue(node.parameters["photo"]);
+    if (node.type === "tigerbot.sendLocation")
+      return !hasValue(node.parameters["latitude"]) || !hasValue(node.parameters["longitude"]);
+    return false;
+  });
+  if (incompleteActions.length) {
+    return {
+      workflow,
+      runnable: false,
+      reason: `Preencha os campos obrigatórios: ${incompleteActions.map((node) => node.name).join(", ")}.`,
+    };
+  }
+  const reachable = new Set([webhookNodes[0]!.name]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const [source, outputs] of Object.entries(workflow.connections)) {
+      if (
+        !reachable.has(source) ||
+        !outputs ||
+        typeof outputs !== "object" ||
+        Array.isArray(outputs)
+      )
+        continue;
+      for (const output of Object.values(outputs)) {
+        if (!Array.isArray(output)) continue;
+        for (const branch of output) {
+          if (!Array.isArray(branch)) continue;
+          for (const connection of branch) {
+            if (
+              connection &&
+              typeof connection === "object" &&
+              !Array.isArray(connection) &&
+              "node" in connection &&
+              typeof connection.node === "string" &&
+              !reachable.has(connection.node)
+            ) {
+              reachable.add(connection.node);
+              changed = true;
+            }
+          }
+        }
+      }
+    }
+  }
+  const unreachableActions = actionNodes.filter((node) => !reachable.has(node.name));
+  if (unreachableActions.length) {
+    return {
+      workflow,
+      runnable: false,
+      reason: `Conecte ao Start as etapas: ${unreachableActions.map((node) => node.name).join(", ")}.`,
+    };
+  }
   return { workflow, runnable: true, reason: null };
 }
 
@@ -172,14 +240,28 @@ function safeWorkflowPayload(
     )?.[1];
     if (actionSpec) {
       const chatId =
-        typeof node.parameters["chatId"] === "string"
+        typeof node.parameters["chatId"] === "string" &&
+        node.parameters["chatId"] !== "={{$json.chat_id}}"
           ? node.parameters["chatId"]
-          : "={{$json.chat_id}}";
+          : "={{$json.body.chat_id}}";
       const actionParameters = actionSpec.fields.map((field) => {
         const value = node.parameters[field];
+        const normalizedValue =
+          field === "latitude" && value === "={{$json.latitude}}"
+            ? "={{$json.body.update.message.location.latitude}}"
+            : field === "longitude" && value === "={{$json.longitude}}"
+              ? "={{$json.body.update.message.location.longitude}}"
+              : value;
         return {
           name: field,
-          value: typeof value === "string" || typeof value === "number" ? String(value) : "",
+          value:
+            field === "bold" && normalizedValue === undefined
+              ? "false"
+              : typeof normalizedValue === "boolean"
+                ? String(normalizedValue)
+                : typeof normalizedValue === "string" || typeof normalizedValue === "number"
+                  ? String(normalizedValue)
+                  : "",
         };
       });
       return {
@@ -201,7 +283,7 @@ function safeWorkflowPayload(
             parameters: [
               { name: "flowId", value: action.flowId },
               { name: "action", value: actionSpec.action },
-              { name: "botId", value: "={{$json.botId}}" },
+              { name: "botId", value: "={{$json.body.botId}}" },
               { name: "chatId", value: chatId },
               ...actionParameters,
             ],
@@ -277,9 +359,20 @@ export async function setN8nWorkflowActive(workflowId: string, active: boolean) 
 }
 
 export async function deleteN8nWorkflow(workflowId: string) {
-  return n8nRequest<void>(`/workflows/${encodeURIComponent(workflowId)}`, {
-    method: "DELETE",
-  });
+  const path = `/workflows/${encodeURIComponent(workflowId)}`;
+  try {
+    return await n8nRequest<void>(path, { method: "DELETE" });
+  } catch (error) {
+    if (
+      !(error instanceof Error) ||
+      !error.message.includes("HTTP 409") ||
+      !/cannot delete a published workflow/i.test(error.message)
+    ) {
+      throw error;
+    }
+    await setN8nWorkflowActive(workflowId, false);
+    return n8nRequest<void>(path, { method: "DELETE" });
+  }
 }
 
 export function n8nWebhookUrl(webhookPath: string) {

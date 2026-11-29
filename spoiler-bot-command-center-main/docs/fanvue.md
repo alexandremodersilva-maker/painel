@@ -5,19 +5,19 @@ A integração é opcional e limitada às contas que um administrador liberar em
 ## Preparação do app Fanvue
 
 1. Crie o app na área de desenvolvedores Fanvue e confirme que a categoria e os produtos da conta estão expressamente autorizados para checkout links. Não habilite a integração se a Fanvue não aprovar essa categoria.
-2. Cadastre a redirect URI exata: `https://SEU-DOMINIO/api/public/fanvue/callback`.
+2. Cadastre a redirect URI exata: `https://tigrebot.com.br/api/public/fanvue/callback`. O domínio antigo pode redirecionar páginas, mas o OAuth exige que esta URI nova esteja cadastrada exatamente.
 3. Configure os escopos OAuth `read:self`, `read:creator`, `write:creator` e `offline_access`.
 4. Configure no servidor (nunca no navegador):
    - `FANVUE_CLIENT_ID`
    - `FANVUE_CLIENT_SECRET`
    - `FANVUE_REDIRECT_URI` com a URI exata acima
    - `FANVUE_TOKEN_ENCRYPTION_KEY`, uma chave aleatória de 32 bytes codificada em Base64. Gere com `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`.
-   - `PUBLIC_BASE_URL` como domínio público HTTPS do app, se o serviço não o detectar automaticamente.
+   - `PUBLIC_BASE_URL=https://tigrebot.com.br` para que callbacks e webhooks sejam registrados no domínio canônico.
 5. Aplique a migration `20261109110000_fanvue_checkout_beta.sql` no Supabase.
 6. Libere a conta do lojista no painel admin. Ele conecta sua própria conta Fanvue em **Gateways** e define o preço USD de cada plano.
 7. Mantenha `FANVUE_LIVE_CHECKOUT_ENABLED=false` até a aprovação da conta/produtos e a validação do app. Só então, se permitido, configure `true` no servidor e ative as vendas no painel.
 
-O callback cadastra automaticamente o webhook `https://SEU-DOMINIO/api/public/fanvue/webhook` para os eventos de aprovação, falha e reembolso. Não cadastre uma segunda inscrição manual para esse mesmo fluxo.
+O callback cadastra automaticamente o webhook `https://tigrebot.com.br/api/public/fanvue/webhook` para os eventos de aprovação, falha e reembolso. Não cadastre uma segunda inscrição manual para esse mesmo fluxo.
 
 ## Comportamento
 

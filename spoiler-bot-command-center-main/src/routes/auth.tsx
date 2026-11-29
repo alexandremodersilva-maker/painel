@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { BrandLogo } from "@/components/brand-logo";
 import { publicSiteSettings } from "@/lib/admin.functions";
 import { acceptedPrivacyMetadata } from "@/lib/privacy";
+import { CANONICAL_SITE_ORIGIN } from "@/lib/storefront-url";
 
 export const Route = createFileRoute("/auth")({
   validateSearch: (
@@ -319,7 +320,7 @@ function GoogleButton({ accepted }: { accepted: boolean }) {
     }
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: "https://tigerbot.info" },
+      options: { redirectTo: CANONICAL_SITE_ORIGIN },
     });
     if (error) {
       toast.error(error.message || "Não foi possível entrar com o Google");

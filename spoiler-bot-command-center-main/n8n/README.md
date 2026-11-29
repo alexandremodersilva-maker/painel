@@ -32,7 +32,7 @@ A API key fica somente no servidor TigerBot. Não use prefixo `VITE_` e não a c
 
 ## Fluxos e isolamento
 
-No TigerBot, crie e gerencie workflows em **Configuração do bot → Automações**. Eles usam a tabela `bot_automation_flows` e são independentes das sequências de recuperação de leads. Aplique a migração `20261129120000_bot_automation_flows.sql` no Supabase do TigerBot; o banco do n8n continua separado.
+No TigerBot, crie e gerencie workflows em **Configuração do bot → Automações**. Eles usam a tabela `bot_automation_flows` e são independentes das sequências de recuperação de leads. Aplique as migrações `20261129120000_bot_automation_flows.sql` e `20261129180000_bot_automation_single_active.sql` no Supabase do TigerBot; o banco do n8n continua separado. A segunda migração mantém somente um fluxo ativo por bot.
 
 O painel integrado importa e exporta arquivos JSON sem exigir conexão imediata. Para sincronizar ou ativar, a API do n8n precisa estar conectada. O editor visual do TigerBot oferece os nós permitidos pela integração; use **Abrir painel n8n** para acessar a interface completa da instância. Para proteger uma instância n8n compartilhada, a integração só ativa nós explicitamente permitidos pelo TigerBot; importações com nós de código, credenciais externas ou chamadas HTTP arbitrárias ficam inativas até serem revisadas.
 
