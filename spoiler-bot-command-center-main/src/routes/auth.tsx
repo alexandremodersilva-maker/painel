@@ -169,19 +169,18 @@ function AuthPage() {
             )}
             <p className="auth-eyebrow">
               <span aria-hidden className="auth-eyebrow__rule" />
-              TUDO NO RITMO DA SUA OPERAÇÃO
+              FEITO PARA SUA OPERAÇÃO
             </p>
             <h1 className="auth-aside__title">
-              Venda pelo Telegram.
-              <span>Gerencie sem complicação.</span>
+              Mais controle.
+              <span>Menos trabalho manual.</span>
             </h1>
             <p className="auth-aside__description">
-              Bots, pagamentos e clientes em um painel feito para você cuidar do que realmente
-              importa: vender.
+              Gerencie seus bots, pagamentos e membros do Telegram em um só lugar.
             </p>
             <div className="auth-flow" aria-label="Bots, pagamentos e clientes conectados">
               <div className="auth-flow__header">
-                <span>O FLUXO DA SUA OPERAÇÃO</span>
+                <span>DO BOT ATÉ A VENDA</span>
                 <span>01 — 03</span>
               </div>
               <div className="auth-flow__steps">
@@ -243,7 +242,7 @@ function AuthPage() {
                 <p className="auth-card__description">{authDescription}</p>
               </div>
               <div aria-hidden className="auth-card__mark">
-                <Lock className="size-5" />
+                <img src="/tigerbot-logo.png?v=20261126" alt="" />
               </div>
             </div>
             {mode !== "forgot" && mode !== "privacy" && (

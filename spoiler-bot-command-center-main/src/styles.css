@@ -862,26 +862,30 @@
 }
 
 .auth-page .auth-card {
-  --foreground: oklch(0.2 0.018 280);
-  --muted-foreground: oklch(0.48 0.018 280);
-  --background: oklch(0.97 0.008 80);
-  --card: oklch(0.99 0.004 80);
-  --border: oklch(0.87 0.012 280);
-  --input: oklch(0.95 0.008 80);
-  --secondary: oklch(0.93 0.012 280);
-  --secondary-foreground: oklch(0.26 0.02 280);
-  --accent: oklch(0.93 0.018 327);
-  --accent-foreground: oklch(0.24 0.03 327);
-  --glass: oklch(0.99 0.004 80);
-  --glass-border: oklch(0.87 0.012 280);
+  --foreground: oklch(0.96 0.008 327);
+  --muted-foreground: oklch(0.74 0.02 327);
+  --background: oklch(0.105 0.014 327);
+  --card: oklch(0.15 0.02 327 / 0.96);
+  --border: color-mix(in oklab, var(--primary) 23%, oklch(0.28 0.02 327));
+  --input: oklch(0.11 0.015 327 / 0.88);
+  --secondary: oklch(0.22 0.025 327 / 0.92);
+  --secondary-foreground: oklch(0.95 0.008 327);
+  --accent: color-mix(in oklab, var(--primary) 15%, oklch(0.18 0.02 327));
+  --accent-foreground: oklch(0.97 0.008 327);
+  --glass: oklch(0.14 0.018 327 / 0.94);
+  --glass-border: color-mix(in oklab, var(--primary) 28%, oklch(0.3 0.02 327));
   color: var(--foreground);
   width: 100%;
   max-width: 29rem;
   border: 1px solid var(--glass-border);
   border-radius: 1.5rem;
-  background: var(--card);
+  background: linear-gradient(150deg, oklch(0.17 0.023 327 / 0.98), oklch(0.105 0.014 327 / 0.98));
   padding: clamp(1.35rem, 3vw, 2.25rem);
-  box-shadow: 0 30px 80px -34px oklch(0.03 0.02 280 / 0.72);
+  box-shadow:
+    0 32px 86px -34px oklch(0.02 0.018 327 / 0.9),
+    0 0 36px -24px color-mix(in oklab, var(--primary) 45%, transparent);
+  backdrop-filter: blur(18px) saturate(115%);
+  -webkit-backdrop-filter: blur(18px) saturate(115%);
   transition:
     border-color 180ms ease,
     box-shadow 180ms ease;
@@ -924,8 +928,24 @@
   justify-content: center;
   border: 1px solid var(--glass-border);
   border-radius: 0.85rem;
-  background: color-mix(in oklab, var(--primary) 10%, transparent);
-  color: var(--primary);
+  background: color-mix(in oklab, var(--primary) 12%, var(--background));
+  padding: 0.2rem;
+}
+
+.auth-card__mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.auth-page .auth-card input:not([type="checkbox"]) {
+  border-color: color-mix(in oklab, var(--primary) 20%, var(--border));
+  background: oklch(0.09 0.012 327 / 0.72);
+}
+
+.auth-page .auth-card input:not([type="checkbox"]):focus-visible {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 18%, transparent);
 }
 
 .auth-tabs {
@@ -949,11 +969,11 @@
 }
 
 .auth-submit {
-  border: 1px solid color-mix(in oklab, var(--primary) 72%, white);
+  border: 1px solid color-mix(in oklab, var(--primary) 88%, white);
   border-radius: 0.8rem;
   background: linear-gradient(
-    110deg,
-    color-mix(in oklab, var(--primary) 84%, white),
+    115deg,
+    color-mix(in oklab, var(--primary) 82%, oklch(0.23 0.06 327)),
     var(--primary)
   );
   box-shadow: 0 10px 24px -13px color-mix(in oklab, var(--primary) 88%, transparent);
@@ -1056,10 +1076,10 @@
 }
 
 .auth-page .auth-card:hover {
-  border-color: color-mix(in oklab, var(--primary) 25%, var(--glass-border));
+  border-color: color-mix(in oklab, var(--primary) 52%, var(--glass-border));
   box-shadow:
-    0 34px 84px -32px oklch(0.03 0.02 280 / 0.78),
-    0 0 0 1px color-mix(in oklab, var(--primary) 14%, var(--glass-border));
+    0 34px 84px -32px oklch(0.02 0.018 327 / 0.92),
+    0 0 0 1px color-mix(in oklab, var(--primary) 24%, var(--glass-border));
 }
 
 .auth-page .auth-intro,
@@ -1240,7 +1260,7 @@ html[data-mobile-web="true"] .app-startup-screen__brand .brand-logo__image {
     display: flex;
     width: 100%;
     max-width: 29rem;
-    justify-content: flex-start;
+    justify-content: space-between;
     padding: 0.5rem 0 1.1rem;
   }
 
@@ -1268,7 +1288,7 @@ html[data-mobile-web="true"] .app-startup-screen__brand .brand-logo__image {
 
 @media (max-width: 520px) {
   .auth-page .auth-card {
-    border-radius: 1.2rem;
+    border-radius: 1.25rem;
     padding: 1.2rem;
   }
 
@@ -1294,9 +1314,9 @@ html[data-mobile-web="true"] .app-startup-screen__brand .brand-logo__image {
 @media (hover: hover) {
   .auth-submit:hover {
     background: linear-gradient(
-      110deg,
-      color-mix(in oklab, var(--primary) 72%, white),
-      color-mix(in oklab, var(--primary) 88%, white)
+      115deg,
+      color-mix(in oklab, var(--primary) 78%, white),
+      color-mix(in oklab, var(--primary) 94%, white)
     );
     box-shadow: 0 12px 28px -12px color-mix(in oklab, var(--primary) 92%, transparent);
   }
@@ -1776,8 +1796,7 @@ html[data-mobile-web="true"] .app-startup-screen__brand .brand-logo__image {
 }
 
 @media (max-width: 860px) {
-  .app-shell,
-  .auth-page {
+  .app-shell {
     background-image:
       linear-gradient(
         180deg,
@@ -1789,7 +1808,24 @@ html[data-mobile-web="true"] .app-startup-screen__brand .brand-logo__image {
     background-position:
       center,
       64% top;
-    background-attachment: scroll;
+  }
+
+  .auth-page {
+    background-image:
+      radial-gradient(
+        ellipse at 82% 4%,
+        color-mix(in oklab, var(--primary) 20%, transparent),
+        transparent 30rem
+      ),
+      linear-gradient(180deg, oklch(0.05 0.012 327 / 0.45), oklch(0.05 0.012 327 / 0.78)),
+      url("/tigerbot-background-mobile.jpg?v=20261125");
+    background-position:
+      center,
+      center,
+      center top;
+    background-repeat: no-repeat;
+    background-size: cover, cover, cover;
+    background-attachment: fixed;
   }
 
   .landing-page {
