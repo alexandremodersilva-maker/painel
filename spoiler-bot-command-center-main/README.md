@@ -23,7 +23,7 @@ Cada dashboard de usuário mostra apenas as vendas e os investimentos vinculados
 
 ## Configuração
 
-1. Configure um projeto Supabase e execute, nessa ordem, as migrations `20261201190000_marketing_dashboard.sql`, `20261201193000_marketing_sales_management.sql` e `20261201194500_account_scoped_marketing_data.sql` no SQL Editor.
+1. Configure um projeto Supabase e execute, nessa ordem, as migrations `20261201190000_marketing_dashboard.sql`, `20261201193000_marketing_sales_management.sql`, `20261201194500_account_scoped_marketing_data.sql` e `20261201195000_delete_account_data_cascade.sql` no SQL Editor.
 2. No serviço do app, configure `SUPABASE_URL` e `SUPABASE_SECRET_KEY`. A chave secreta é usada somente no servidor e não deve ter prefixo `VITE_` ou `NEXT_PUBLIC_`.
 3. Configure `ADMIN_PASSWORD` como segredo do servidor. O usuário administrativo é `admin`; defina a senha solicitada pelo proprietário somente nas variáveis privadas do Railway ou no `.env` local. Ela não fica gravada no código.
 4. Configure `ADMIN_SESSION_SECRET` com pelo menos 32 caracteres aleatórios. Gere uma chave com:

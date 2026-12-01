@@ -64,6 +64,7 @@ export const Route = createFileRoute("/api/account/$action")({
 
         const {
           loginAccount,
+          clearAdminSessionCookie,
           isAccountLoginBlocked,
           recordAccountLoginFailure,
           clearAccountLoginFailures,
@@ -94,14 +95,12 @@ export const Route = createFileRoute("/api/account/$action")({
             );
           }
           clearAccountLoginFailures(request);
+          const headers = new Headers({ "Cache-Control": "no-store" });
+          headers.append("Set-Cookie", result.cookie);
+          headers.append("Set-Cookie", clearAdminSessionCookie(request));
           return Response.json(
             { status: "approved", name: result.account.name, isAdmin: false },
-            {
-              headers: {
-                "Cache-Control": "no-store",
-                "Set-Cookie": result.cookie,
-              },
-            },
+            { headers },
           );
         } catch (error) {
           if (error instanceof Error && error.name === "ZodError") {
@@ -115,20 +114,15 @@ export const Route = createFileRoute("/api/account/$action")({
         if (params.action !== "session") {
           return Response.json({ error: "Rota não encontrada." }, { status: 404 });
         }
-        const { clearAccountSessionCookie, isSameOriginMutation } =
+        const { clearAccountSessionCookie, clearAdminSessionCookie, isSameOriginMutation } =
           await import("@/lib/backend/marketing-dashboard.server");
         if (!isSameOriginMutation(request)) {
           return Response.json({ error: "Origem da solicitação inválida." }, { status: 403 });
         }
-        return Response.json(
-          { ok: true },
-          {
-            headers: {
-              "Cache-Control": "no-store",
-              "Set-Cookie": clearAccountSessionCookie(request),
-            },
-          },
-        );
+        const headers = new Headers({ "Cache-Control": "no-store" });
+        headers.append("Set-Cookie", clearAccountSessionCookie(request));
+        headers.append("Set-Cookie", clearAdminSessionCookie(request));
+        return Response.json({ ok: true }, { headers });
       },
     },
   },

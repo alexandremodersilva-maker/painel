@@ -59,6 +59,7 @@ export const Route = createFileRoute("/api/admin/$action")({
         if (params.action === "session") {
           const {
             createAdminSessionCookie,
+            clearAccountSessionCookie,
             isSameOriginMutation,
             isAdminLoginBlocked,
             recordAdminLoginFailure,
@@ -83,15 +84,10 @@ export const Route = createFileRoute("/api/admin/$action")({
               return Response.json({ error: "Usuário ou senha incorretos." }, { status: 401 });
             }
             clearAdminLoginFailures(request);
-            return Response.json(
-              { ok: true },
-              {
-                headers: {
-                  "Cache-Control": "no-store",
-                  "Set-Cookie": cookie,
-                },
-              },
-            );
+            const headers = new Headers({ "Cache-Control": "no-store" });
+            headers.append("Set-Cookie", cookie);
+            headers.append("Set-Cookie", clearAccountSessionCookie(request));
+            return Response.json({ ok: true }, { headers });
           } catch (error) {
             console.error("Admin login could not be completed", error);
             return Response.json(
@@ -134,7 +130,7 @@ export const Route = createFileRoute("/api/admin/$action")({
         if (params.action !== "sales" && params.action !== "accounts") {
           return Response.json({ error: "Rota não encontrada." }, { status: 404 });
         }
-        const { hasAdminSession, isSameOriginMutation, updateSale, reviewAccount } =
+        const { hasAdminSession, isSameOriginMutation, updateSale, updateAdminAccount } =
           await import("@/lib/backend/marketing-dashboard.server");
         if (!hasAdminSession(request)) {
           return Response.json({ error: "Não autorizado." }, { status: 401 });
@@ -145,7 +141,7 @@ export const Route = createFileRoute("/api/admin/$action")({
 
         try {
           if (params.action === "accounts") {
-            return Response.json(await reviewAccount(await request.json()), {
+            return Response.json(await updateAdminAccount(await request.json()), {
               headers: { "Cache-Control": "no-store" },
             });
           }
@@ -165,13 +161,29 @@ export const Route = createFileRoute("/api/admin/$action")({
           if (error instanceof Error && error.name === "AccountNotFoundError") {
             return Response.json({ error: error.message }, { status: 404 });
           }
+          if (error instanceof Error && error.name === "AccountConflictError") {
+            return Response.json({ error: error.message }, { status: 409 });
+          }
           console.error("Could not update marketing sale", error);
-          return Response.json({ error: "Não foi possível atualizar a venda." }, { status: 500 });
+          return Response.json(
+            {
+              error:
+                params.action === "accounts"
+                  ? "Não foi possível atualizar a conta."
+                  : "Não foi possível atualizar a venda.",
+            },
+            { status: 500 },
+          );
         }
       },
       DELETE: async ({ request, params }) => {
-        const { hasAdminSession, isSameOriginMutation, clearAdminSessionCookie, deleteSale } =
-          await import("@/lib/backend/marketing-dashboard.server");
+        const {
+          hasAdminSession,
+          isSameOriginMutation,
+          clearAdminSessionCookie,
+          deleteAdminAccount,
+          deleteSale,
+        } = await import("@/lib/backend/marketing-dashboard.server");
         if (!hasAdminSession(request)) {
           if (params.action === "session") {
             return Response.json(
@@ -190,19 +202,37 @@ export const Route = createFileRoute("/api/admin/$action")({
             { headers: { "Set-Cookie": clearAdminSessionCookie(request) } },
           );
         }
-        if (params.action !== "sales") {
+        if (params.action !== "sales" && params.action !== "accounts") {
           return Response.json({ error: "Rota não encontrada." }, { status: 404 });
         }
 
         try {
+          if (params.action === "accounts") {
+            await deleteAdminAccount(await request.json());
+            return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
+          }
           await deleteSale(await request.json());
           return Response.json({ ok: true });
         } catch (error) {
           if (error instanceof Error && error.name === "ZodError") {
-            return Response.json({ error: "Venda inválida." }, { status: 400 });
+            return Response.json(
+              { error: params.action === "accounts" ? "Conta inválida." : "Venda inválida." },
+              { status: 400 },
+            );
           }
-          console.error("Could not delete marketing sale", error);
-          return Response.json({ error: "Não foi possível remover a venda." }, { status: 500 });
+          if (error instanceof Error && error.name === "AccountNotFoundError") {
+            return Response.json({ error: error.message }, { status: 404 });
+          }
+          console.error(`Could not delete marketing ${params.action}`, error);
+          return Response.json(
+            {
+              error:
+                params.action === "accounts"
+                  ? "Não foi possível excluir a conta."
+                  : "Não foi possível remover a venda.",
+            },
+            { status: 500 },
+          );
         }
       },
     },

@@ -42,6 +42,17 @@ describe("marketing dashboard admin session", () => {
     await expect(getApprovedAccountSession(request)).resolves.toBeNull();
   });
 
+  it("does not let an admin cookie override a present account cookie", async () => {
+    const adminCookie = createAdminSessionCookie("test-password", "admin", request);
+    const mixedSessionRequest = new Request("https://dashboard.example/api/dashboard", {
+      headers: {
+        cookie: `${adminCookie?.split(";")[0] ?? ""}; tigerbot_account=invalid`,
+      },
+    });
+
+    await expect(getApprovedAccountSession(mixedSessionRequest)).resolves.toBeNull();
+  });
+
   it("blocks repeated invalid logins and clears the limit after successful authentication", () => {
     for (let attempt = 0; attempt < 5; attempt += 1) recordAdminLoginFailure(request);
     expect(isAdminLoginBlocked(request)).toBe(true);

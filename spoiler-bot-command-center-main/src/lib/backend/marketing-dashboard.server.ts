@@ -253,11 +253,11 @@ export function clearAccountSessionCookie(request: Request) {
 }
 
 export async function getApprovedAccountSession(request: Request) {
-  if (hasAdminSession(request)) {
+  const token = cookieValue(request, ACCOUNT_COOKIE);
+  if (!token && hasAdminSession(request)) {
     return { id: "admin", name: "Admin", email: null, isAdmin: true };
   }
 
-  const token = cookieValue(request, ACCOUNT_COOKIE);
   const [accountId, timestamp, suppliedSignature] = token?.split(".") ?? [];
   if (
     !accountId ||
@@ -368,22 +368,70 @@ export async function getAdminAccount(id: string) {
   return data;
 }
 
-export async function reviewAccount(input: unknown) {
-  const review = z
-    .object({
-      id: z.string().uuid(),
-      status: z.enum(["approved", "rejected"]),
-    })
-    .parse(input);
+const accountUpdateSchema = z
+  .object({
+    id: z.string().uuid(),
+    name: z.string().trim().min(2).max(100).optional(),
+    email: z
+      .string()
+      .trim()
+      .email()
+      .max(254)
+      .transform((email) => email.toLowerCase())
+      .optional(),
+    status: z.enum(["pending", "approved", "rejected"]).optional(),
+  })
+  .refine(
+    (account) =>
+      account.name !== undefined || account.email !== undefined || account.status !== undefined,
+    "Informe pelo menos um campo para atualizar.",
+  );
+
+export async function updateAdminAccount(input: unknown) {
+  const account = accountUpdateSchema.parse(input);
+  const db = await database();
+
+  if (account.email) {
+    const { data: existing, error: existingError } = await db
+      .from("marketing_accounts")
+      .select("id")
+      .eq("email", account.email)
+      .maybeSingle();
+    asError(existingError, "check account email");
+    if (existing && existing.id !== account.id) throw new AccountConflictError();
+  }
+
+  const updates: {
+    name?: string;
+    email?: string;
+    status?: "pending" | "approved" | "rejected";
+    updated_at: string;
+  } = { updated_at: new Date().toISOString() };
+  if (account.name !== undefined) updates.name = account.name;
+  if (account.email !== undefined) updates.email = account.email;
+  if (account.status !== undefined) updates.status = account.status;
+
+  const { data, error } = await db
+    .from("marketing_accounts")
+    .update(updates)
+    .eq("id", account.id)
+    .select("id,name,email,status,created_at")
+    .single();
+  asError(error, "update account");
+  return data;
+}
+
+export async function deleteAdminAccount(input: unknown) {
+  const { id } = z.object({ id: z.string().uuid() }).parse(input);
   const db = await database();
   const { data, error } = await db
     .from("marketing_accounts")
-    .update({ status: review.status, updated_at: new Date().toISOString() })
-    .eq("id", review.id)
-    .select("id,name,email,status,created_at")
-    .single();
-  asError(error, "review account request");
-  return data;
+    .delete()
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
+  asError(error, "delete account");
+  if (!data) throw new AccountNotFoundError();
 }
 
 const regionSchema = z.enum(["br", "international"]);

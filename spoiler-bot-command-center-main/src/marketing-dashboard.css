@@ -1674,6 +1674,47 @@
   font-size: 10px;
 }
 
+.account-profile-actions {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.account-profile-actions svg,
+.account-delete-button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.account-delete-button {
+  display: inline-flex;
+  min-height: 35px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid rgba(235, 93, 122, 0.3);
+  border-radius: 9px;
+  background: rgba(99, 29, 49, 0.24);
+  padding: 0 12px;
+  color: #f08a9f;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    background 160ms ease;
+}
+
+.account-delete-button:hover {
+  border-color: rgba(235, 93, 122, 0.58);
+  background: rgba(119, 32, 57, 0.42);
+}
+
+.account-edit-form {
+  margin-top: 0;
+}
+
 .account-sale-form .admin-primary-button {
   padding: 0 14px;
 }

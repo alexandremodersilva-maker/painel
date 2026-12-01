@@ -73,6 +73,27 @@ export function AdminAccountsTab({
     setSelectedAccountId(id);
   }
 
+  async function removeAccount(id: string, name: string) {
+    if (
+      !window.confirm(
+        `Excluir a conta "${name}" e todos os dados vinculados? Esta ação não pode ser desfeita.`,
+      )
+    ) {
+      return;
+    }
+
+    try {
+      await api("/api/admin/accounts", {
+        method: "DELETE",
+        body: JSON.stringify({ id }),
+      });
+      if (selectedAccountId === id) selectAccount("");
+      await onSaved();
+    } catch (error) {
+      onError(error instanceof Error ? error.message : "Não foi possível excluir a conta.");
+    }
+  }
+
   function submitLookup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const id = accountIdDraft.trim();
@@ -191,6 +212,14 @@ export function AdminAccountsTab({
                         </button>
                       </>
                     )}
+                    <button
+                      type="button"
+                      aria-label={`Excluir conta ${account.name}`}
+                      title="Excluir conta e dados vinculados"
+                      onClick={() => void removeAccount(account.id, account.name)}
+                    >
+                      <Trash2 />
+                    </button>
                   </div>
                 </div>
               </article>
@@ -222,21 +251,14 @@ export function AdminAccountsTab({
           </div>
         ) : selectedAccount.data ? (
           <>
-            <section className="admin-sales-panel account-profile-card">
-              <div>
-                <p className="eyebrow">CONTA SELECIONADA</p>
-                <h2>{selectedAccount.data.name}</h2>
-                <p>{selectedAccount.data.email}</p>
-              </div>
-              <code>{selectedAccount.data.id}</code>
-              <span className={`admin-status ${selectedAccount.data.status}`}>
-                {selectedAccount.data.status === "approved"
-                  ? "Aprovada"
-                  : selectedAccount.data.status === "rejected"
-                    ? "Recusada"
-                    : "Pendente"}
-              </span>
-            </section>
+            <AccountEditor
+              account={selectedAccount.data}
+              onSaved={onSaved}
+              onError={onError}
+              onDelete={() =>
+                void removeAccount(selectedAccount.data.id, selectedAccount.data.name)
+              }
+            />
             <AccountSaleForm
               accountId={selectedAccount.data.id}
               onSaved={onSaved}
@@ -254,6 +276,115 @@ export function AdminAccountsTab({
         ) : null}
       </section>
     </div>
+  );
+}
+
+function AccountEditor({
+  account,
+  onSaved,
+  onError,
+  onDelete,
+}: {
+  account: AdminAccount;
+  onSaved: () => Promise<void>;
+  onError: (message: string) => void;
+  onDelete: () => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    setSaving(true);
+    try {
+      await api("/api/admin/accounts", {
+        method: "PATCH",
+        body: JSON.stringify({
+          id: account.id,
+          name: values.get("name"),
+          email: values.get("email"),
+          status: values.get("status"),
+        }),
+      });
+      await onSaved();
+      setEditing(false);
+    } catch (error) {
+      onError(error instanceof Error ? error.message : "Não foi possível editar a conta.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <section className="admin-sales-panel account-profile-card">
+        <div>
+          <p className="eyebrow">CONTA SELECIONADA</p>
+          <h2>{account.name}</h2>
+          <p>{account.email}</p>
+        </div>
+        <span className={`admin-status ${account.status}`}>
+          {account.status === "approved"
+            ? "Aprovada"
+            : account.status === "rejected"
+              ? "Recusada"
+              : "Pendente"}
+        </span>
+        <code>{account.id}</code>
+        <div className="account-profile-actions">
+          <button
+            type="button"
+            className="admin-secondary-button"
+            onClick={() => setEditing(!editing)}
+          >
+            <Pencil /> {editing ? "Cancelar edição" : "Editar conta"}
+          </button>
+          <button type="button" className="account-delete-button" onClick={onDelete}>
+            <Trash2 /> Excluir conta
+          </button>
+        </div>
+      </section>
+      {editing && (
+        <form
+          className="admin-form-card account-edit-form"
+          onSubmit={(event) => void submit(event)}
+        >
+          <div className="admin-form-heading">
+            <Pencil />
+            <div>
+              <h2>Editar esta conta</h2>
+              <p>As alterações são aplicadas somente à conta selecionada.</p>
+            </div>
+          </div>
+          <label>
+            Nome
+            <input name="name" defaultValue={account.name} minLength={2} maxLength={100} required />
+          </label>
+          <label>
+            E-mail
+            <input
+              name="email"
+              type="email"
+              defaultValue={account.email}
+              maxLength={254}
+              required
+            />
+          </label>
+          <label>
+            Status da conta
+            <select name="status" defaultValue={account.status}>
+              <option value="pending">Pendente</option>
+              <option value="approved">Aprovada</option>
+              <option value="rejected">Recusada</option>
+            </select>
+          </label>
+          <button className="admin-primary-button" type="submit" disabled={saving}>
+            <Check /> {saving ? "Salvando…" : "Salvar alterações"}
+          </button>
+        </form>
+      )}
+    </>
   );
 }
 
