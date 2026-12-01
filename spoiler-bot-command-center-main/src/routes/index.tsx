@@ -42,7 +42,7 @@ export const Route = createFileRoute("/")({
 
 const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const number = new Intl.NumberFormat("pt-BR");
-const sourceColors = ["#9333ea", "#06d6a0", "#168bff", "#9d63ff", "#22c55e"];
+const sourceColors = ["#38d99f", "#8c82ff", "#55b5ff", "#f0b84c", "#fb7185"];
 
 function DashboardPage() {
   const queryClient = useQueryClient();
@@ -449,33 +449,33 @@ function DashboardView({
                         >
                           <defs>
                             <linearGradient id="pix-fill" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="0%" stopColor="#9333ea" stopOpacity={0.28} />
-                              <stop offset="100%" stopColor="#9333ea" stopOpacity={0} />
+                              <stop offset="0%" stopColor="#8c82ff" stopOpacity={0.24} />
+                              <stop offset="100%" stopColor="#8c82ff" stopOpacity={0} />
                             </linearGradient>
                             <linearGradient id="sales-fill" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="0%" stopColor="#06d6a0" stopOpacity={0.2} />
-                              <stop offset="100%" stopColor="#06d6a0" stopOpacity={0} />
+                              <stop offset="0%" stopColor="#38d99f" stopOpacity={0.2} />
+                              <stop offset="100%" stopColor="#38d99f" stopOpacity={0} />
                             </linearGradient>
                           </defs>
-                          <CartesianGrid stroke="rgba(174, 170, 214, .12)" vertical />
+                          <CartesianGrid stroke="rgba(144, 177, 174, .13)" vertical />
                           <XAxis
                             dataKey="day"
                             tickFormatter={(value: string) => value.slice(8)}
-                            tick={{ fill: "#9998ae", fontSize: 11 }}
+                            tick={{ fill: "#859692", fontSize: 11 }}
                             axisLine={false}
                             tickLine={false}
                             minTickGap={24}
                           />
                           <YAxis
-                            tick={{ fill: "#9998ae", fontSize: 11 }}
+                            tick={{ fill: "#859692", fontSize: 11 }}
                             axisLine={false}
                             tickLine={false}
                             allowDecimals={false}
                           />
                           <Tooltip
                             contentStyle={{
-                              background: "#171426",
-                              border: "1px solid #302b45",
+                              background: "#111a1b",
+                              border: "1px solid #2a3a39",
                               borderRadius: 12,
                               color: "#f8f7ff",
                             }}
@@ -487,7 +487,7 @@ function DashboardView({
                             type="monotone"
                             dataKey="pixGenerated"
                             name="Pix gerados"
-                            stroke="#a855f7"
+                            stroke="#8c82ff"
                             strokeWidth={2.5}
                             fill="url(#pix-fill)"
                           />
@@ -495,7 +495,7 @@ function DashboardView({
                             type="monotone"
                             dataKey="confirmedPayments"
                             name="Pagamentos confirmados"
-                            stroke="#06d6a0"
+                            stroke="#38d99f"
                             strokeWidth={2.5}
                             fill="url(#sales-fill)"
                           />

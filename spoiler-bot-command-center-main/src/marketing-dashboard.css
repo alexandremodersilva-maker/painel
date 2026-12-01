@@ -1,13 +1,14 @@
 .marketing-app {
-  --dash-bg: #0c0a14;
-  --dash-card: #14111f;
-  --dash-border: #2a2639;
-  --dash-muted: #a4a0b7;
+  --dash-bg: #080d0f;
+  --dash-card: #101719;
+  --dash-border: rgba(144, 177, 174, 0.15);
+  --dash-muted: #91a09f;
   min-height: 100dvh;
   display: flex;
   color: #f7f5ff;
   background:
-    radial-gradient(ellipse at 68% -12%, rgba(108, 38, 173, 0.13), transparent 38%), var(--dash-bg);
+    radial-gradient(ellipse at 74% -16%, rgba(14, 190, 133, 0.11), transparent 36%),
+    radial-gradient(ellipse at 14% 82%, rgba(31, 113, 92, 0.07), transparent 34%), var(--dash-bg);
   font-family: Inter, "DM Sans", ui-sans-serif, system-ui, sans-serif;
 }
 
@@ -20,8 +21,9 @@
   flex: 0 0 220px;
   flex-direction: column;
   border-right: 1px solid var(--dash-border);
-  background: rgba(10, 8, 17, 0.93);
-  padding: 18px 14px;
+  background: rgba(8, 13, 15, 0.88);
+  padding: 22px 15px;
+  backdrop-filter: blur(18px);
 }
 
 .marketing-brand {
@@ -46,7 +48,7 @@
 }
 
 .marketing-brand strong {
-  color: #d7a2ff;
+  color: #e7f8f2;
   font-size: 15px;
   font-style: italic;
   font-weight: 900;
@@ -55,15 +57,15 @@
 
 .marketing-brand small {
   margin-top: 3px;
-  color: #aaa4bb;
+  color: #82938f;
   font-size: 8px;
   letter-spacing: 0.08em;
 }
 
 .marketing-nav {
   display: grid;
-  gap: 7px;
-  margin-top: 12px;
+  gap: 6px;
+  margin-top: 16px;
 }
 
 .marketing-nav a {
@@ -71,9 +73,10 @@
   min-height: 42px;
   align-items: center;
   gap: 12px;
-  border-radius: 11px;
-  padding: 0 11px;
-  color: #c4bfd2;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 0 12px;
+  color: #9eadaa;
   font-size: 12px;
   font-weight: 500;
   text-decoration: none;
@@ -84,8 +87,12 @@
 
 .marketing-nav a:hover,
 .marketing-nav a.active {
-  background: linear-gradient(110deg, #6425c6, #48149d);
-  color: #fff;
+  border-color: rgba(34, 211, 153, 0.2);
+  background: linear-gradient(110deg, rgba(20, 167, 120, 0.2), rgba(15, 106, 81, 0.11));
+  color: #caffeb;
+  box-shadow:
+    inset 3px 0 #25d59a,
+    0 8px 24px rgba(0, 0, 0, 0.16);
 }
 
 .marketing-nav svg {
@@ -100,7 +107,7 @@
   margin-top: auto;
   border-top: 1px solid var(--dash-border);
   padding: 14px 5px 0;
-  color: #9791a7;
+  color: #7f918c;
   font-size: 10px;
   line-height: 1.5;
 }
@@ -111,15 +118,15 @@
   height: 7px;
   flex: 0 0 7px;
   border-radius: 50%;
-  background: #10c989;
-  box-shadow: 0 0 10px rgba(16, 201, 137, 0.48);
+  background: #25d59a;
+  box-shadow: 0 0 12px rgba(37, 213, 154, 0.65);
 }
 
 .marketing-main {
   width: min(100%, 1700px);
   min-width: 0;
   margin: 0 auto;
-  padding: 24px clamp(18px, 2.4vw, 42px) 18px;
+  padding: 26px clamp(20px, 3vw, 48px) 22px;
 }
 
 .marketing-header {
@@ -128,14 +135,16 @@
   align-items: center;
   justify-content: space-between;
   gap: 18px;
-  margin-bottom: 20px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid rgba(144, 177, 174, 0.1);
+  padding-bottom: 17px;
 }
 
 .marketing-welcome .eyebrow,
 .admin-title .eyebrow,
 .admin-login-card .eyebrow {
   margin: 0 0 5px;
-  color: #9c62e8;
+  color: #39d6a2;
   font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.16em;
@@ -143,7 +152,7 @@
 
 .marketing-welcome h1 {
   margin: 0;
-  font-size: clamp(20px, 2vw, 25px);
+  font-size: clamp(23px, 2.3vw, 31px);
   font-weight: 750;
   letter-spacing: -0.04em;
 }
@@ -151,7 +160,7 @@
 .marketing-welcome > p:last-child {
   margin: 4px 0 0;
   color: var(--dash-muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .marketing-header-actions {
@@ -166,10 +175,20 @@
   height: 35px;
   place-items: center;
   border: 1px solid var(--dash-border);
-  border-radius: 10px;
-  background: #15121f;
-  color: #c4bfd2;
+  border-radius: 12px;
+  background: rgba(17, 26, 27, 0.88);
+  color: #b6c8c1;
+  transition:
+    border-color 160ms ease,
+    color 160ms ease,
+    background 160ms ease;
   cursor: pointer;
+}
+
+.user-logout:hover {
+  border-color: rgba(37, 213, 154, 0.4);
+  background: rgba(21, 54, 45, 0.72);
+  color: #54e6b2;
 }
 
 .user-logout svg {
@@ -183,16 +202,17 @@
   align-items: center;
   gap: 9px;
   border: 1px solid var(--dash-border);
-  border-radius: 11px;
-  background: rgba(20, 17, 31, 0.92);
-  padding: 0 10px;
-  color: #d5d0e0;
+  border-radius: 12px;
+  background: rgba(17, 26, 27, 0.84);
+  padding: 0 12px;
+  color: #c4d2cc;
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.025);
 }
 
 .period-picker svg {
   width: 15px;
   height: 15px;
-  color: #b7a2d4;
+  color: #48d8a6;
 }
 
 .period-picker select {
@@ -206,42 +226,80 @@
 }
 
 .period-picker option {
-  background: #171426;
+  background: #111a1b;
 }
 
 .metric-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  gap: 13px;
 }
 
 .metric-card {
   position: relative;
   display: flex;
-  min-height: 116px;
+  min-height: 132px;
   align-items: flex-start;
-  gap: 12px;
+  gap: 13px;
   overflow: hidden;
   border: 1px solid var(--dash-border);
-  border-radius: 15px;
-  background: linear-gradient(135deg, rgba(42, 24, 70, 0.86), rgba(19, 16, 30, 0.97));
-  padding: 17px 15px;
+  border-radius: 17px;
+  background:
+    radial-gradient(circle at 100% 0, rgba(39, 208, 151, 0.08), transparent 45%),
+    linear-gradient(145deg, rgba(19, 29, 29, 0.96), rgba(13, 19, 20, 0.98));
+  padding: 19px 17px;
+  box-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.18),
+    inset 0 1px rgba(255, 255, 255, 0.035);
+  animation: dashboard-rise 420ms ease both;
+  transition:
+    border-color 180ms ease,
+    transform 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.metric-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(96, 188, 155, 0.3);
+  box-shadow:
+    0 18px 38px rgba(0, 0, 0, 0.27),
+    0 0 28px rgba(25, 187, 131, 0.06);
+}
+
+.metric-card:nth-child(2) {
+  animation-delay: 45ms;
+}
+
+.metric-card:nth-child(3) {
+  animation-delay: 90ms;
+}
+
+.metric-card:nth-child(4) {
+  animation-delay: 135ms;
 }
 
 .metric-card.green {
-  background: linear-gradient(135deg, rgba(7, 74, 56, 0.72), rgba(17, 24, 31, 0.97));
+  background:
+    radial-gradient(circle at 100% 0, rgba(25, 218, 153, 0.12), transparent 45%),
+    linear-gradient(145deg, rgba(14, 37, 31, 0.96), rgba(13, 19, 20, 0.98));
 }
 
 .metric-card.amber {
-  background: linear-gradient(135deg, rgba(86, 59, 11, 0.64), rgba(25, 21, 28, 0.97));
+  background:
+    radial-gradient(circle at 100% 0, rgba(240, 184, 76, 0.1), transparent 45%),
+    linear-gradient(145deg, rgba(37, 31, 20, 0.96), rgba(18, 19, 19, 0.98));
 }
 
 .metric-card.blue {
-  background: linear-gradient(135deg, rgba(18, 54, 105, 0.75), rgba(17, 20, 32, 0.97));
+  background:
+    radial-gradient(circle at 100% 0, rgba(74, 156, 255, 0.11), transparent 45%),
+    linear-gradient(145deg, rgba(18, 31, 42, 0.96), rgba(13, 19, 20, 0.98));
 }
 
 .metric-card.mint {
-  background: linear-gradient(135deg, rgba(7, 68, 51, 0.75), rgba(17, 25, 30, 0.97));
+  background:
+    radial-gradient(circle at 100% 0, rgba(25, 218, 153, 0.12), transparent 45%),
+    linear-gradient(145deg, rgba(14, 37, 31, 0.96), rgba(13, 19, 20, 0.98));
 }
 
 .metric-icon {
@@ -251,14 +309,14 @@
   flex: 0 0 37px;
   place-items: center;
   border-radius: 12px;
-  background: rgba(159, 78, 244, 0.21);
-  color: #b567ff;
+  background: rgba(31, 194, 139, 0.14);
+  color: #45d9a6;
 }
 
 .green .metric-icon,
 .mint .metric-icon {
-  background: rgba(10, 199, 144, 0.18);
-  color: #14d6a0;
+  background: rgba(10, 199, 144, 0.16);
+  color: #34dfa8;
 }
 
 .amber .metric-icon {
@@ -267,8 +325,8 @@
 }
 
 .blue .metric-icon {
-  background: rgba(30, 124, 255, 0.21);
-  color: #4a9cff;
+  background: rgba(30, 124, 255, 0.16);
+  color: #62adff;
 }
 
 .metric-icon svg {
@@ -277,15 +335,15 @@
 }
 
 .metric-card p {
-  margin: 0 0 3px;
-  color: #d2cede;
-  font-size: 11px;
+  margin: 0 0 5px;
+  color: #aebdb8;
+  font-size: 12px;
 }
 
 .metric-card strong {
   display: block;
   overflow: hidden;
-  font-size: clamp(18px, 2.1vw, 26px);
+  font-size: clamp(21px, 2.35vw, 30px);
   font-weight: 800;
   letter-spacing: -0.04em;
   text-overflow: ellipsis;
@@ -296,9 +354,10 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  margin-top: 6px;
-  color: #18d694;
+  margin-top: 8px;
+  color: #64d9ae;
   font-size: 10px;
+  line-height: 1.4;
 }
 
 .metric-card small svg {
@@ -314,7 +373,7 @@
   height: 19px;
   align-items: flex-end;
   gap: 3px;
-  opacity: 0.65;
+  opacity: 0.32;
 }
 
 .metric-spark i {
@@ -353,23 +412,38 @@
 .dashboard-middle {
   display: grid;
   grid-template-columns: minmax(0, 1.85fr) minmax(270px, 1fr);
-  gap: 14px;
-  margin-top: 15px;
+  gap: 16px;
+  margin-top: 16px;
 }
 
 .dashboard-bottom {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1.15fr);
-  gap: 14px;
-  margin-top: 15px;
+  gap: 16px;
+  margin-top: 16px;
 }
 
 .panel {
   min-width: 0;
   border: 1px solid var(--dash-border);
-  border-radius: 15px;
-  background: linear-gradient(145deg, rgba(22, 19, 34, 0.98), rgba(16, 14, 25, 0.98));
-  padding: 15px;
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse at 100% 0, rgba(42, 122, 96, 0.06), transparent 40%),
+    linear-gradient(150deg, rgba(17, 25, 26, 0.97), rgba(11, 17, 18, 0.99));
+  padding: 18px;
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.16),
+    inset 0 1px rgba(255, 255, 255, 0.025);
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.panel:hover {
+  border-color: rgba(96, 188, 155, 0.25);
+  box-shadow:
+    0 18px 40px rgba(0, 0, 0, 0.22),
+    0 0 30px rgba(25, 187, 131, 0.035);
 }
 
 .performance-panel,
@@ -386,7 +460,7 @@
 
 .panel-heading > span {
   display: grid;
-  color: #a85cff;
+  color: #44d8a5;
 }
 
 .panel-heading > span svg {
@@ -396,15 +470,15 @@
 
 .panel-heading h2 {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
 
 .panel-heading small {
   margin-left: auto;
-  color: #9c96aa;
-  font-size: 9px;
+  color: #82938f;
+  font-size: 10px;
 }
 
 .chart-legend {
@@ -412,7 +486,7 @@
   justify-content: flex-end;
   gap: 16px;
   margin-top: 14px;
-  color: #c4bfd0;
+  color: #a8b8b2;
   font-size: 10px;
 }
 
@@ -429,10 +503,10 @@
 }
 
 .legend-purple {
-  background: #a855f7;
+  background: #8c82ff;
 }
 .legend-green {
-  background: #06d6a0;
+  background: #38d99f;
 }
 
 .performance-chart {
@@ -462,8 +536,8 @@
   height: 28px;
   place-items: center;
   border-radius: 9px;
-  background: rgba(146, 54, 226, 0.2);
-  color: #b05df5;
+  background: rgba(31, 194, 139, 0.14);
+  color: #44d8a5;
 }
 
 .conversion-icon.blue {
@@ -486,18 +560,18 @@
   height: 5px;
   overflow: hidden;
   border-radius: 8px;
-  background: #2a2538;
+  background: rgba(132, 157, 151, 0.17);
 }
 
 .conversion-track i {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #812fe1, #c16aff);
+  background: linear-gradient(90deg, #17a978, #54e3b1);
 }
 
 .conversion-icon.blue ~ .conversion-track i {
-  background: linear-gradient(90deg, #176de0, #54b5ff);
+  background: linear-gradient(90deg, #2776ce, #55c5ff);
 }
 
 .conversion-note {
@@ -569,8 +643,21 @@
   padding: 0 5px 0 0;
   list-style: none;
   overscroll-behavior: contain;
-  scrollbar-color: #514765 transparent;
+  scrollbar-color: #3d7460 transparent;
   scrollbar-width: thin;
+}
+
+.recent-sales::-webkit-scrollbar {
+  width: 6px;
+}
+
+.recent-sales::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: #3d7460;
+}
+
+.recent-sales::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .recent-sales li {
@@ -579,7 +666,12 @@
   align-items: center;
   gap: 9px;
   border-bottom: 1px solid rgba(58, 52, 73, 0.48);
-  padding: 7px 0;
+  padding: 9px 5px 9px 0;
+  transition: background 160ms ease;
+}
+
+.recent-sales li:hover {
+  background: rgba(61, 116, 96, 0.08);
 }
 
 .recent-sales li:last-child {
@@ -593,8 +685,8 @@
   flex: 0 0 22px;
   place-items: center;
   border-radius: 50%;
-  background: rgba(15, 194, 131, 0.18);
-  color: #11d294;
+  background: rgba(15, 194, 131, 0.15);
+  color: #37daa4;
 }
 
 .sale-status.pending {
@@ -623,7 +715,7 @@
 
 .sale-description small {
   overflow: hidden;
-  color: #9993a8;
+  color: #83938e;
   font-size: 9px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -631,7 +723,7 @@
 
 .recent-sales li > b {
   margin-left: auto;
-  color: #25d99b;
+  color: #52e0ad;
   font-size: 10px;
   white-space: nowrap;
 }
@@ -640,10 +732,10 @@
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  border-bottom: 1px solid rgba(58, 52, 73, 0.48);
-  padding: 12px 0;
-  color: #bbb5c9;
-  font-size: 10px;
+  border-bottom: 1px solid rgba(144, 177, 174, 0.11);
+  padding: 13px 0;
+  color: #a4b3ad;
+  font-size: 11px;
 }
 
 .finance-row strong {
@@ -657,9 +749,9 @@
   justify-content: space-between;
   gap: 10px;
   margin-top: 12px;
-  border: 1px solid rgba(12, 177, 124, 0.22);
-  border-radius: 11px;
-  background: linear-gradient(100deg, rgba(8, 91, 67, 0.42), rgba(9, 57, 48, 0.45));
+  border: 1px solid rgba(12, 177, 124, 0.24);
+  border-radius: 13px;
+  background: linear-gradient(100deg, rgba(8, 91, 67, 0.28), rgba(9, 57, 48, 0.2));
   padding: 12px;
 }
 
@@ -720,7 +812,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 16px 2px 4px;
-  color: #938da2;
+  color: #82938f;
   font-size: 10px;
 }
 
@@ -732,7 +824,7 @@
 }
 
 .marketing-footer a {
-  color: #c193ff;
+  color: #55dbaa;
   text-decoration: none;
 }
 
@@ -747,6 +839,17 @@
     radial-gradient(ellipse at 50% -18%, rgba(116, 35, 183, 0.2), transparent 45%), #0c0a14;
   color: #f7f5ff;
   font-family: Inter, "DM Sans", ui-sans-serif, system-ui, sans-serif;
+}
+
+@keyframes dashboard-rise {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .account-access-page {
@@ -1856,7 +1959,7 @@
   }
 
   .metric-card {
-    min-height: 103px;
+    min-height: 120px;
     gap: 8px;
     padding: 13px 10px;
   }
@@ -2010,5 +2113,21 @@
   .approval-row .admin-row-actions {
     grid-column: 1 / -1;
     justify-self: end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .metric-card {
+    animation: none;
+    transition: none;
+  }
+
+  .metric-card:hover {
+    transform: none;
+  }
+
+  .panel,
+  .user-logout {
+    transition: none;
   }
 }
