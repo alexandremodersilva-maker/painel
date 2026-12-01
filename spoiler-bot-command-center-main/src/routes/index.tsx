@@ -1,453 +1,731 @@
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowDownRight,
-  ArrowRight,
   ArrowUpRight,
-  Bot,
-  Check,
-  CreditCard,
-  Crown,
-  type LucideIcon,
+  BadgeCheck,
+  CalendarDays,
+  ChartNoAxesCombined,
+  DollarSign,
+  Globe2,
+  LayoutDashboard,
+  LogOut,
   LockKeyhole,
-  MessageCircle,
-  Zap,
+  Megaphone,
+  MousePointer2,
+  ShoppingCart,
+  ShieldCheck,
+  UserPlus,
 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
-import { publicCommunityStats, publicSiteSettings } from "@/lib/admin.functions";
+import { useState, type FormEvent, type ReactNode } from "react";
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import type { DashboardData } from "@/lib/marketing-dashboard.types";
 
 export const Route = createFileRoute("/")({
   ssr: false,
   head: () => ({
     meta: [
-      { title: "TigerBot — Venda no Telegram sem complicação" },
-      {
-        name: "description",
-        content:
-          "Automatize vendas, pagamentos via Pix e entrega de acesso VIP no Telegram em um só painel.",
-      },
-      { property: "og:title", content: "TigerBot — Venda no Telegram sem complicação" },
-      {
-        property: "og:description",
-        content:
-          "Automatize vendas, pagamentos via Pix e entrega de acesso VIP no Telegram em um só painel.",
-      },
+      { title: "Dashboard | TigerBot" },
+      { name: "description", content: "Acompanhe seus resultados de marketing em tempo real." },
+      { name: "robots", content: "noindex,nofollow" },
     ],
   }),
-  beforeLoad: async () => {
-    const { data } = await supabase.auth.getSession();
-    if (data.session) throw redirect({ to: "/dashboard" });
-  },
-  component: LandingPage,
+  component: DashboardPage,
 });
 
-const features = [
-  {
-    icon: Bot,
-    title: "Bots trabalhando por você",
-    description: "Organize seus bots, planos e clientes em um painel feito para sua operação.",
-  },
-  {
-    icon: CreditCard,
-    title: "Pix e pagamentos automáticos",
-    description: "Receba, acompanhe cada venda e libere o acesso sem trabalho manual.",
-  },
-  {
-    icon: Crown,
-    title: "Crescimento com transparência",
-    description: "Acompanhe resultados e dispute posições no ranking com vendas aprovadas reais.",
-  },
-];
+const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const number = new Intl.NumberFormat("pt-BR");
+const sourceColors = ["#9333ea", "#06d6a0", "#168bff", "#9d63ff", "#22c55e"];
 
-function LandingPage() {
-  const settingsFn = useServerFn(publicSiteSettings);
-  const statsFn = useServerFn(publicCommunityStats);
-  const settings = useQuery({
-    queryKey: ["public-site-settings"],
-    queryFn: () => settingsFn(),
-    staleTime: 60_000,
+function DashboardPage() {
+  const queryClient = useQueryClient();
+  const session = useQuery({
+    queryKey: ["account-session"],
+    queryFn: async () => {
+      const response = await fetch("/api/account/session", { cache: "no-store" });
+      if (response.status === 401) return { status: "signedOut" as const };
+      if (!response.ok) throw new Error("Não foi possível verificar sua aprovação.");
+      return (await response.json()) as {
+        status: "approved";
+        name: string;
+        isAdmin: boolean;
+      };
+    },
+    retry: false,
   });
-  const stats = useQuery({
-    queryKey: ["public-community-stats"],
-    queryFn: () => statsFn(),
-    staleTime: 60_000,
-  });
+
+  if (session.isPending) {
+    return (
+      <main className="account-access-page">
+        <p>Verificando seu acesso…</p>
+      </main>
+    );
+  }
+  if (session.isError) {
+    return (
+      <main className="account-access-page">
+        <div className="account-access-card">
+          <LockKeyhole />
+          <h1>Não foi possível abrir o painel</h1>
+          <p role="alert">{session.error.message}</p>
+          <button
+            type="button"
+            className="admin-primary-button"
+            onClick={() => void session.refetch()}
+          >
+            Tentar novamente
+          </button>
+        </div>
+      </main>
+    );
+  }
+  if (session.data.status === "signedOut") {
+    return (
+      <AccountAccess
+        onAuthenticated={() => queryClient.invalidateQueries({ queryKey: ["account-session"] })}
+      />
+    );
+  }
+
+  const approvedSession = session.data;
+  return (
+    <DashboardView
+      accountName={approvedSession.name}
+      isAdmin={approvedSession.isAdmin}
+      onLogout={async () => {
+        const path = approvedSession.isAdmin ? "/api/admin/session" : "/api/account/session";
+        const response = await fetch(path, {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+        });
+        if (!response.ok) throw new Error("Não foi possível encerrar a sessão.");
+        await queryClient.invalidateQueries({ queryKey: ["account-session"] });
+      }}
+    />
+  );
+}
+
+function AccountAccess({ onAuthenticated }: { onAuthenticated: () => void | Promise<void> }) {
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const [notice, setNotice] = useState<"pending" | "rejected" | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    const formData = new FormData(event.currentTarget);
+    const password = String(formData.get("password") ?? "");
+    if (mode === "register" && password !== formData.get("confirmPassword")) {
+      setError("As senhas não conferem.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const response = await fetch(
+        mode === "register" ? "/api/account/register" : "/api/account/session",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: formData.get("name"),
+            email: formData.get("email"),
+            password,
+          }),
+        },
+      );
+      const result = (await response.json()) as { status?: string; error?: string };
+      if (response.status === 403 && result.status === "pending") {
+        setNotice("pending");
+        return;
+      }
+      if (response.status === 403 && result.status === "rejected") {
+        setNotice("rejected");
+        return;
+      }
+      if (!response.ok) throw new Error(result.error ?? "Não foi possível concluir o acesso.");
+      if (mode === "register") {
+        setNotice("pending");
+        return;
+      }
+      await onAuthenticated();
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "Não foi possível concluir.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
-    <main className="landing-page relative min-h-dvh overflow-hidden text-foreground">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -left-48 -top-56 size-[34rem] rounded-full bg-primary/15 blur-[120px] animate-blob"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -right-52 top-56 size-[32rem] rounded-full bg-aurora-2/10 blur-[130px] animate-blob [animation-delay:-5s]"
-      />
-
-      <header className="landing-header relative z-10 mx-auto flex max-w-7xl items-center justify-between gap-5 px-5 py-5 sm:px-8 lg:px-10">
-        <Link to="/" aria-label="TigerBot — início" className="landing-brand rounded-xl">
-          <img
-            src="/tigerbot-brand-horizontal.png"
-            alt="TigerBot"
-            className="h-10 w-auto object-contain"
-          />
-        </Link>
-        <nav className="ml-auto hidden items-center gap-8 text-sm text-muted-foreground md:flex">
-          <a href="#recursos" className="transition-colors hover:text-foreground">
-            Recursos
-          </a>
-          <a href="#taxas" className="transition-colors hover:text-foreground">
-            Taxas
-          </a>
-          <a href="#comunidade" className="transition-colors hover:text-foreground">
-            Comunidade
-          </a>
-        </nav>
-        <div className="flex items-center gap-2 sm:gap-3">
-          <Link
-            to="/auth"
-            search={{ mode: "signin" }}
-            className="rounded-xl px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground sm:px-4"
-          >
-            Entrar
-          </Link>
-          <Link
-            to="/auth"
-            search={{ mode: "signup" }}
-            className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/20 transition hover:-translate-y-0.5 hover:shadow-primary/30 sm:px-5"
-          >
-            Criar conta <ArrowUpRight className="size-4" />
-          </Link>
-        </div>
-      </header>
-
-      <section className="relative z-10 mx-auto grid max-w-7xl items-center gap-14 px-5 pb-20 pt-12 sm:px-8 sm:pt-20 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16 lg:px-10 lg:pb-28 lg:pt-24">
-        <div className="animate-rise">
-          <div className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/[0.08] px-3.5 py-2 text-xs font-medium text-primary">
-            <span className="relative flex size-2">
-              <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-50" />
-              <span className="relative inline-flex size-2 rounded-full bg-primary" />
-            </span>
-            AUTOMAÇÃO DE VENDAS PARA TELEGRAM
+    <main className="account-access-page">
+      <section className="account-access-card">
+        <img src="/tigerbot-logo.png" alt="TigerBot" />
+        <p className="eyebrow">PAINEL DE RESULTADOS</p>
+        <h1>
+          {notice
+            ? "Cadastro em análise"
+            : mode === "register"
+              ? "Criar conta"
+              : "Entrar no painel"}
+        </h1>
+        {notice ? (
+          <div className={`account-notice ${notice}`} role="status">
+            <ShieldCheck />
+            <p>
+              {notice === "pending"
+                ? "Recebemos seu cadastro. O acesso será liberado depois da aprovação do administrador."
+                : "Esse cadastro não foi aprovado. Fale com o administrador para solicitar uma nova análise."}
+            </p>
+            <button type="button" onClick={() => setNotice(null)}>
+              Voltar para entrada
+            </button>
           </div>
-          <h1 className="mt-7 max-w-3xl text-5xl font-bold leading-[0.98] tracking-[-0.06em] sm:text-6xl lg:text-7xl">
-            Venda no Telegram.
-            <span className="mt-3 block bg-gradient-to-r from-primary via-aurora-2 to-primary bg-clip-text pb-2 text-transparent">
-              Sem virar refém da operação.
-            </span>
-          </h1>
-          <p className="mt-6 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8">
-            Bots, planos, Pix e entrega de acesso VIP em um só painel. Você cuida do crescimento; o
-            TigerBot mantém a operação em movimento.
-          </p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Link
-              to="/auth"
-              search={{ mode: "signup" }}
-              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-xl shadow-primary/20 transition hover:-translate-y-0.5"
-            >
-              Começar agora <ArrowRight className="size-4" />
-            </Link>
-            <a
-              href="#recursos"
-              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-border bg-card/60 px-6 text-sm font-medium transition hover:border-primary/40 hover:bg-card"
-            >
-              Explorar recursos <ArrowDownRight className="size-4" />
-            </a>
-          </div>
-          <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
-            {["Bots em um só lugar", "Pix automatizado", "Vendas em tempo real"].map((item) => (
-              <span key={item} className="inline-flex items-center gap-1.5">
-                <Check className="size-3.5 text-primary" /> {item}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        <div
-          className="relative mx-auto w-full max-w-[34rem] animate-rise"
-          style={{ animationDelay: "120ms" }}
-        >
-          <div aria-hidden className="absolute inset-10 rounded-[2rem] bg-primary/20 blur-[80px]" />
-          <div className="relative overflow-hidden rounded-[1.75rem] border border-white/10 bg-card/90 p-4 shadow-2xl shadow-black/30 backdrop-blur-xl sm:p-6">
-            <div className="flex items-center justify-between gap-4 border-b border-border/70 pb-4">
-              <div className="flex items-center gap-3">
-                <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                  <Zap className="size-5" />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold">Central de operações</p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">Tudo conectado em um lugar</p>
-                </div>
-              </div>
-              <span className="rounded-full border border-primary/25 bg-primary/[0.08] px-2.5 py-1 text-[10px] font-semibold text-primary">
-                TIGERBOT · AO VIVO
-              </span>
-            </div>
-
-            <div className="mt-5 grid grid-cols-2 gap-3">
-              <PreviewCard
-                icon={Bot}
-                title="Bots conectados"
-                detail="Configuração em um só lugar"
-              />
-              <PreviewCard
-                icon={CreditCard}
-                title="Cobranças"
-                detail="Pix e acesso automatizados"
-              />
-            </div>
-
-            <div className="landing-chart mt-3 overflow-hidden rounded-2xl p-4 sm:p-5">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-[10px] font-semibold tracking-[0.16em] text-muted-foreground">
-                    PRÉVIA ILUSTRATIVA
-                  </p>
-                  <p className="mt-1 text-sm font-semibold">Atividade ao longo do tempo</p>
-                </div>
-                <span className="rounded-full border border-primary/20 bg-primary/[0.08] px-2.5 py-1 text-[10px] font-medium text-primary">
-                  Painel
-                </span>
-              </div>
-              <svg
-                aria-label="Gráfico ilustrativo de atividade"
-                role="img"
-                viewBox="0 0 520 132"
-                className="mt-3 h-28 w-full overflow-visible sm:h-32"
-                preserveAspectRatio="none"
+        ) : (
+          <>
+            <p className="account-access-description">
+              {mode === "register"
+                ? "Crie seu acesso. A conta fica aguardando aprovação do administrador."
+                : "Entre com a conta que já foi aprovada pelo administrador."}
+            </p>
+            <div className="account-access-tabs" role="tablist" aria-label="Acesso à conta">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "login"}
+                className={mode === "login" ? "active" : ""}
+                onClick={() => {
+                  setMode("login");
+                  setError("");
+                }}
               >
-                <defs>
-                  <linearGradient id="landing-chart-fill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="var(--primary)" stopOpacity="0.28" />
-                    <stop offset="100%" stopColor="var(--primary)" stopOpacity="0" />
-                  </linearGradient>
-                </defs>
-                <path
-                  d="M0 22H520M0 62H520M0 102H520"
-                  stroke="var(--border)"
-                  strokeDasharray="3 7"
-                />
-                <path
-                  d="M0 106C35 99 40 77 78 84S125 94 156 66 203 77 235 59 276 68 309 42 356 55 388 33 434 43 463 22 496 31 520 14V132H0Z"
-                  fill="url(#landing-chart-fill)"
-                />
-                <path
-                  className="landing-chart__line"
-                  d="M0 106C35 99 40 77 78 84S125 94 156 66 203 77 235 59 276 68 309 42 356 55 388 33 434 43 463 22 496 31 520 14"
-                  fill="none"
-                  stroke="var(--primary)"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                />
-                <circle
-                  className="landing-chart__dot"
-                  cx="520"
-                  cy="14"
-                  r="5"
-                  fill="var(--primary)"
-                />
-              </svg>
+                Entrar
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "register"}
+                className={mode === "register" ? "active" : ""}
+                onClick={() => {
+                  setMode("register");
+                  setError("");
+                }}
+              >
+                Criar conta
+              </button>
             </div>
-
-            <div className="mt-3 rounded-2xl border border-border/70 bg-background/60 p-4 sm:p-5">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-xs font-medium text-muted-foreground">COMUNIDADE TIGERBOT</p>
-                  <p className="mt-1 text-lg font-semibold">Criadores em movimento</p>
-                </div>
-                <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                  <MessageCircle className="size-5" />
-                </div>
-              </div>
-              <div className="mt-5 flex items-end justify-between gap-3">
-                <div>
-                  <p className="text-3xl font-bold tracking-tight">
-                    {stats.isPending
-                      ? "..."
-                      : stats.error
-                        ? "—"
-                        : stats.data.userCount.toLocaleString("pt-BR")}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">contas reais cadastradas</p>
-                </div>
-                <div className="text-right">
-                  <p className="text-sm font-semibold text-primary">
-                    {settings.data?.community_goal.toLocaleString("pt-BR") ?? "—"}
-                  </p>
-                  <p className="mt-1 text-[11px] text-muted-foreground">meta da comunidade</p>
-                </div>
-              </div>
-              {stats.error && (
-                <p role="alert" className="mt-3 text-xs text-destructive">
-                  Não foi possível carregar a contagem real de contas.
-                </p>
-              )}
-              {stats.data && settings.data && (
-                <div
-                  className="mt-4 h-1.5 overflow-hidden rounded-full bg-muted"
-                  aria-label={`Meta de ${settings.data.community_goal.toLocaleString("pt-BR")} contas`}
-                >
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-primary to-aurora-2"
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        (stats.data.userCount / settings.data.community_goal) * 100,
-                      )}%`,
-                    }}
+            <form className="account-access-form" onSubmit={(event) => void submit(event)}>
+              {mode === "register" && (
+                <label>
+                  Nome
+                  <input
+                    name="name"
+                    type="text"
+                    autoComplete="name"
+                    minLength={2}
+                    maxLength={100}
+                    required
                   />
-                </div>
+                </label>
               )}
-            </div>
-
-            <div className="mt-3 flex items-center gap-3 rounded-xl border border-primary/15 bg-primary/[0.06] p-3.5">
-              <LockKeyhole className="size-4 shrink-0 text-primary" />
-              <p className="text-xs leading-5 text-muted-foreground">
-                Seus dados e pagamentos protegidos em um painel simples de usar.
-              </p>
-            </div>
-            {settings.error && (
-              <p role="alert" className="mt-3 text-xs text-destructive">
-                Não foi possível carregar as configurações públicas da comunidade.
-              </p>
-            )}
-          </div>
-          <div className="absolute -bottom-5 -left-5 hidden rounded-2xl border border-white/10 bg-card p-3 shadow-xl sm:block">
-            <div className="flex items-center gap-2.5">
-              <div className="flex size-9 items-center justify-center rounded-xl bg-aurora-2/10 text-aurora-2">
-                <Zap className="size-4" />
-              </div>
-              <div>
-                <p className="text-xs font-semibold">Automação inteligente</p>
-                <p className="mt-0.5 text-[10px] text-muted-foreground">
-                  Menos tarefas. Mais foco.
+              <label>
+                E-mail
+                <input name="email" type="email" autoComplete="email" maxLength={254} required />
+              </label>
+              <label>
+                Senha
+                <input
+                  name="password"
+                  type="password"
+                  autoComplete={mode === "register" ? "new-password" : "current-password"}
+                  minLength={mode === "register" ? 8 : 1}
+                  maxLength={128}
+                  required
+                />
+              </label>
+              {mode === "register" && (
+                <label>
+                  Confirmar senha
+                  <input
+                    name="confirmPassword"
+                    type="password"
+                    autoComplete="new-password"
+                    minLength={8}
+                    maxLength={128}
+                    required
+                  />
+                </label>
+              )}
+              {error && (
+                <p className="admin-error" role="alert">
+                  {error}
                 </p>
-              </div>
-            </div>
-          </div>
-        </div>
+              )}
+              <button className="admin-primary-button" type="submit" disabled={busy}>
+                {mode === "register" ? <UserPlus /> : <LockKeyhole />}
+                {busy ? "Aguarde…" : mode === "register" ? "Enviar cadastro" : "Entrar"}
+              </button>
+            </form>
+          </>
+        )}
+        <Link to="/admin" className="account-admin-link">
+          Acesso do administrador
+        </Link>
       </section>
-
-      <section id="taxas" className="relative z-10 px-5 pb-12 sm:px-8 lg:px-10">
-        <div className="mx-auto grid max-w-7xl items-center gap-6 rounded-3xl border border-primary/25 bg-gradient-to-br from-primary/[0.12] via-card/90 to-aurora-2/[0.08] p-6 shadow-xl shadow-black/10 sm:p-8 md:grid-cols-[1fr_auto]">
-          <div className="flex items-start gap-4">
-            <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-              <CreditCard className="size-6" />
-            </div>
-            <div>
-              <p className="text-xs font-bold tracking-[0.16em] text-primary">
-                TRANSPARÊNCIA NOS REPASSES
-              </p>
-              <h2 className="mt-2 text-xl font-bold tracking-tight sm:text-2xl">
-                Uma taxa fixa por cobrança Pix paga
-              </h2>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-                O split fixo também se aplica aos pagamentos do Bot-Taxa. A cobrança própria do
-                Bot-Taxa permanece inalterada; o split não é somado ao valor exibido no checkout.
-              </p>
-            </div>
-          </div>
-          <div className="rounded-2xl border border-primary/20 bg-background/70 px-6 py-4 text-center md:min-w-52">
-            <p className="text-xs font-medium text-muted-foreground">VALOR FIXO DO SPLIT</p>
-            <p className="mt-1 text-4xl font-bold tracking-tight text-primary">R$ 0,50</p>
-            <p className="mt-1 text-xs text-muted-foreground">por cobrança Pix aprovada</p>
-          </div>
-        </div>
-      </section>
-
-      <section
-        id="recursos"
-        className="relative z-10 border-y border-border/60 bg-card/30 px-5 py-16 sm:px-8 sm:py-20 lg:px-10"
-      >
-        <div className="mx-auto max-w-7xl">
-          <div className="mx-auto max-w-2xl text-center">
-            <p className="text-xs font-bold tracking-[0.18em] text-primary">FEITO PARA CRESCER</p>
-            <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
-              Menos operação manual. Mais resultado.
-            </h2>
-            <p className="mt-3 text-sm leading-6 text-muted-foreground sm:text-base">
-              As ferramentas essenciais para vender e gerenciar sua comunidade no Telegram.
-            </p>
-          </div>
-          <div className="mt-10 grid gap-4 md:grid-cols-3">
-            {features.map(({ icon: Icon, title, description }, index) => (
-              <article
-                key={title}
-                className="group rounded-2xl border border-border/70 bg-card/70 p-5 transition duration-300 hover:-translate-y-1 hover:border-primary/30 hover:bg-card hover:shadow-xl hover:shadow-primary/[0.06] sm:p-6"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary transition group-hover:bg-primary group-hover:text-primary-foreground">
-                    <Icon className="size-5" />
-                  </div>
-                  <span className="font-mono text-xs text-muted-foreground">0{index + 1}</span>
-                </div>
-                <h3 className="mt-5 text-lg font-semibold">{title}</h3>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">{description}</p>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section id="comunidade" className="relative z-10 px-5 py-16 sm:px-8 sm:py-20 lg:px-10">
-        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-7 rounded-3xl border border-primary/20 bg-gradient-to-br from-primary/[0.12] via-card to-aurora-2/[0.08] p-6 sm:p-10 md:flex-row md:items-center">
-          <div className="max-w-2xl">
-            <p className="text-xs font-bold tracking-[0.18em] text-primary">PRONTO PARA COMEÇAR?</p>
-            <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
-              Tire sua operação do manual.
-            </h2>
-            <p className="mt-3 text-sm leading-6 text-muted-foreground sm:text-base">
-              Crie sua conta e comece a organizar suas vendas e bots em poucos passos.
-            </p>
-          </div>
-          <Link
-            to="/auth"
-            search={{ mode: "signup" }}
-            className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/20 transition hover:-translate-y-0.5"
-          >
-            Criar minha conta <ArrowRight className="size-4" />
-          </Link>
-        </div>
-      </section>
-
-      <footer className="relative z-10 border-t border-border/60 px-5 py-6 sm:px-8 lg:px-10">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 text-center sm:flex-row sm:text-left">
-          <img
-            src="/tigerbot-brand-horizontal.png"
-            alt="TigerBot"
-            className="h-10 w-auto object-contain"
-          />
-          <p className="text-xs text-muted-foreground">
-            © {new Date().getFullYear()} TigerBot. Sua operação, mais simples.
-          </p>
-          <Link
-            to="/privacidade"
-            className="text-xs text-muted-foreground transition-colors hover:text-foreground"
-          >
-            Privacidade
-          </Link>
-        </div>
-      </footer>
     </main>
   );
 }
 
-function PreviewCard({
-  icon: Icon,
-  title,
-  detail,
+function DashboardView({
+  accountName,
+  isAdmin,
+  onLogout,
 }: {
-  icon: LucideIcon;
-  title: string;
-  detail: string;
+  accountName: string;
+  isAdmin: boolean;
+  onLogout: () => Promise<void>;
+}) {
+  const [days, setDays] = useState<7 | 30 | 90>(30);
+  const [logoutError, setLogoutError] = useState("");
+  const dashboard = useQuery({
+    queryKey: ["marketing-dashboard", days],
+    queryFn: async () => {
+      const response = await fetch(`/api/dashboard?days=${days}`);
+      if (!response.ok) throw new Error("Os dados do painel não puderam ser carregados.");
+      return (await response.json()) as DashboardData;
+    },
+    refetchInterval: 30_000,
+  });
+  const data = dashboard.data;
+  const metrics = data?.metrics;
+
+  return (
+    <main className="marketing-app">
+      <aside className="marketing-sidebar">
+        <Link to="/" className="marketing-brand" aria-label="TigerBot dashboard">
+          <img src="/tigerbot-logo.png" alt="TigerBot" />
+          <span>
+            <strong>TIGERBOT</strong>
+            <small>PAINEL DE RESULTADOS</small>
+          </span>
+        </Link>
+        <nav className="marketing-nav" aria-label="Navegação do painel">
+          <a className="active" href="#inicio">
+            <LayoutDashboard /> Dashboard
+          </a>
+          <a href="#pix">
+            <ShoppingCart /> Pix
+          </a>
+          <a href="#fontes">
+            <Megaphone /> Fontes
+          </a>
+          <a href="#conversao">
+            <ChartNoAxesCombined /> Conversão
+          </a>
+        </nav>
+        <div className="marketing-sidebar-foot">
+          <span className="status-dot" />
+          <span>Dados atualizados automaticamente</span>
+          <Link to="/admin" className="admin-entry">
+            Acesso administrativo
+          </Link>
+        </div>
+      </aside>
+
+      <section className="marketing-main" id="inicio">
+        <header className="marketing-header">
+          <div className="marketing-welcome">
+            <p className="eyebrow">VISÃO GERAL</p>
+            <h1>
+              Olá, {accountName}! <span aria-hidden="true">👋</span>
+            </h1>
+            <p>Acompanhe seus resultados em tempo real.</p>
+          </div>
+          <div className="marketing-header-actions">
+            <label className="period-picker">
+              <CalendarDays aria-hidden="true" />
+              <span className="sr-only">Período</span>
+              <select
+                value={days}
+                onChange={(event) => setDays(Number(event.target.value) as 7 | 30 | 90)}
+              >
+                <option value={7}>Últimos 7 dias</option>
+                <option value={30}>Últimos 30 dias</option>
+                <option value={90}>Últimos 90 dias</option>
+              </select>
+            </label>
+            <Link to="/admin" className="admin-shortcut" aria-label="Abrir área administrativa">
+              {isAdmin ? "A" : accountName.slice(0, 1).toUpperCase()}
+            </Link>
+            <button
+              type="button"
+              className="user-logout"
+              aria-label="Sair da conta"
+              title="Sair"
+              onClick={() => {
+                void onLogout().catch((error: unknown) =>
+                  setLogoutError(error instanceof Error ? error.message : "Não foi possível sair."),
+                );
+              }}
+            >
+              <LogOut />
+            </button>
+          </div>
+        </header>
+
+        {dashboard.isError ? (
+          <div className="dashboard-error" role="alert">
+            <strong>Não foi possível carregar as métricas.</strong>
+            <span>{dashboard.error.message}</span>
+            <button type="button" onClick={() => void dashboard.refetch()}>
+              Tentar novamente
+            </button>
+          </div>
+        ) : (
+          <>
+            <section className="metric-grid" aria-label="Indicadores de pagamentos">
+              <MetricCard
+                icon={<ShoppingCart />}
+                label="Pix gerados"
+                value={metrics ? number.format(metrics.pixGenerated) : "—"}
+                trend="No período"
+                tone="purple"
+                id="pix"
+              />
+              <MetricCard
+                icon={<CalendarDays />}
+                label="Pix não pagos"
+                value={metrics ? number.format(metrics.pixUnpaid) : "—"}
+                trend="Aguardando confirmação"
+                tone="amber"
+              />
+              <MetricCard
+                icon={<BadgeCheck />}
+                label="Pagamentos confirmados"
+                value={metrics ? number.format(metrics.confirmedPayments) : "—"}
+                trend="No período"
+                tone="green"
+              />
+              <MetricCard
+                icon={<ChartNoAxesCombined />}
+                label="Conversão Pix"
+                value={
+                  metrics
+                    ? `${metrics.pixConversion.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`
+                    : "—"
+                }
+                trend="Confirmados ÷ gerados"
+                tone="blue"
+              />
+            </section>
+
+            {dashboard.isPending ? (
+              <div className="dashboard-loading" aria-live="polite">
+                Carregando seus resultados…
+              </div>
+            ) : (
+              <>
+                <section className="dashboard-middle">
+                  <article className="panel performance-panel">
+                    <PanelHeading
+                      icon={<ChartNoAxesCombined />}
+                      title="Pix gerados x confirmados"
+                      detail={`${days} dias`}
+                    />
+                    <div className="chart-legend">
+                      <span>
+                        <i className="legend-purple" /> Pix gerados
+                      </span>
+                      <span>
+                        <i className="legend-green" /> Confirmados
+                      </span>
+                    </div>
+                    <div className="performance-chart">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <AreaChart
+                          data={data?.chart ?? []}
+                          margin={{ top: 8, right: 8, left: -18, bottom: 0 }}
+                        >
+                          <defs>
+                            <linearGradient id="pix-fill" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="0%" stopColor="#9333ea" stopOpacity={0.28} />
+                              <stop offset="100%" stopColor="#9333ea" stopOpacity={0} />
+                            </linearGradient>
+                            <linearGradient id="sales-fill" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="0%" stopColor="#06d6a0" stopOpacity={0.2} />
+                              <stop offset="100%" stopColor="#06d6a0" stopOpacity={0} />
+                            </linearGradient>
+                          </defs>
+                          <CartesianGrid stroke="rgba(174, 170, 214, .12)" vertical />
+                          <XAxis
+                            dataKey="day"
+                            tickFormatter={(value: string) => value.slice(8)}
+                            tick={{ fill: "#9998ae", fontSize: 11 }}
+                            axisLine={false}
+                            tickLine={false}
+                            minTickGap={24}
+                          />
+                          <YAxis
+                            tick={{ fill: "#9998ae", fontSize: 11 }}
+                            axisLine={false}
+                            tickLine={false}
+                            allowDecimals={false}
+                          />
+                          <Tooltip
+                            contentStyle={{
+                              background: "#171426",
+                              border: "1px solid #302b45",
+                              borderRadius: 12,
+                              color: "#f8f7ff",
+                            }}
+                            labelFormatter={(value) =>
+                              new Date(`${String(value)}T12:00:00`).toLocaleDateString("pt-BR")
+                            }
+                          />
+                          <Area
+                            type="monotone"
+                            dataKey="pixGenerated"
+                            name="Pix gerados"
+                            stroke="#a855f7"
+                            strokeWidth={2.5}
+                            fill="url(#pix-fill)"
+                          />
+                          <Area
+                            type="monotone"
+                            dataKey="confirmedPayments"
+                            name="Pagamentos confirmados"
+                            stroke="#06d6a0"
+                            strokeWidth={2.5}
+                            fill="url(#sales-fill)"
+                          />
+                        </AreaChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </article>
+
+                  <article className="panel conversion-panel" id="conversao">
+                    <PanelHeading
+                      icon={<ChartNoAxesCombined />}
+                      title="Taxa de conversão"
+                      detail="Confirmados ÷ gerados"
+                    />
+                    <ConversionRow
+                      icon={<MousePointer2 />}
+                      label="Brasil"
+                      value={metrics?.brConversion ?? 0}
+                      tone="purple"
+                    />
+                    <ConversionRow
+                      icon={<Globe2 />}
+                      label="Gringa"
+                      value={metrics?.internationalConversion ?? 0}
+                      tone="blue"
+                    />
+                    <p className="conversion-note">
+                      Conversão calculada por região no período selecionado.
+                    </p>
+                  </article>
+                </section>
+
+                <section className="dashboard-bottom">
+                  <article className="panel sources-panel" id="fontes">
+                    <PanelHeading
+                      icon={<Megaphone />}
+                      title="Pagamentos por origem"
+                      detail="Confirmados"
+                    />
+                    {data?.sources.length ? (
+                      <div className="source-list">
+                        {data.sources.slice(0, 5).map((source, index) => {
+                          const share = metrics?.confirmedPayments
+                            ? (source.payments / metrics.confirmedPayments) * 100
+                            : 0;
+                          return (
+                            <div className="source-item" key={source.name}>
+                              <span
+                                className="source-marker"
+                                style={{ background: sourceColors[index % sourceColors.length] }}
+                              />
+                              <span className="source-name">{source.name}</span>
+                              <span className="source-bar">
+                                <i
+                                  style={{
+                                    width: `${share}%`,
+                                    background: sourceColors[index % sourceColors.length],
+                                  }}
+                                />
+                              </span>
+                              <strong>
+                                {share.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%
+                              </strong>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <EmptyState>
+                        As origens aparecem quando houver pagamentos confirmados.
+                      </EmptyState>
+                    )}
+                    {logoutError && (
+                      <p className="admin-error" role="alert">
+                        {logoutError}
+                      </p>
+                    )}
+                  </article>
+
+                  <article className="panel recent-panel">
+                    <PanelHeading
+                      icon={<ShoppingCart />}
+                      title="Pix recentes"
+                      detail={`${number.format(metrics?.confirmedPayments ?? 0)} confirmados`}
+                    />
+                    {data?.recentSales.length ? (
+                      <ul className="recent-sales">
+                        {data.recentSales.slice(0, 5).map((sale) => (
+                          <li key={sale.id}>
+                            <span className={`sale-status ${sale.status}`}>
+                              {sale.status === "approved" ? <BadgeCheck /> : <CalendarDays />}
+                            </span>
+                            <span className="sale-description">
+                              <strong>
+                                {sale.status === "approved"
+                                  ? "Pagamento confirmado"
+                                  : "Pix gerado · não pago"}
+                              </strong>
+                              <small>
+                                {new Date(sale.created_at).toLocaleDateString("pt-BR")} ·{" "}
+                                {sale.source}
+                              </small>
+                            </span>
+                            <b>{money.format(sale.amount_cents / 100)}</b>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <EmptyState>Os Pix registrados aparecerão aqui.</EmptyState>
+                    )}
+                  </article>
+
+                  <article className="panel finance-panel">
+                    <PanelHeading
+                      icon={<DollarSign />}
+                      title="Resumo financeiro"
+                      detail="Período"
+                    />
+                    <div className="finance-row">
+                      <span>Pagamentos confirmados</span>
+                      <strong>{money.format((metrics?.revenueCents ?? 0) / 100)}</strong>
+                    </div>
+                    <div className="finance-row">
+                      <span>Investimento</span>
+                      <strong>{money.format((metrics?.investmentCents ?? 0) / 100)}</strong>
+                    </div>
+                    <div className="profit-highlight">
+                      <span>
+                        <ChartNoAxesCombined />
+                        <small>Lucro no período</small>
+                      </span>
+                      <strong>{money.format((metrics?.profitCents ?? 0) / 100)}</strong>
+                    </div>
+                  </article>
+                </section>
+              </>
+            )}
+          </>
+        )}
+
+        <footer className="marketing-footer">
+          <span>
+            <span className="status-dot" /> Atualização automática a cada 30 segundos
+          </span>
+          <Link to="/admin">
+            Gerenciar painel <ArrowUpRight />
+          </Link>
+        </footer>
+      </section>
+    </main>
+  );
+}
+
+function MetricCard({
+  icon,
+  label,
+  value,
+  trend,
+  tone,
+  id,
+}: {
+  icon: ReactNode;
+  label: string;
+  value: string;
+  trend: string;
+  tone: string;
+  id?: string;
 }) {
   return (
-    <div className="rounded-xl border border-border/70 bg-background/50 p-3.5 sm:p-4">
-      <Icon className="size-4 text-primary" />
-      <p className="mt-3 text-sm font-semibold">{title}</p>
-      <p className="mt-1 text-[11px] leading-4 text-muted-foreground">{detail}</p>
+    <article className={`metric-card ${tone}`} id={id}>
+      <span className="metric-icon">{icon}</span>
+      <div>
+        <p>{label}</p>
+        <strong>{value}</strong>
+        <small>
+          {trend.startsWith("+") ? <ArrowUpRight /> : null}
+          {trend}
+        </small>
+      </div>
+      <div className="metric-spark" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+        <i />
+        <i />
+        <i />
+      </div>
+    </article>
+  );
+}
+
+function PanelHeading({ icon, title, detail }: { icon: ReactNode; title: string; detail: string }) {
+  return (
+    <div className="panel-heading">
+      <span>{icon}</span>
+      <h2>{title}</h2>
+      <small>{detail}</small>
     </div>
   );
+}
+
+function ConversionRow({
+  icon,
+  label,
+  value,
+  tone,
+}: {
+  icon: ReactNode;
+  label: string;
+  value: number;
+  tone: string;
+}) {
+  return (
+    <div className="conversion-row">
+      <span className={`conversion-icon ${tone}`}>{icon}</span>
+      <span>{label}</span>
+      <strong>{value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</strong>
+      <div className="conversion-track">
+        <i style={{ width: `${Math.min(value, 100)}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function EmptyState({ children }: { children: ReactNode }) {
+  return <p className="empty-state">{children}</p>;
 }

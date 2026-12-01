@@ -1,0 +1,185 @@
+import { createFileRoute } from "@tanstack/react-router";
+
+export const Route = createFileRoute("/api/admin/$action")({
+  server: {
+    handlers: {
+      GET: async ({ request, params }) => {
+        const { hasAdminSession, getDailyMetrics, listAdminAccounts, listAdminSales } =
+          await import("@/lib/backend/marketing-dashboard.server");
+        if (!hasAdminSession(request)) {
+          return Response.json({ error: "Não autorizado." }, { status: 401 });
+        }
+
+        try {
+          if (params.action === "sales") {
+            return Response.json(await listAdminSales(), {
+              headers: { "Cache-Control": "no-store" },
+            });
+          }
+          if (params.action === "accounts") {
+            return Response.json(await listAdminAccounts(), {
+              headers: { "Cache-Control": "no-store" },
+            });
+          }
+          if (params.action === "daily") {
+            const day = new URL(request.url).searchParams.get("day") ?? "";
+            return Response.json(await getDailyMetrics(day), {
+              headers: { "Cache-Control": "no-store" },
+            });
+          }
+          return Response.json({ error: "Rota não encontrada." }, { status: 404 });
+        } catch (error) {
+          console.error("Could not load marketing admin data", error);
+          return Response.json({ error: "Não foi possível carregar os dados." }, { status: 500 });
+        }
+      },
+      POST: async ({ request, params }) => {
+        if (!["session", "sales", "daily"].includes(params.action)) {
+          return Response.json({ error: "Rota não encontrada." }, { status: 404 });
+        }
+        if (params.action === "session") {
+          const {
+            createAdminSessionCookie,
+            isSameOriginMutation,
+            isAdminLoginBlocked,
+            recordAdminLoginFailure,
+            clearAdminLoginFailures,
+          } = await import("@/lib/backend/marketing-dashboard.server");
+          if (!isSameOriginMutation(request)) {
+            return Response.json({ error: "Origem da solicitação inválida." }, { status: 403 });
+          }
+          if (isAdminLoginBlocked(request)) {
+            return Response.json(
+              { error: "Muitas tentativas. Tente novamente em 15 minutos." },
+              { status: 429, headers: { "Retry-After": "900" } },
+            );
+          }
+          try {
+            const input = (await request.json()) as { username?: unknown; password?: unknown };
+            const username = typeof input.username === "string" ? input.username : "";
+            const password = typeof input.password === "string" ? input.password : "";
+            const cookie = createAdminSessionCookie(password, username, request);
+            if (!cookie) {
+              recordAdminLoginFailure(request);
+              return Response.json({ error: "Usuário ou senha incorretos." }, { status: 401 });
+            }
+            clearAdminLoginFailures(request);
+            return Response.json(
+              { ok: true },
+              {
+                headers: {
+                  "Cache-Control": "no-store",
+                  "Set-Cookie": cookie,
+                },
+              },
+            );
+          } catch (error) {
+            console.error("Admin login could not be completed", error);
+            return Response.json(
+              { error: "Login indisponível. Verifique a configuração do servidor." },
+              { status: 503 },
+            );
+          }
+        }
+
+        const { hasAdminSession, isSameOriginMutation, addSale, saveDailyMetrics } =
+          await import("@/lib/backend/marketing-dashboard.server");
+        if (!hasAdminSession(request)) {
+          return Response.json({ error: "Não autorizado." }, { status: 401 });
+        }
+        if (!isSameOriginMutation(request)) {
+          return Response.json({ error: "Origem da solicitação inválida." }, { status: 403 });
+        }
+
+        try {
+          const input: unknown = await request.json();
+          if (params.action === "sales")
+            return Response.json(await addSale(input), {
+              status: 201,
+              headers: { "Cache-Control": "no-store" },
+            });
+          if (params.action === "daily") return Response.json(await saveDailyMetrics(input));
+          return Response.json({ error: "Rota não encontrada." }, { status: 404 });
+        } catch (error) {
+          if (error instanceof Error && error.name === "ZodError") {
+            return Response.json({ error: "Revise os campos informados." }, { status: 400 });
+          }
+          console.error("Could not save marketing admin data", error);
+          return Response.json({ error: "Não foi possível salvar os dados." }, { status: 500 });
+        }
+      },
+      PATCH: async ({ request, params }) => {
+        if (params.action !== "sales" && params.action !== "accounts") {
+          return Response.json({ error: "Rota não encontrada." }, { status: 404 });
+        }
+        const { hasAdminSession, isSameOriginMutation, updateSaleStatus, reviewAccount } =
+          await import("@/lib/backend/marketing-dashboard.server");
+        if (!hasAdminSession(request)) {
+          return Response.json({ error: "Não autorizado." }, { status: 401 });
+        }
+        if (!isSameOriginMutation(request)) {
+          return Response.json({ error: "Origem da solicitação inválida." }, { status: 403 });
+        }
+
+        try {
+          if (params.action === "accounts") {
+            return Response.json(await reviewAccount(await request.json()), {
+              headers: { "Cache-Control": "no-store" },
+            });
+          }
+          return Response.json(await updateSaleStatus(await request.json()));
+        } catch (error) {
+          if (error instanceof Error && error.name === "ZodError") {
+            return Response.json(
+              {
+                error:
+                  params.action === "accounts"
+                    ? "Solicitação de conta inválida."
+                    : "Venda inválida.",
+              },
+              { status: 400 },
+            );
+          }
+          console.error("Could not update marketing sale", error);
+          return Response.json({ error: "Não foi possível atualizar a venda." }, { status: 500 });
+        }
+      },
+      DELETE: async ({ request, params }) => {
+        const { hasAdminSession, isSameOriginMutation, clearAdminSessionCookie, deleteSale } =
+          await import("@/lib/backend/marketing-dashboard.server");
+        if (!hasAdminSession(request)) {
+          if (params.action === "session") {
+            return Response.json(
+              { ok: true },
+              { headers: { "Set-Cookie": clearAdminSessionCookie(request) } },
+            );
+          }
+          return Response.json({ error: "Não autorizado." }, { status: 401 });
+        }
+        if (!isSameOriginMutation(request)) {
+          return Response.json({ error: "Origem da solicitação inválida." }, { status: 403 });
+        }
+        if (params.action === "session") {
+          return Response.json(
+            { ok: true },
+            { headers: { "Set-Cookie": clearAdminSessionCookie(request) } },
+          );
+        }
+        if (params.action !== "sales") {
+          return Response.json({ error: "Rota não encontrada." }, { status: 404 });
+        }
+
+        try {
+          await deleteSale(await request.json());
+          return Response.json({ ok: true });
+        } catch (error) {
+          if (error instanceof Error && error.name === "ZodError") {
+            return Response.json({ error: "Venda inválida." }, { status: 400 });
+          }
+          console.error("Could not delete marketing sale", error);
+          return Response.json({ error: "Não foi possível remover a venda." }, { status: 500 });
+        }
+      },
+    },
+  },
+});

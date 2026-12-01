@@ -11,10 +11,10 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
+import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
-import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedAtendimentoRouteImport } from './routes/_authenticated/atendimento'
 import { Route as AuthenticatedBotRouteImport } from './routes/_authenticated/bot'
 import { Route as AuthenticatedComprovantesRouteImport } from './routes/_authenticated/comprovantes'
@@ -33,8 +33,11 @@ import { Route as AuthenticatedRankingRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedSincronizacaoRouteImport } from './routes/_authenticated/sincronizacao'
 import { Route as AuthenticatedTaxBotRouteImport } from './routes/_authenticated/tax-bot'
 import { Route as AuthenticatedTestesRouteImport } from './routes/_authenticated/testes'
+import { Route as ApiDashboardRouteImport } from './routes/api/dashboard'
 import { Route as LinkbioSlugRouteImport } from './routes/linkbio/$slug'
 import { Route as LojaSlugRouteImport } from './routes/loja/$slug'
+import { Route as ApiAccountActionRouteImport } from './routes/api/account/$action'
+import { Route as ApiAdminActionRouteImport } from './routes/api/admin/$action'
 import { Route as ApiMediaSpoilersRouteImport } from './routes/api/media/spoilers'
 import { Route as ApiMobileActionRouteImport } from './routes/api/mobile/$action'
 import { Route as ApiPublicMobileConfigRouteImport } from './routes/api/public/mobile-config'
@@ -56,6 +59,11 @@ const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
   id: '/_authenticated',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
@@ -70,11 +78,6 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
   getParentRoute: () => rootRouteImport,
-} as any)
-const AuthenticatedAdminRoute = AuthenticatedAdminRouteImport.update({
-  id: '/admin',
-  path: '/admin',
-  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedAtendimentoRoute =
   AuthenticatedAtendimentoRouteImport.update({
@@ -169,6 +172,11 @@ const AuthenticatedTestesRoute = AuthenticatedTestesRouteImport.update({
   path: '/testes',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ApiDashboardRoute = ApiDashboardRouteImport.update({
+  id: '/api/dashboard',
+  path: '/api/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LinkbioSlugRoute = LinkbioSlugRouteImport.update({
   id: '/linkbio/$slug',
   path: '/linkbio/$slug',
@@ -177,6 +185,16 @@ const LinkbioSlugRoute = LinkbioSlugRouteImport.update({
 const LojaSlugRoute = LojaSlugRouteImport.update({
   id: '/loja/$slug',
   path: '/loja/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAccountActionRoute = ApiAccountActionRouteImport.update({
+  id: '/api/account/$action',
+  path: '/api/account/$action',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminActionRoute = ApiAdminActionRouteImport.update({
+  id: '/api/admin/$action',
+  path: '/api/admin/$action',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMediaSpoilersRoute = ApiMediaSpoilersRouteImport.update({
@@ -238,10 +256,10 @@ const ApiPublicTelegramBotIdRoute = ApiPublicTelegramBotIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
   '/auth': typeof AuthRoute
   '/privacidade': typeof PrivacidadeRoute
   '/reset-password': typeof ResetPasswordRoute
-  '/admin': typeof AuthenticatedAdminRoute
   '/atendimento': typeof AuthenticatedAtendimentoRoute
   '/bot': typeof AuthenticatedBotRoute
   '/comprovantes': typeof AuthenticatedComprovantesRoute
@@ -260,8 +278,11 @@ export interface FileRoutesByFullPath {
   '/sincronizacao': typeof AuthenticatedSincronizacaoRoute
   '/tax-bot': typeof AuthenticatedTaxBotRoute
   '/testes': typeof AuthenticatedTestesRoute
+  '/api/dashboard': typeof ApiDashboardRoute
   '/linkbio/$slug': typeof LinkbioSlugRoute
   '/loja/$slug': typeof LojaSlugRoute
+  '/api/account/$action': typeof ApiAccountActionRoute
+  '/api/admin/$action': typeof ApiAdminActionRoute
   '/api/media/spoilers': typeof ApiMediaSpoilersRoute
   '/api/mobile/$action': typeof ApiMobileActionRoute
   '/api/public/mobile-config': typeof ApiPublicMobileConfigRoute
@@ -276,10 +297,10 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
   '/auth': typeof AuthRoute
   '/privacidade': typeof PrivacidadeRoute
   '/reset-password': typeof ResetPasswordRoute
-  '/admin': typeof AuthenticatedAdminRoute
   '/atendimento': typeof AuthenticatedAtendimentoRoute
   '/bot': typeof AuthenticatedBotRoute
   '/comprovantes': typeof AuthenticatedComprovantesRoute
@@ -298,8 +319,11 @@ export interface FileRoutesByTo {
   '/sincronizacao': typeof AuthenticatedSincronizacaoRoute
   '/tax-bot': typeof AuthenticatedTaxBotRoute
   '/testes': typeof AuthenticatedTestesRoute
+  '/api/dashboard': typeof ApiDashboardRoute
   '/linkbio/$slug': typeof LinkbioSlugRoute
   '/loja/$slug': typeof LojaSlugRoute
+  '/api/account/$action': typeof ApiAccountActionRoute
+  '/api/admin/$action': typeof ApiAdminActionRoute
   '/api/media/spoilers': typeof ApiMediaSpoilersRoute
   '/api/mobile/$action': typeof ApiMobileActionRoute
   '/api/public/mobile-config': typeof ApiPublicMobileConfigRoute
@@ -316,10 +340,10 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
+  '/admin': typeof AdminRoute
   '/auth': typeof AuthRoute
   '/privacidade': typeof PrivacidadeRoute
   '/reset-password': typeof ResetPasswordRoute
-  '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/_authenticated/atendimento': typeof AuthenticatedAtendimentoRoute
   '/_authenticated/bot': typeof AuthenticatedBotRoute
   '/_authenticated/comprovantes': typeof AuthenticatedComprovantesRoute
@@ -338,8 +362,11 @@ export interface FileRoutesById {
   '/_authenticated/sincronizacao': typeof AuthenticatedSincronizacaoRoute
   '/_authenticated/tax-bot': typeof AuthenticatedTaxBotRoute
   '/_authenticated/testes': typeof AuthenticatedTestesRoute
+  '/api/dashboard': typeof ApiDashboardRoute
   '/linkbio/$slug': typeof LinkbioSlugRoute
   '/loja/$slug': typeof LojaSlugRoute
+  '/api/account/$action': typeof ApiAccountActionRoute
+  '/api/admin/$action': typeof ApiAdminActionRoute
   '/api/media/spoilers': typeof ApiMediaSpoilersRoute
   '/api/mobile/$action': typeof ApiMobileActionRoute
   '/api/public/mobile-config': typeof ApiPublicMobileConfigRoute
@@ -356,10 +383,10 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/admin'
     | '/auth'
     | '/privacidade'
     | '/reset-password'
-    | '/admin'
     | '/atendimento'
     | '/bot'
     | '/comprovantes'
@@ -378,8 +405,11 @@ export interface FileRouteTypes {
     | '/sincronizacao'
     | '/tax-bot'
     | '/testes'
+    | '/api/dashboard'
     | '/linkbio/$slug'
     | '/loja/$slug'
+    | '/api/account/$action'
+    | '/api/admin/$action'
     | '/api/media/spoilers'
     | '/api/mobile/$action'
     | '/api/public/mobile-config'
@@ -394,10 +424,10 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/admin'
     | '/auth'
     | '/privacidade'
     | '/reset-password'
-    | '/admin'
     | '/atendimento'
     | '/bot'
     | '/comprovantes'
@@ -416,8 +446,11 @@ export interface FileRouteTypes {
     | '/sincronizacao'
     | '/tax-bot'
     | '/testes'
+    | '/api/dashboard'
     | '/linkbio/$slug'
     | '/loja/$slug'
+    | '/api/account/$action'
+    | '/api/admin/$action'
     | '/api/media/spoilers'
     | '/api/mobile/$action'
     | '/api/public/mobile-config'
@@ -433,10 +466,10 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/_authenticated'
+    | '/admin'
     | '/auth'
     | '/privacidade'
     | '/reset-password'
-    | '/_authenticated/admin'
     | '/_authenticated/atendimento'
     | '/_authenticated/bot'
     | '/_authenticated/comprovantes'
@@ -455,8 +488,11 @@ export interface FileRouteTypes {
     | '/_authenticated/sincronizacao'
     | '/_authenticated/tax-bot'
     | '/_authenticated/testes'
+    | '/api/dashboard'
     | '/linkbio/$slug'
     | '/loja/$slug'
+    | '/api/account/$action'
+    | '/api/admin/$action'
     | '/api/media/spoilers'
     | '/api/mobile/$action'
     | '/api/public/mobile-config'
@@ -473,11 +509,15 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
+  AdminRoute: typeof AdminRoute
   AuthRoute: typeof AuthRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  ApiDashboardRoute: typeof ApiDashboardRoute
   LinkbioSlugRoute: typeof LinkbioSlugRoute
   LojaSlugRoute: typeof LojaSlugRoute
+  ApiAccountActionRoute: typeof ApiAccountActionRoute
+  ApiAdminActionRoute: typeof ApiAdminActionRoute
   ApiMediaSpoilersRoute: typeof ApiMediaSpoilersRoute
   ApiMobileActionRoute: typeof ApiMobileActionRoute
   ApiPublicMobileConfigRoute: typeof ApiPublicMobileConfigRoute
@@ -507,6 +547,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/auth': {
       id: '/auth'
       path: '/auth'
@@ -527,13 +574,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/reset-password'
       preLoaderRoute: typeof ResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
-    }
-    '/_authenticated/admin': {
-      id: '/_authenticated/admin'
-      path: '/admin'
-      fullPath: '/admin'
-      preLoaderRoute: typeof AuthenticatedAdminRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/atendimento': {
       id: '/_authenticated/atendimento'
@@ -661,6 +701,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTestesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/dashboard': {
+      id: '/api/dashboard'
+      path: '/api/dashboard'
+      fullPath: '/api/dashboard'
+      preLoaderRoute: typeof ApiDashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/linkbio/$slug': {
       id: '/linkbio/$slug'
       path: '/linkbio/$slug'
@@ -673,6 +720,20 @@ declare module '@tanstack/react-router' {
       path: '/loja/$slug'
       fullPath: '/loja/$slug'
       preLoaderRoute: typeof LojaSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/account/$action': {
+      id: '/api/account/$action'
+      path: '/api/account/$action'
+      fullPath: '/api/account/$action'
+      preLoaderRoute: typeof ApiAccountActionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/$action': {
+      id: '/api/admin/$action'
+      path: '/api/admin/$action'
+      fullPath: '/api/admin/$action'
+      preLoaderRoute: typeof ApiAdminActionRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/media/spoilers': {
@@ -756,7 +817,6 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthenticatedRouteRouteChildren {
-  AuthenticatedAdminRoute: typeof AuthenticatedAdminRoute
   AuthenticatedAtendimentoRoute: typeof AuthenticatedAtendimentoRoute
   AuthenticatedBotRoute: typeof AuthenticatedBotRoute
   AuthenticatedComprovantesRoute: typeof AuthenticatedComprovantesRoute
@@ -778,7 +838,6 @@ interface AuthenticatedRouteRouteChildren {
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
-  AuthenticatedAdminRoute: AuthenticatedAdminRoute,
   AuthenticatedAtendimentoRoute: AuthenticatedAtendimentoRoute,
   AuthenticatedBotRoute: AuthenticatedBotRoute,
   AuthenticatedComprovantesRoute: AuthenticatedComprovantesRoute,
@@ -805,11 +864,15 @@ const AuthenticatedRouteRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
+  AdminRoute: AdminRoute,
   AuthRoute: AuthRoute,
   PrivacidadeRoute: PrivacidadeRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  ApiDashboardRoute: ApiDashboardRoute,
   LinkbioSlugRoute: LinkbioSlugRoute,
   LojaSlugRoute: LojaSlugRoute,
+  ApiAccountActionRoute: ApiAccountActionRoute,
+  ApiAdminActionRoute: ApiAdminActionRoute,
   ApiMediaSpoilersRoute: ApiMediaSpoilersRoute,
   ApiMobileActionRoute: ApiMobileActionRoute,
   ApiPublicMobileConfigRoute: ApiPublicMobileConfigRoute,

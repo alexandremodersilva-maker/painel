@@ -1,0 +1,592 @@
+import { createHmac, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+import { z } from "zod";
+import type {
+  AdminAccount,
+  DashboardData,
+  DashboardSale,
+  DailyMetrics,
+  SaleRegion,
+  SaleStatus,
+} from "@/lib/marketing-dashboard.types";
+
+const SESSION_COOKIE = "tigerbot_admin";
+const ACCOUNT_COOKIE = "tigerbot_account";
+const SESSION_TTL_SECONDS = 12 * 60 * 60;
+const LOGIN_ATTEMPT_LIMIT = 5;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const pageSize = 1000;
+const loginFailures = new Map<string, { count: number; resetAt: number }>();
+const accountLoginFailures = new Map<string, { count: number; resetAt: number }>();
+const scryptAsync = promisify(scrypt);
+const dateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((value) => {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  });
+
+type SaleRow = DashboardSale;
+type DailyRow = DailyMetrics;
+
+async function database() {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  return supabaseAdmin;
+}
+
+function sessionSecret() {
+  const secret = process.env["ADMIN_SESSION_SECRET"];
+  if (!secret || secret.length < 32) {
+    throw new Error("ADMIN_SESSION_SECRET must contain at least 32 characters.");
+  }
+  return secret;
+}
+
+function signature(value: string) {
+  return createHmac("sha256", sessionSecret()).update(value).digest("base64url");
+}
+
+function safeEqual(left: string, right: string) {
+  const leftBuffer = Buffer.from(left);
+  const rightBuffer = Buffer.from(right);
+  return leftBuffer.length === rightBuffer.length && timingSafeEqual(leftBuffer, rightBuffer);
+}
+
+export function createAdminSessionCookie(password: string, username: string, request: Request) {
+  const expectedPassword = process.env["ADMIN_PASSWORD"];
+  if (!expectedPassword) throw new Error("ADMIN_PASSWORD is not configured.");
+  if (username !== "admin" || !safeEqual(password, expectedPassword)) return null;
+
+  const timestamp = String(Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS);
+  const value = `${timestamp}.${signature(`admin:${timestamp}`)}`;
+  const secure =
+    process.env["NODE_ENV"] === "production" || new URL(request.url).protocol === "https:"
+      ? "; Secure"
+      : "";
+  return `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_TTL_SECONDS}${secure}`;
+}
+
+export function clearAdminSessionCookie(request: Request) {
+  const secure =
+    process.env["NODE_ENV"] === "production" || new URL(request.url).protocol === "https:"
+      ? "; Secure"
+      : "";
+  return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${secure}`;
+}
+
+export function hasAdminSession(request: Request) {
+  const cookieHeader = request.headers.get("cookie") ?? "";
+  const cookie = cookieHeader
+    .split(";")
+    .map((item) => item.trim())
+    .find((item) => item.startsWith(`${SESSION_COOKIE}=`));
+  if (!cookie) return false;
+
+  const [timestamp, suppliedSignature] = cookie.slice(SESSION_COOKIE.length + 1).split(".");
+  if (!timestamp || !suppliedSignature || !/^\d{10}$/.test(timestamp)) return false;
+  if (Number(timestamp) <= Math.floor(Date.now() / 1000)) return false;
+
+  try {
+    return safeEqual(suppliedSignature, signature(`admin:${timestamp}`));
+  } catch {
+    return false;
+  }
+}
+
+export function isSameOriginMutation(request: Request) {
+  const origin = request.headers.get("origin");
+  if (!origin) return false;
+  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const forwardedProtocol = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  const requestUrl = new URL(request.url);
+  const expectedHost = forwardedHost || request.headers.get("host") || requestUrl.host;
+  const expectedProtocol = forwardedProtocol || requestUrl.protocol.slice(0, -1);
+  return origin === `${expectedProtocol}://${expectedHost}`;
+}
+
+function loginClientKey(request: Request) {
+  const directIp = request.headers.get("x-real-ip")?.trim();
+  if (directIp) return directIp;
+  const forwardedIps = request.headers.get("x-forwarded-for")?.split(",");
+  return forwardedIps?.at(-1)?.trim() || "unknown";
+}
+
+function isLoginBlocked(
+  failures: Map<string, { count: number; resetAt: number }>,
+  request: Request,
+) {
+  const key = loginClientKey(request);
+  const attempts = failures.get(key);
+  if (!attempts) return false;
+  if (attempts.resetAt <= Date.now()) {
+    failures.delete(key);
+    return false;
+  }
+  return attempts.count >= LOGIN_ATTEMPT_LIMIT;
+}
+
+function recordLoginFailure(
+  failures: Map<string, { count: number; resetAt: number }>,
+  request: Request,
+) {
+  const now = Date.now();
+  const key = loginClientKey(request);
+  const existing = failures.get(key);
+  const next =
+    existing && existing.resetAt > now
+      ? { ...existing, count: existing.count + 1 }
+      : { count: 1, resetAt: now + LOGIN_WINDOW_MS };
+  failures.set(key, next);
+
+  if (failures.size > 1000) {
+    for (const [clientKey, attempts] of failures) {
+      if (attempts.resetAt <= now) failures.delete(clientKey);
+    }
+  }
+}
+
+function clearLoginFailures(
+  failures: Map<string, { count: number; resetAt: number }>,
+  request: Request,
+) {
+  failures.delete(loginClientKey(request));
+}
+
+export function isAdminLoginBlocked(request: Request) {
+  return isLoginBlocked(loginFailures, request);
+}
+
+export function recordAdminLoginFailure(request: Request) {
+  recordLoginFailure(loginFailures, request);
+}
+
+export function clearAdminLoginFailures(request: Request) {
+  clearLoginFailures(loginFailures, request);
+}
+
+export function isAccountLoginBlocked(request: Request) {
+  return isLoginBlocked(accountLoginFailures, request);
+}
+
+export function recordAccountLoginFailure(request: Request) {
+  recordLoginFailure(accountLoginFailures, request);
+}
+
+export function clearAccountLoginFailures(request: Request) {
+  clearLoginFailures(accountLoginFailures, request);
+}
+
+const accountRegistrationSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  email: z
+    .string()
+    .trim()
+    .email()
+    .max(254)
+    .transform((email) => email.toLowerCase()),
+  password: z.string().min(8).max(128),
+});
+const accountLoginSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .email()
+    .max(254)
+    .transform((email) => email.toLowerCase()),
+  password: z.string().min(1).max(128),
+});
+
+export class AccountConflictError extends Error {
+  constructor() {
+    super("Já existe uma conta com este e-mail.");
+    this.name = "AccountConflictError";
+  }
+}
+
+async function hashPassword(password: string) {
+  const salt = randomBytes(16);
+  const key = (await scryptAsync(password, salt, 64)) as Buffer;
+  return `${salt.toString("base64url")}.${key.toString("base64url")}`;
+}
+
+async function verifyPassword(password: string, encodedHash: string) {
+  const [encodedSalt, encodedKey] = encodedHash.split(".");
+  if (!encodedSalt || !encodedKey) return false;
+  const salt = Buffer.from(encodedSalt, "base64url");
+  const expectedKey = Buffer.from(encodedKey, "base64url");
+  if (salt.length !== 16 || expectedKey.length !== 64) return false;
+  const actualKey = (await scryptAsync(password, salt, expectedKey.length)) as Buffer;
+  return timingSafeEqual(actualKey, expectedKey);
+}
+
+function cookieValue(request: Request, name: string) {
+  return (request.headers.get("cookie") ?? "")
+    .split(";")
+    .map((item) => item.trim())
+    .find((item) => item.startsWith(`${name}=`))
+    ?.slice(name.length + 1);
+}
+
+function secureCookieAttribute(request: Request) {
+  return process.env["NODE_ENV"] === "production" || new URL(request.url).protocol === "https:"
+    ? "; Secure"
+    : "";
+}
+
+function createAccountSessionCookie(accountId: string, request: Request) {
+  const timestamp = String(Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS);
+  const tokenSignature = signature(`account:${accountId}:${timestamp}`);
+  const secure = secureCookieAttribute(request);
+  return `${ACCOUNT_COOKIE}=${accountId}.${timestamp}.${tokenSignature}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_TTL_SECONDS}${secure}`;
+}
+
+export function clearAccountSessionCookie(request: Request) {
+  return `${ACCOUNT_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${secureCookieAttribute(request)}`;
+}
+
+export async function getApprovedAccountSession(request: Request) {
+  if (hasAdminSession(request)) {
+    return { id: "admin", name: "Admin", email: null, isAdmin: true };
+  }
+
+  const token = cookieValue(request, ACCOUNT_COOKIE);
+  const [accountId, timestamp, suppliedSignature] = token?.split(".") ?? [];
+  if (
+    !accountId ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(accountId) ||
+    !timestamp ||
+    !/^\d{10}$/.test(timestamp) ||
+    !suppliedSignature ||
+    Number(timestamp) <= Math.floor(Date.now() / 1000)
+  ) {
+    return null;
+  }
+
+  try {
+    if (!safeEqual(suppliedSignature, signature(`account:${accountId}:${timestamp}`))) return null;
+  } catch {
+    return null;
+  }
+
+  const db = await database();
+  const { data, error } = await db
+    .from("marketing_accounts")
+    .select("id,name,email,status")
+    .eq("id", accountId)
+    .eq("status", "approved")
+    .maybeSingle();
+  asError(error, "check account approval");
+  return data ? { id: data.id, name: data.name, email: data.email, isAdmin: false } : null;
+}
+
+export async function registerAccount(input: unknown) {
+  const account = accountRegistrationSchema.parse(input);
+  const db = await database();
+  const { data: existing, error: existingError } = await db
+    .from("marketing_accounts")
+    .select("id,status")
+    .eq("email", account.email)
+    .maybeSingle();
+  asError(existingError, "check account registration");
+
+  if (existing && existing.status !== "rejected") throw new AccountConflictError();
+
+  const passwordHash = await hashPassword(account.password);
+  if (existing) {
+    const { error } = await db
+      .from("marketing_accounts")
+      .update({
+        name: account.name,
+        password_hash: passwordHash,
+        status: "pending",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", existing.id);
+    asError(error, "resubmit account registration");
+  } else {
+    const { error } = await db.from("marketing_accounts").insert({
+      name: account.name,
+      email: account.email,
+      password_hash: passwordHash,
+    });
+    asError(error, "register account");
+  }
+  return { status: "pending" as const };
+}
+
+export async function loginAccount(input: unknown, request: Request) {
+  const credentials = accountLoginSchema.parse(input);
+  const db = await database();
+  const { data, error } = await db
+    .from("marketing_accounts")
+    .select("id,name,email,password_hash,status")
+    .eq("email", credentials.email)
+    .maybeSingle();
+  asError(error, "load account");
+
+  if (!data || !(await verifyPassword(credentials.password, data.password_hash))) {
+    return { status: "invalid" as const };
+  }
+  if (data.status === "pending") return { status: "pending" as const };
+  if (data.status === "rejected") return { status: "rejected" as const };
+
+  return {
+    status: "approved" as const,
+    cookie: createAccountSessionCookie(data.id, request),
+    account: { id: data.id, name: data.name, email: data.email },
+  };
+}
+
+export async function listAdminAccounts(): Promise<AdminAccount[]> {
+  const db = await database();
+  const { data, error } = await db
+    .from("marketing_accounts")
+    .select("id,name,email,status,created_at")
+    .order("created_at", { ascending: false })
+    .limit(200);
+  asError(error, "load account requests");
+  return data ?? [];
+}
+
+export async function reviewAccount(input: unknown) {
+  const review = z
+    .object({
+      id: z.string().uuid(),
+      status: z.enum(["approved", "rejected"]),
+    })
+    .parse(input);
+  const db = await database();
+  const { data, error } = await db
+    .from("marketing_accounts")
+    .update({ status: review.status, updated_at: new Date().toISOString() })
+    .eq("id", review.id)
+    .select("id,name,email,status,created_at")
+    .single();
+  asError(error, "review account request");
+  return data;
+}
+
+const regionSchema = z.enum(["br", "international"]);
+const statusSchema = z.enum(["approved", "pending"]);
+const saleInputSchema = z.object({
+  customerName: z.string().trim().max(120).nullable().optional(),
+  amount: z.number().finite().positive().max(10_000_000),
+  region: regionSchema,
+  source: z.string().trim().min(1).max(40),
+  status: statusSchema,
+  day: dateSchema,
+});
+const dailyInputSchema = z.object({
+  day: dateSchema,
+  investment: z.number().finite().min(0).max(10_000_000),
+});
+
+function asError(error: { message: string } | null, operation: string): never | void {
+  if (error) throw new Error(`Could not ${operation}: ${error.message}`);
+}
+
+async function readAllSales(since: string) {
+  const db = await database();
+  const rows: SaleRow[] = [];
+
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await db
+      .from("marketing_sales")
+      .select("id,customer_name,amount_cents,region,source,status,created_at")
+      .gte("created_at", since)
+      .order("created_at", { ascending: false })
+      .range(offset, offset + pageSize - 1);
+    asError(error, "load sales");
+    rows.push(...(data ?? []));
+    if (!data || data.length < pageSize) break;
+  }
+
+  return rows;
+}
+
+async function readDailyMetrics(since: string, until: string) {
+  const db = await database();
+  const { data, error } = await db
+    .from("marketing_daily_metrics")
+    .select("day,investment_cents")
+    .gte("day", since)
+    .lte("day", until)
+    .order("day", { ascending: true });
+  asError(error, "load daily metrics");
+  return data ?? [];
+}
+
+export async function getPublicDashboard(days: 7 | 30 | 90): Promise<DashboardData> {
+  const today = new Date();
+  const until = today.toISOString().slice(0, 10);
+  const start = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
+  start.setUTCDate(start.getUTCDate() - days + 1);
+  const since = start.toISOString().slice(0, 10);
+  const [sales, dailyRows] = await Promise.all([
+    readAllSales(`${since}T00:00:00.000Z`),
+    readDailyMetrics(since, until),
+  ]);
+
+  return summarizeDashboard(days, since, sales, dailyRows);
+}
+
+export function summarizeDashboard(
+  days: 7 | 30 | 90,
+  since: string,
+  sales: SaleRow[],
+  dailyRows: DailyRow[],
+): DashboardData {
+  const start = new Date(`${since}T00:00:00.000Z`);
+  const approvedSales = sales.filter((sale) => sale.status === "approved");
+  const pendingSales = sales.filter((sale) => sale.status === "pending");
+  const generatedBr = sales.filter((sale) => sale.region === "br").length;
+  const generatedInternational = sales.filter((sale) => sale.region === "international").length;
+  const revenueCents = approvedSales.reduce((total, sale) => total + sale.amount_cents, 0);
+  const investmentCents = dailyRows.reduce((total, row) => total + row.investment_cents, 0);
+  const confirmedBr = approvedSales.filter((sale) => sale.region === "br").length;
+  const confirmedInternational = approvedSales.filter(
+    (sale) => sale.region === "international",
+  ).length;
+  const pixByDate = new Map<
+    string,
+    { generated: number; confirmed: number; revenueCents: number }
+  >();
+  const sources = new Map<string, { payments: number; revenueCents: number }>();
+
+  for (const sale of sales) {
+    const day = sale.created_at.slice(0, 10);
+    const currentDay = pixByDate.get(day) ?? { generated: 0, confirmed: 0, revenueCents: 0 };
+    currentDay.generated += 1;
+    if (sale.status === "approved") {
+      currentDay.confirmed += 1;
+      currentDay.revenueCents += sale.amount_cents;
+
+      const currentSource = sources.get(sale.source) ?? { payments: 0, revenueCents: 0 };
+      currentSource.payments += 1;
+      currentSource.revenueCents += sale.amount_cents;
+      sources.set(sale.source, currentSource);
+    }
+    pixByDate.set(day, currentDay);
+  }
+
+  const chart = Array.from({ length: days }, (_, index) => {
+    const day = new Date(start);
+    day.setUTCDate(start.getUTCDate() + index);
+    const key = day.toISOString().slice(0, 10);
+    const pixData = pixByDate.get(key);
+    return {
+      day: key,
+      pixGenerated: pixData?.generated ?? 0,
+      confirmedPayments: pixData?.confirmed ?? 0,
+      revenueCents: pixData?.revenueCents ?? 0,
+    };
+  });
+
+  return {
+    metrics: {
+      pixGenerated: sales.length,
+      pixUnpaid: pendingSales.length,
+      confirmedPayments: approvedSales.length,
+      investmentCents,
+      revenueCents,
+      profitCents: revenueCents - investmentCents,
+      pixConversion: sales.length ? (approvedSales.length / sales.length) * 100 : 0,
+      brConversion: generatedBr ? (confirmedBr / generatedBr) * 100 : 0,
+      internationalConversion: generatedInternational
+        ? (confirmedInternational / generatedInternational) * 100
+        : 0,
+    },
+    chart,
+    sources: [...sources.entries()]
+      .map(([name, value]) => ({ name, ...value }))
+      .sort((left, right) => right.payments - left.payments),
+    recentSales: sales.slice(0, 8).map((sale) => ({ ...sale, customer_name: null })),
+  };
+}
+
+export async function listAdminSales(): Promise<DashboardSale[]> {
+  const db = await database();
+  const { data, error } = await db
+    .from("marketing_sales")
+    .select("id,customer_name,amount_cents,region,source,status,created_at")
+    .order("created_at", { ascending: false })
+    .limit(100);
+  asError(error, "load admin sales");
+  return data ?? [];
+}
+
+export async function addSale(input: unknown) {
+  const sale = saleInputSchema.parse(input);
+  const db = await database();
+  const { data, error } = await db
+    .from("marketing_sales")
+    .insert({
+      customer_name: sale.customerName || null,
+      amount_cents: Math.round(sale.amount * 100),
+      region: sale.region as SaleRegion,
+      source: sale.source,
+      status: sale.status as SaleStatus,
+      created_at: new Date(`${sale.day}T12:00:00.000Z`).toISOString(),
+    })
+    .select("id,customer_name,amount_cents,region,source,status,created_at")
+    .single();
+  asError(error, "add sale");
+  return data;
+}
+
+export async function updateSaleStatus(input: unknown) {
+  const parsed = z.object({ id: z.string().uuid(), status: statusSchema }).parse(input);
+  const db = await database();
+  const { data, error } = await db
+    .from("marketing_sales")
+    .update({ status: parsed.status })
+    .eq("id", parsed.id)
+    .select("id,customer_name,amount_cents,region,source,status,created_at")
+    .single();
+  asError(error, "update sale");
+  return data;
+}
+
+export async function deleteSale(input: unknown) {
+  const { id } = z.object({ id: z.string().uuid() }).parse(input);
+  const db = await database();
+  const { error } = await db.from("marketing_sales").delete().eq("id", id);
+  asError(error, "delete sale");
+}
+
+export async function getDailyMetrics(day: string) {
+  const validDay = dateSchema.parse(day);
+  const db = await database();
+  const { data, error } = await db
+    .from("marketing_daily_metrics")
+    .select("day,investment_cents")
+    .eq("day", validDay)
+    .maybeSingle();
+  asError(error, "load daily metrics");
+  return (
+    data ?? {
+      day: validDay,
+      investment_cents: 0,
+    }
+  );
+}
+
+export async function saveDailyMetrics(input: unknown) {
+  const metrics = dailyInputSchema.parse(input);
+  const db = await database();
+  const { data, error } = await db
+    .from("marketing_daily_metrics")
+    .upsert(
+      {
+        day: metrics.day,
+        investment_cents: Math.round(metrics.investment * 100),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "day" },
+    )
+    .select("day,investment_cents")
+    .single();
+  asError(error, "save daily metrics");
+  return data;
+}

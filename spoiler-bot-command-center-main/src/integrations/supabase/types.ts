@@ -8,6 +8,84 @@ export type Database = {
   };
   public: {
     Tables: {
+      marketing_accounts: {
+        Row: {
+          created_at: string;
+          email: string;
+          id: string;
+          name: string;
+          password_hash: string;
+          status: "pending" | "approved" | "rejected";
+          updated_at: string;
+        };
+        Insert: {
+          created_at?: string;
+          email: string;
+          id?: string;
+          name: string;
+          password_hash: string;
+          status?: "pending" | "approved" | "rejected";
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          email?: string;
+          id?: string;
+          name?: string;
+          password_hash?: string;
+          status?: "pending" | "approved" | "rejected";
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      marketing_daily_metrics: {
+        Row: {
+          day: string;
+          investment_cents: number;
+          updated_at: string;
+        };
+        Insert: {
+          day: string;
+          investment_cents?: number;
+          updated_at?: string;
+        };
+        Update: {
+          day?: string;
+          investment_cents?: number;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      marketing_sales: {
+        Row: {
+          amount_cents: number;
+          created_at: string;
+          customer_name: string | null;
+          id: string;
+          region: "br" | "international";
+          source: string;
+          status: "approved" | "pending";
+        };
+        Insert: {
+          amount_cents: number;
+          created_at?: string;
+          customer_name?: string | null;
+          id?: string;
+          region: "br" | "international";
+          source: string;
+          status?: "approved" | "pending";
+        };
+        Update: {
+          amount_cents?: number;
+          created_at?: string;
+          customer_name?: string | null;
+          id?: string;
+          region?: "br" | "international";
+          source?: string;
+          status?: "approved" | "pending";
+        };
+        Relationships: [];
+      };
       admin_activity_clears: {
         Row: {
           bot_id: string | null;
