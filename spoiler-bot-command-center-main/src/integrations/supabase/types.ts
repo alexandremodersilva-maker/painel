@@ -58,27 +58,33 @@ export type Database = {
       };
       marketing_sales: {
         Row: {
+          account_id: string | null;
           amount_cents: number;
           created_at: string;
           customer_name: string | null;
+          gateway: string;
           id: string;
           region: "br" | "international";
           source: string;
           status: "approved" | "pending";
         };
         Insert: {
+          account_id?: string | null;
           amount_cents: number;
           created_at?: string;
           customer_name?: string | null;
+          gateway?: string;
           id?: string;
           region: "br" | "international";
           source: string;
           status?: "approved" | "pending";
         };
         Update: {
+          account_id?: string | null;
           amount_cents?: number;
           created_at?: string;
           customer_name?: string | null;
+          gateway?: string;
           id?: string;
           region?: "br" | "international";
           source?: string;

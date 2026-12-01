@@ -57,27 +57,33 @@ describe("marketing dashboard admin session", () => {
       [
         {
           id: "approved-br",
+          account_id: "a1b2c3d4-e5f6-4789-a012-b3456789cdef",
           customer_name: "Privado",
           amount_cents: 2500,
           region: "br",
+          gateway: "Pix",
           source: "Instagram",
           status: "approved",
           created_at: "2026-11-25T12:00:00.000Z",
         },
         {
           id: "approved-intl",
+          account_id: null,
           customer_name: null,
           amount_cents: 1000,
           region: "international",
+          gateway: "Pix",
           source: "Facebook",
           status: "approved",
           created_at: "2026-11-26T12:00:00.000Z",
         },
         {
           id: "pending-intl",
+          account_id: null,
           customer_name: null,
           amount_cents: 5000,
           region: "international",
+          gateway: "Pix",
           source: "Facebook",
           status: "pending",
           created_at: "2026-11-27T12:00:00.000Z",
@@ -103,6 +109,7 @@ describe("marketing dashboard admin session", () => {
       internationalConversion: 50,
     });
     expect(data.recentSales[0]?.customer_name).toBeNull();
+    expect(data.recentSales[0]?.account_id).toBeNull();
   });
 
   it("uses zero conversion when no Pix were generated", () => {

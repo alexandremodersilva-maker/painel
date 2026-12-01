@@ -23,7 +23,6 @@ import {
   ChevronDown,
   Receipt,
   UserRound,
-  ShieldCheck,
   Bot,
   Beaker,
   UsersRound,
@@ -46,9 +45,6 @@ import { UserAvatar } from "@/components/user-avatar";
 import { VerifiedBadge } from "@/components/verified-badge";
 import { Onboarding } from "@/components/onboarding";
 import { useProfile } from "@/hooks/use-profile";
-import { useQuery } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
-import { adminAccess } from "@/lib/admin.functions";
 import { unregisterNativePushNotifications } from "@/lib/native-app";
 
 export const Route = createFileRoute("/_authenticated")({
@@ -135,11 +131,6 @@ function Layout() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const adminAccessFn = useServerFn(adminAccess);
-  const { data: isAdmin } = useQuery({
-    queryKey: ["admin-access", user.id],
-    queryFn: () => adminAccessFn(),
-  });
   const [menuOpen, setMenuOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState<string[]>(["Principal"]);
   const { data: profile, isLoading, error } = useProfile(user.id);
@@ -218,21 +209,6 @@ function Layout() {
                 ))}
               </section>
             ))}
-            {isAdmin && (
-              <Link
-                to="/admin"
-                title="Administração"
-                className="mt-3 flex items-center justify-center gap-3 rounded-xl border border-transparent px-0 py-2.5 text-[13px] font-medium text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground group-hover/sidebar:justify-start group-hover/sidebar:px-3 group-focus-within/sidebar:justify-start group-focus-within/sidebar:px-3"
-                activeProps={{
-                  className: "border-primary/15 bg-primary/10 text-primary shadow-sm",
-                }}
-              >
-                <ShieldCheck className="size-[17px] shrink-0" />
-                <span className="invisible max-w-0 translate-x-1 overflow-hidden opacity-0 transition-[max-width,opacity,transform] duration-200 group-hover/sidebar:visible group-hover/sidebar:max-w-[10rem] group-hover/sidebar:translate-x-0 group-hover/sidebar:opacity-100 group-focus-within/sidebar:visible group-focus-within/sidebar:max-w-[10rem] group-focus-within/sidebar:translate-x-0 group-focus-within/sidebar:opacity-100">
-                  Administração
-                </span>
-              </Link>
-            )}
           </nav>
 
           <div className="mt-4 shrink-0 border-t border-sidebar-border pt-3">
@@ -368,19 +344,6 @@ function Layout() {
                   </section>
                 );
               })}
-              {isAdmin && (
-                <Link
-                  to="/admin"
-                  onClick={() => setMenuOpen(false)}
-                  className="mt-2 flex min-h-11 items-center gap-2.5 rounded-xl border border-white/[0.06] px-2.5 py-2 text-[13px] text-foreground/90 hover:border-primary/20 hover:bg-primary/[0.07]"
-                  activeProps={{ className: "border-primary/25 bg-primary/[0.12] text-primary" }}
-                >
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/[0.1] text-primary">
-                    <ShieldCheck className="size-4" />
-                  </span>
-                  Administração
-                </Link>
-              )}
             </div>
             <div className="space-y-2 border-t border-border/70 pt-3">
               <Link

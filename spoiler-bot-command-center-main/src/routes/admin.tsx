@@ -3,17 +3,21 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   BadgeCheck,
-  Check,
+  ChartNoAxesCombined,
+  Clock3,
+  CircleDollarSign,
   LockKeyhole,
   LogOut,
-  Plus,
   Save,
-  Trash2,
   DollarSign,
-  X,
 } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { AdminAccount, DashboardSale, DailyMetrics } from "@/lib/marketing-dashboard.types";
+import {
+  AdminAccountsTab,
+  AdminGatewaysTab,
+  AdminSalesLogTab,
+} from "@/components/admin-account-sales";
 
 export const Route = createFileRoute("/admin")({
   ssr: false,
@@ -24,6 +28,7 @@ export const Route = createFileRoute("/admin")({
 });
 
 type AdminSession = "checking" | "signedOut" | "signedIn" | "error";
+type AdminTab = "overview" | "accounts" | "gateways" | "activity";
 const today = new Date().toISOString().slice(0, 10);
 const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -44,6 +49,7 @@ function AdminPage() {
   const [loginError, setLoginError] = useState("");
   const [pageError, setPageError] = useState("");
   const [day, setDay] = useState(today);
+  const [activeTab, setActiveTab] = useState<AdminTab>("overview");
   const sales = useQuery({
     queryKey: ["admin-sales"],
     queryFn: () => api<DashboardSale[]>("/api/admin/sales"),
@@ -109,6 +115,7 @@ function AdminPage() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["admin-sales"] }),
       queryClient.invalidateQueries({ queryKey: ["admin-accounts"] }),
+      queryClient.invalidateQueries({ queryKey: ["admin-account"] }),
       queryClient.invalidateQueries({ queryKey: ["admin-daily"] }),
       queryClient.invalidateQueries({ queryKey: ["marketing-dashboard"] }),
     ]);
@@ -175,6 +182,15 @@ function AdminPage() {
     );
   }
 
+  const salesRows = sales.data ?? [];
+  const confirmedCount = salesRows.filter((sale) => sale.status === "approved").length;
+  const pendingCount = salesRows.filter((sale) => sale.status === "pending").length;
+  const revenueCents = salesRows.reduce(
+    (total, sale) => total + (sale.status === "approved" ? sale.amount_cents : 0),
+    0,
+  );
+  const conversionRate = salesRows.length ? (confirmedCount / salesRows.length) * 100 : 0;
+
   return (
     <main className="admin-page">
       <header className="admin-topbar">
@@ -189,186 +205,139 @@ function AdminPage() {
         <div className="admin-title">
           <div>
             <p className="eyebrow">TIGERBOT · GESTÃO</p>
-            <h1>Gerenciar resultados</h1>
-            <p>Registre Pix gerados, confirme pagamentos e informe o investimento do período.</p>
+            <h1>Central de gestão</h1>
+            <p>Contas, vendas e conversões em um só lugar.</p>
           </div>
           <BadgeCheck />
         </div>
 
-        <section className="admin-sales-panel account-requests-panel">
-          <div className="admin-section-heading">
-            <div>
-              <h2>Solicitações de cadastro</h2>
-              <p>A conta só acessa o dashboard depois de aprovada.</p>
-            </div>
-            <span>
-              {accounts.data?.filter((account) => account.status === "pending").length ?? 0}{" "}
-              pendentes
-            </span>
-          </div>
-          {accounts.isError ? (
-            <p className="admin-error" role="alert">
-              {accounts.error.message}
-            </p>
-          ) : accounts.isLoading ? (
-            <p className="admin-table-empty">Carregando solicitações…</p>
-          ) : accounts.data?.length ? (
-            <div className="approval-list">
-              {accounts.data.map((account) => (
-                <div className="approval-row" key={account.id}>
-                  <div className="approval-identity">
-                    <strong>{account.name}</strong>
-                    <span>{account.email}</span>
-                    <small>{new Date(account.created_at).toLocaleDateString("pt-BR")}</small>
-                  </div>
-                  <span className={`admin-status ${account.status}`}>
-                    {account.status === "approved"
-                      ? "Aprovada"
-                      : account.status === "rejected"
-                        ? "Recusada"
-                        : "Aguardando"}
-                  </span>
-                  {account.status === "pending" && (
-                    <div className="admin-row-actions">
-                      <button
-                        type="button"
-                        aria-label={`Aprovar ${account.name}`}
-                        title="Aprovar acesso"
-                        onClick={() =>
-                          void reviewAccountRequest(
-                            account.id,
-                            "approved",
-                            refreshDashboard,
-                            onError,
-                          )
-                        }
-                      >
-                        <Check />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Recusar ${account.name}`}
-                        title="Recusar cadastro"
-                        onClick={() =>
-                          void reviewAccountRequest(
-                            account.id,
-                            "rejected",
-                            refreshDashboard,
-                            onError,
-                          )
-                        }
-                      >
-                        <X />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="admin-table-empty">Nenhuma solicitação de cadastro até agora.</p>
-          )}
-        </section>
-
-        <section className="admin-grid">
-          <DailyMetricsForm
-            day={day}
-            daily={daily.data}
-            loading={daily.isLoading}
-            dailyError={daily.error?.message}
-            onDayChange={setDay}
-            onSaved={refreshDashboard}
-            onError={onError}
-          />
-          <SaleForm onSaved={refreshDashboard} onError={onError} />
-        </section>
+        <nav className="admin-tabs" aria-label="Seções administrativas" role="tablist">
+          {(
+            [
+              ["overview", "Visão geral"],
+              ["accounts", "Contas & vendas"],
+              ["gateways", "Gateways"],
+              ["activity", "Log de vendas"],
+            ] as const
+          ).map(([tab, label]) => (
+            <button
+              key={tab}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab}
+              className={activeTab === tab ? "active" : ""}
+              onClick={() => setActiveTab(tab)}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
 
         {pageError && (
           <p className="admin-error admin-page-error" role="alert">
             {pageError}
           </p>
         )}
-        <section className="admin-sales-panel">
-          <div className="admin-section-heading">
-            <div>
-              <h2>Pix recentes</h2>
-              <p>Os pagamentos confirmados entram na receita e na conversão.</p>
-            </div>
-            <span>{sales.data?.length ?? 0} registros</span>
-          </div>
-          {sales.isError ? (
-            <p className="admin-error" role="alert">
-              {sales.error.message}
-            </p>
-          ) : sales.isLoading ? (
-            <p className="admin-table-empty">Carregando Pix…</p>
-          ) : sales.data?.length ? (
-            <div className="admin-table-wrap">
-              <table className="admin-sales-table">
-                <thead>
-                  <tr>
-                    <th>Pix</th>
-                    <th>Região</th>
-                    <th>Origem</th>
-                    <th>Valor</th>
-                    <th>Status</th>
-                    <th>Ações</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sales.data.map((sale) => (
-                    <tr key={sale.id}>
-                      <td>
-                        <strong>{sale.customer_name || "Pix"}</strong>
-                        <small>{new Date(sale.created_at).toLocaleDateString("pt-BR")}</small>
-                      </td>
-                      <td>{sale.region === "br" ? "Brasil" : "Gringa"}</td>
-                      <td>{sale.source}</td>
-                      <td>{money.format(sale.amount_cents / 100)}</td>
-                      <td>
-                        <span className={`admin-status ${sale.status}`}>
-                          {sale.status === "approved" ? "Confirmado" : "Não pago"}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="admin-row-actions">
-                          <button
-                            type="button"
-                            aria-label={
-                              sale.status === "approved"
-                                ? "Marcar Pix como não pago"
-                                : "Confirmar pagamento"
-                            }
-                            title={
-                              sale.status === "approved"
-                                ? "Marcar Pix como não pago"
-                                : "Confirmar pagamento"
-                            }
-                            onClick={() => void changeSaleStatus(sale, refreshDashboard, onError)}
-                          >
-                            <BadgeCheck />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label="Remover Pix"
-                            title="Remover Pix"
-                            onClick={() => void removeSale(sale.id, refreshDashboard, onError)}
-                          >
-                            <Trash2 />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="admin-table-empty">Nenhum Pix registrado. Adicione o primeiro acima.</p>
-          )}
-        </section>
+        {activeTab === "overview" && (
+          <>
+            <section className="admin-metric-grid">
+              <MetricCard
+                icon={<ChartNoAxesCombined />}
+                label="Vendas geradas"
+                value={sales.isLoading ? "…" : String(salesRows.length)}
+              />
+              <MetricCard
+                icon={<CircleDollarSign />}
+                label="Pagamentos confirmados"
+                value={sales.isLoading ? "…" : String(confirmedCount)}
+              />
+              <MetricCard
+                icon={<Clock3 />}
+                label="Pendentes"
+                value={sales.isLoading ? "…" : String(pendingCount)}
+              />
+              <MetricCard
+                icon={<BadgeCheck />}
+                label="Conversão"
+                value={sales.isLoading ? "…" : `${conversionRate.toFixed(1)}%`}
+              />
+              <MetricCard
+                icon={<DollarSign />}
+                label="Receita confirmada"
+                value={sales.isLoading ? "…" : money.format(revenueCents / 100)}
+              />
+            </section>
+            {sales.error && (
+              <p className="admin-error admin-page-error" role="alert">
+                {sales.error.message}
+              </p>
+            )}
+            <section className="admin-grid admin-overview-grid">
+              <DailyMetricsForm
+                day={day}
+                daily={daily.data}
+                loading={daily.isLoading}
+                dailyError={daily.error?.message}
+                onDayChange={setDay}
+                onSaved={refreshDashboard}
+                onError={onError}
+              />
+              <div className="admin-sales-panel admin-overview-note">
+                <div className="admin-form-heading">
+                  <BadgeCheck />
+                  <div>
+                    <h2>Gestão por conta</h2>
+                    <p>
+                      Abra “Contas & vendas”, carregue uma conta pelo ID e registre vendas ligadas
+                      àquela pessoa.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="admin-primary-button"
+                  onClick={() => setActiveTab("accounts")}
+                >
+                  Abrir contas
+                </button>
+              </div>
+            </section>
+          </>
+        )}
+        {activeTab === "accounts" && (
+          <AdminAccountsTab
+            accounts={accounts.data}
+            loading={accounts.isLoading}
+            error={accounts.error?.message}
+            onSaved={refreshDashboard}
+            onError={onError}
+          />
+        )}
+        {activeTab === "gateways" && <AdminGatewaysTab sales={salesRows} />}
+        {activeTab === "activity" && (
+          <AdminSalesLogTab
+            sales={salesRows}
+            accounts={accounts.data ?? []}
+            loading={sales.isLoading}
+            error={sales.error?.message}
+            onSaved={refreshDashboard}
+            onError={onError}
+          />
+        )}
       </div>
     </main>
+  );
+}
+
+function MetricCard({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
+  return (
+    <article className="admin-metric-tile">
+      <span>{icon}</span>
+      <div>
+        <p>{label}</p>
+        <strong>{value}</strong>
+      </div>
+    </article>
   );
 }
 
@@ -455,161 +424,4 @@ function DailyMetricsForm({
       </button>
     </form>
   );
-}
-
-function SaleForm({
-  onSaved,
-  onError,
-}: {
-  onSaved: () => Promise<void>;
-  onError: (message: string) => void;
-}) {
-  const [saving, setSaving] = useState(false);
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const values = new FormData(form);
-    setSaving(true);
-    try {
-      await api("/api/admin/sales", {
-        method: "POST",
-        body: JSON.stringify({
-          customerName: String(values.get("customerName") ?? "").trim() || null,
-          amount: Number(values.get("amount")),
-          region: values.get("region"),
-          source: values.get("source"),
-          status: values.get("status"),
-          day: values.get("day"),
-        }),
-      });
-      form.reset();
-      await onSaved();
-    } catch (error) {
-      onError(error instanceof Error ? error.message : "Não foi possível registrar o Pix.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <form className="admin-form-card" onSubmit={(event) => void submit(event)}>
-      <div className="admin-form-heading">
-        <Plus />
-        <div>
-          <h2>Registrar Pix</h2>
-          <p>Marque como confirmado depois que o pagamento cair.</p>
-        </div>
-      </div>
-      <label>
-        Nome ou identificação (opcional)
-        <input name="customerName" type="text" maxLength={120} placeholder="Ex.: Cliente #1042" />
-      </label>
-      <div className="admin-form-row">
-        <label>
-          Valor (R$)
-          <input
-            name="amount"
-            type="number"
-            min="0.01"
-            max="10000000"
-            step="0.01"
-            placeholder="49.90"
-            required
-          />
-        </label>
-        <label>
-          Data
-          <input name="day" type="date" defaultValue={today} required />
-        </label>
-      </div>
-      <div className="admin-form-row">
-        <label>
-          Região
-          <select name="region">
-            <option value="br">Brasil</option>
-            <option value="international">Gringa</option>
-          </select>
-        </label>
-        <label>
-          Status
-          <select name="status">
-            <option value="pending">Gerado · não pago</option>
-            <option value="approved">Pagamento confirmado</option>
-          </select>
-        </label>
-      </div>
-      <label>
-        Origem do Pix
-        <input
-          name="source"
-          type="text"
-          list="sale-sources"
-          maxLength={40}
-          placeholder="Instagram, Facebook..."
-          required
-        />
-        <datalist id="sale-sources">
-          <option value="Instagram" />
-          <option value="Facebook" />
-          <option value="TikTok" />
-          <option value="Tráfego direto" />
-          <option value="Outros" />
-        </datalist>
-      </label>
-      <button className="admin-primary-button" type="submit" disabled={saving}>
-        <Plus /> {saving ? "Registrando…" : "Registrar Pix"}
-      </button>
-    </form>
-  );
-}
-
-async function changeSaleStatus(
-  sale: DashboardSale,
-  refresh: () => Promise<void>,
-  onError: (message: string) => void,
-) {
-  try {
-    await api("/api/admin/sales", {
-      method: "PATCH",
-      body: JSON.stringify({
-        id: sale.id,
-        status: sale.status === "approved" ? "pending" : "approved",
-      }),
-    });
-    await refresh();
-  } catch (error) {
-    onError(error instanceof Error ? error.message : "Não foi possível atualizar o status.");
-  }
-}
-
-async function removeSale(
-  id: string,
-  refresh: () => Promise<void>,
-  onError: (message: string) => void,
-) {
-  if (!window.confirm("Remover este Pix do painel?")) return;
-  try {
-    await api("/api/admin/sales", { method: "DELETE", body: JSON.stringify({ id }) });
-    await refresh();
-  } catch (error) {
-    onError(error instanceof Error ? error.message : "Não foi possível remover o Pix.");
-  }
-}
-
-async function reviewAccountRequest(
-  id: string,
-  status: "approved" | "rejected",
-  refresh: () => Promise<void>,
-  onError: (message: string) => void,
-) {
-  try {
-    await api("/api/admin/accounts", {
-      method: "PATCH",
-      body: JSON.stringify({ id, status }),
-    });
-    await refresh();
-  } catch (error) {
-    onError(error instanceof Error ? error.message : "Não foi possível revisar o cadastro.");
-  }
 }

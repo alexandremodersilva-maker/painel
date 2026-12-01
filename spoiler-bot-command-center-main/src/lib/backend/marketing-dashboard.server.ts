@@ -204,6 +204,13 @@ export class AccountConflictError extends Error {
   }
 }
 
+export class AccountNotFoundError extends Error {
+  constructor() {
+    super("A conta selecionada não foi encontrada.");
+    this.name = "AccountNotFoundError";
+  }
+}
+
 async function hashPassword(password: string) {
   const salt = randomBytes(16);
   const key = (await scryptAsync(password, salt, 64)) as Buffer;
@@ -344,9 +351,21 @@ export async function listAdminAccounts(): Promise<AdminAccount[]> {
     .from("marketing_accounts")
     .select("id,name,email,status,created_at")
     .order("created_at", { ascending: false })
-    .limit(200);
+    .limit(1000);
   asError(error, "load account requests");
   return data ?? [];
+}
+
+export async function getAdminAccount(id: string) {
+  const accountId = z.string().uuid().parse(id);
+  const db = await database();
+  const { data, error } = await db
+    .from("marketing_accounts")
+    .select("id,name,email,status,created_at")
+    .eq("id", accountId)
+    .maybeSingle();
+  asError(error, "load account");
+  return data;
 }
 
 export async function reviewAccount(input: unknown) {
@@ -369,14 +388,53 @@ export async function reviewAccount(input: unknown) {
 
 const regionSchema = z.enum(["br", "international"]);
 const statusSchema = z.enum(["approved", "pending"]);
-const saleInputSchema = z.object({
-  customerName: z.string().trim().max(120).nullable().optional(),
-  amount: z.number().finite().positive().max(10_000_000),
-  region: regionSchema,
-  source: z.string().trim().min(1).max(40),
-  status: statusSchema,
-  day: dateSchema,
-});
+const timestampSchema = z
+  .string()
+  .refine(
+    (value) =>
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value) &&
+      !Number.isNaN(Date.parse(value)),
+    "Informe uma data e horário válidos.",
+  );
+const saleInputSchema = z
+  .object({
+    accountId: z.string().uuid().nullable().optional(),
+    customerName: z.string().trim().max(120).nullable().optional(),
+    amount: z.number().finite().positive().max(10_000_000),
+    region: regionSchema,
+    gateway: z.string().trim().min(1).max(80).default("Pix"),
+    source: z.string().trim().min(1).max(40),
+    status: statusSchema,
+    createdAt: timestampSchema.optional(),
+    day: dateSchema.optional(),
+  })
+  .refine((sale) => sale.createdAt || sale.day, "Informe a data e o horário da venda.");
+const saleUpdateSchema = z
+  .object({
+    id: z.string().uuid(),
+    accountId: z.string().uuid().nullable().optional(),
+    customerName: z.string().trim().max(120).nullable().optional(),
+    amount: z.number().finite().positive().max(10_000_000).optional(),
+    region: regionSchema.optional(),
+    gateway: z.string().trim().min(1).max(80).optional(),
+    source: z.string().trim().min(1).max(40).optional(),
+    status: statusSchema.optional(),
+    createdAt: timestampSchema.optional(),
+  })
+  .refine(
+    (sale) =>
+      [
+        sale.accountId,
+        sale.customerName,
+        sale.amount,
+        sale.region,
+        sale.gateway,
+        sale.source,
+        sale.status,
+        sale.createdAt,
+      ].some((value) => value !== undefined),
+    "Informe pelo menos um campo para atualizar.",
+  );
 const dailyInputSchema = z.object({
   day: dateSchema,
   investment: z.number().finite().min(0).max(10_000_000),
@@ -393,7 +451,7 @@ async function readAllSales(since: string) {
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await db
       .from("marketing_sales")
-      .select("id,customer_name,amount_cents,region,source,status,created_at")
+      .select("id,account_id,customer_name,amount_cents,region,gateway,source,status,created_at")
       .gte("created_at", since)
       .order("created_at", { ascending: false })
       .range(offset, offset + pageSize - 1);
@@ -501,48 +559,101 @@ export function summarizeDashboard(
     sources: [...sources.entries()]
       .map(([name, value]) => ({ name, ...value }))
       .sort((left, right) => right.payments - left.payments),
-    recentSales: sales.slice(0, 8).map((sale) => ({ ...sale, customer_name: null })),
+    recentSales: sales
+      .slice(0, 8)
+      .map((sale) => ({ ...sale, account_id: null, customer_name: null })),
   };
 }
 
-export async function listAdminSales(): Promise<DashboardSale[]> {
+export async function listAdminSales(accountId?: string): Promise<DashboardSale[]> {
+  const selectedAccountId = accountId ? z.string().uuid().parse(accountId) : undefined;
   const db = await database();
-  const { data, error } = await db
-    .from("marketing_sales")
-    .select("id,customer_name,amount_cents,region,source,status,created_at")
-    .order("created_at", { ascending: false })
-    .limit(100);
-  asError(error, "load admin sales");
-  return data ?? [];
+  const rows: DashboardSale[] = [];
+
+  for (let offset = 0; ; offset += pageSize) {
+    let query = db
+      .from("marketing_sales")
+      .select("id,account_id,customer_name,amount_cents,region,gateway,source,status,created_at")
+      .order("created_at", { ascending: false });
+    if (selectedAccountId) query = query.eq("account_id", selectedAccountId);
+    const { data, error } = await query.range(offset, offset + pageSize - 1);
+    asError(error, "load admin sales");
+    rows.push(...(data ?? []));
+    if (!data || data.length < pageSize) break;
+  }
+
+  return rows;
 }
 
 export async function addSale(input: unknown) {
   const sale = saleInputSchema.parse(input);
   const db = await database();
+  if (sale.accountId) {
+    const { data: account, error: accountError } = await db
+      .from("marketing_accounts")
+      .select("id")
+      .eq("id", sale.accountId)
+      .maybeSingle();
+    asError(accountError, "validate sale account");
+    if (!account) throw new AccountNotFoundError();
+  }
   const { data, error } = await db
     .from("marketing_sales")
     .insert({
+      account_id: sale.accountId ?? null,
       customer_name: sale.customerName || null,
       amount_cents: Math.round(sale.amount * 100),
       region: sale.region as SaleRegion,
+      gateway: sale.gateway,
       source: sale.source,
       status: sale.status as SaleStatus,
-      created_at: new Date(`${sale.day}T12:00:00.000Z`).toISOString(),
+      created_at: sale.createdAt
+        ? new Date(sale.createdAt).toISOString()
+        : new Date(`${sale.day}T12:00:00.000Z`).toISOString(),
     })
-    .select("id,customer_name,amount_cents,region,source,status,created_at")
+    .select("id,account_id,customer_name,amount_cents,region,gateway,source,status,created_at")
     .single();
   asError(error, "add sale");
   return data;
 }
 
-export async function updateSaleStatus(input: unknown) {
-  const parsed = z.object({ id: z.string().uuid(), status: statusSchema }).parse(input);
+export async function updateSale(input: unknown) {
+  const parsed = saleUpdateSchema.parse(input);
   const db = await database();
+  if (parsed.accountId) {
+    const { data: account, error: accountError } = await db
+      .from("marketing_accounts")
+      .select("id")
+      .eq("id", parsed.accountId)
+      .maybeSingle();
+    asError(accountError, "validate sale account");
+    if (!account) throw new AccountNotFoundError();
+  }
+
+  const updates: {
+    account_id?: string | null;
+    customer_name?: string | null;
+    amount_cents?: number;
+    region?: SaleRegion;
+    gateway?: string;
+    source?: string;
+    status?: SaleStatus;
+    created_at?: string;
+  } = {};
+  if (parsed.accountId !== undefined) updates.account_id = parsed.accountId;
+  if (parsed.customerName !== undefined) updates.customer_name = parsed.customerName || null;
+  if (parsed.amount !== undefined) updates.amount_cents = Math.round(parsed.amount * 100);
+  if (parsed.region !== undefined) updates.region = parsed.region as SaleRegion;
+  if (parsed.gateway !== undefined) updates.gateway = parsed.gateway;
+  if (parsed.source !== undefined) updates.source = parsed.source;
+  if (parsed.status !== undefined) updates.status = parsed.status as SaleStatus;
+  if (parsed.createdAt !== undefined) updates.created_at = new Date(parsed.createdAt).toISOString();
+
   const { data, error } = await db
     .from("marketing_sales")
-    .update({ status: parsed.status })
+    .update(updates)
     .eq("id", parsed.id)
-    .select("id,customer_name,amount_cents,region,source,status,created_at")
+    .select("id,account_id,customer_name,amount_cents,region,gateway,source,status,created_at")
     .single();
   asError(error, "update sale");
   return data;

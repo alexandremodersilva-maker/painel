@@ -115,17 +115,6 @@
   box-shadow: 0 0 10px rgba(16, 201, 137, 0.48);
 }
 
-.admin-entry {
-  display: none;
-  color: #c193ff;
-  text-decoration: none;
-}
-
-.marketing-sidebar-foot:hover .admin-entry,
-.admin-entry:focus-visible {
-  display: block;
-}
-
 .marketing-main {
   width: min(100%, 1700px);
   min-width: 0;
@@ -218,20 +207,6 @@
 
 .period-picker option {
   background: #171426;
-}
-
-.admin-shortcut {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  place-items: center;
-  border: 1px solid #542b80;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #8b35e5, #5819b5);
-  color: #fff;
-  font-size: 14px;
-  font-weight: 700;
-  text-decoration: none;
 }
 
 .metric-grid {
@@ -911,17 +886,6 @@
   cursor: pointer;
 }
 
-.account-admin-link {
-  justify-self: center;
-  color: #9992a8;
-  font-size: 10px;
-  text-decoration: none;
-}
-
-.account-admin-link:hover {
-  color: #c193ff;
-}
-
 .account-access-page > p {
   color: #aaa4b8;
   font-size: 12px;
@@ -1322,6 +1286,486 @@
   margin-top: 14px;
 }
 
+.admin-tabs {
+  display: flex;
+  gap: 7px;
+  margin: 0 0 18px;
+  padding: 5px;
+  overflow-x: auto;
+  border: 1px solid var(--dash-border);
+  border-radius: 12px;
+  background: rgba(15, 13, 23, 0.82);
+}
+
+.admin-tabs button {
+  min-height: 36px;
+  flex: 1 0 auto;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  padding: 0 13px;
+  color: #a9a3b8;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition:
+    color 160ms ease,
+    background 160ms ease,
+    border-color 160ms ease,
+    transform 160ms ease;
+}
+
+.admin-tabs button:hover {
+  color: #f3eaff;
+  transform: translateY(-1px);
+}
+
+.admin-tabs button.active {
+  border-color: rgba(166, 91, 233, 0.35);
+  background: linear-gradient(110deg, rgba(121, 41, 211, 0.23), rgba(87, 33, 173, 0.13));
+  color: #e2c4ff;
+}
+
+.admin-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 11px;
+  margin-bottom: 16px;
+}
+
+.admin-metric-tile {
+  display: grid;
+  min-height: 99px;
+  align-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--dash-border);
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at 100% 0, rgba(143, 69, 216, 0.12), transparent 60%),
+    rgba(21, 18, 31, 0.9);
+  padding: 14px;
+  animation: admin-row-in 380ms ease both;
+}
+
+.admin-metric-tile span {
+  color: #a9a3b8;
+  font-size: 10px;
+}
+
+.admin-metric-tile strong {
+  color: #f4effa;
+  font-size: clamp(18px, 2vw, 25px);
+  letter-spacing: -0.04em;
+}
+
+.admin-overview-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.admin-overview-note {
+  align-content: center;
+  min-height: 100%;
+}
+
+.admin-accounts-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.admin-accounts-layout > .admin-sales-panel,
+.account-management-column > .admin-sales-panel,
+.account-management-column > .admin-form-card {
+  margin-top: 0;
+}
+
+.account-id-lookup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 9px;
+}
+
+.account-id-lookup label {
+  display: grid;
+  gap: 7px;
+  color: #d6d1df;
+  font-size: 11px;
+}
+
+.account-id-lookup input,
+.account-search input {
+  width: 100%;
+  min-width: 0;
+  height: 39px;
+  border: 1px solid #332d45;
+  border-radius: 9px;
+  outline: none;
+  background: #15121f;
+  padding: 0 11px;
+  color: #f4f1fa;
+  font: inherit;
+  font-size: 11px;
+}
+
+.account-id-lookup input:focus,
+.account-search input:focus {
+  border-color: #9a4de1;
+  box-shadow: 0 0 0 3px rgba(154, 77, 225, 0.13);
+}
+
+.account-id-lookup .admin-primary-button {
+  padding: 0 13px;
+}
+
+.account-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid rgba(49, 43, 64, 0.65);
+  padding: 0 0 12px;
+  color: #92899f;
+}
+
+.account-search svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+}
+
+.account-search input {
+  height: 34px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.account-search input:focus {
+  border: 0;
+  box-shadow: none;
+}
+
+.account-directory {
+  display: grid;
+  max-height: 570px;
+  gap: 9px;
+  overflow-y: auto;
+  padding-right: 3px;
+}
+
+.account-directory-card {
+  display: grid;
+  gap: 10px;
+  border: 1px solid rgba(49, 43, 64, 0.72);
+  border-radius: 11px;
+  background: rgba(14, 12, 21, 0.52);
+  padding: 11px;
+  animation: admin-row-in 360ms ease both;
+  transition:
+    border-color 160ms ease,
+    background 160ms ease,
+    transform 160ms ease;
+}
+
+.account-directory-card:hover,
+.account-directory-card.selected {
+  transform: translateY(-1px);
+  border-color: rgba(160, 83, 224, 0.56);
+  background: rgba(43, 27, 61, 0.43);
+}
+
+.account-directory-heading,
+.account-directory-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.account-id-button {
+  overflow-wrap: anywhere;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: #c39ce6;
+  text-align: left;
+  font:
+    10px/1.5 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+  cursor: pointer;
+}
+
+.account-directory-footer > small {
+  color: #837c91;
+  font-size: 9px;
+}
+
+.account-management-column {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+
+.account-management-empty {
+  display: grid;
+  min-height: 185px;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  border: 1px dashed #40354f;
+  border-radius: 14px;
+  background: rgba(21, 18, 31, 0.56);
+  padding: 22px;
+  color: #aaa3b6;
+  text-align: center;
+  font-size: 11px;
+}
+
+.account-management-empty svg {
+  width: 23px;
+  height: 23px;
+  color: #a955ed;
+}
+
+.account-management-empty h2 {
+  margin: 0;
+  color: #eee9f6;
+  font-size: 14px;
+}
+
+.account-management-empty p {
+  max-width: 280px;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.account-profile-card {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.account-profile-card h2 {
+  margin: 3px 0;
+  font-size: 16px;
+}
+
+.account-profile-card p:not(.eyebrow) {
+  margin: 0;
+  color: #a9a3b8;
+  font-size: 10px;
+}
+
+.account-profile-card code {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+  color: #c39ce6;
+  font-size: 10px;
+}
+
+.account-sale-form .admin-primary-button {
+  padding: 0 14px;
+}
+
+.gateway-panel {
+  gap: 17px;
+}
+
+.gateway-panel > .admin-section-heading > svg {
+  width: 23px;
+  height: 23px;
+  color: #b05af3;
+}
+
+.gateway-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.gateway-card {
+  display: grid;
+  gap: 13px;
+  border: 1px solid rgba(65, 50, 84, 0.8);
+  border-radius: 13px;
+  background:
+    radial-gradient(circle at 100% 0, rgba(16, 189, 145, 0.09), transparent 48%),
+    rgba(14, 12, 21, 0.66);
+  padding: 15px;
+  animation: admin-row-in 420ms ease both;
+}
+
+.gateway-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gateway-card-heading > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.gateway-card-heading small {
+  color: #8e879e;
+  font-size: 8px;
+  letter-spacing: 0.12em;
+}
+
+.gateway-card-heading h3 {
+  overflow: hidden;
+  margin: 3px 0 0;
+  color: #f1ebf8;
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+
+.gateway-card-heading > strong {
+  color: #2de1aa;
+  font-size: 20px;
+}
+
+.gateway-orb {
+  display: grid;
+  width: 37px;
+  height: 37px;
+  flex: 0 0 37px;
+  place-items: center;
+  border: 1px solid rgba(45, 225, 170, 0.25);
+  border-radius: 12px;
+  background: rgba(45, 225, 170, 0.09);
+  color: #2de1aa;
+}
+
+.gateway-orb svg {
+  width: 18px;
+  height: 18px;
+}
+
+.gateway-progress {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: #282332;
+}
+
+.gateway-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #7929d3, #27d6a4);
+  transition: width 420ms ease;
+}
+
+.gateway-card-stats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  color: #a9a3b8;
+  font-size: 9px;
+}
+
+.gateway-footnote {
+  margin: 0;
+  color: #817a8e;
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.admin-sales-table-wide {
+  min-width: 970px;
+}
+
+.sale-log-row {
+  animation: admin-row-in 360ms ease both;
+}
+
+.sale-log-row:hover {
+  background: rgba(120, 71, 160, 0.08);
+}
+
+.sale-editor-row td:first-child {
+  display: table-cell;
+  white-space: normal;
+}
+
+.sale-editor-form {
+  display: grid;
+  gap: 12px;
+  border: 1px solid rgba(160, 83, 224, 0.3);
+  border-radius: 11px;
+  background: rgba(20, 16, 29, 0.94);
+  padding: 13px;
+  animation: admin-row-in 220ms ease both;
+}
+
+.sale-editor-form label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  color: #d6d1df;
+  font-size: 10px;
+}
+
+.sale-editor-form input,
+.sale-editor-form select {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  border: 1px solid #332d45;
+  border-radius: 8px;
+  outline: none;
+  background: #15121f;
+  padding: 0 9px;
+  color: #f4f1fa;
+  color-scheme: dark;
+  font: inherit;
+  font-size: 10px;
+}
+
+.sale-editor-form input:focus,
+.sale-editor-form select:focus {
+  border-color: #9a4de1;
+  box-shadow: 0 0 0 3px rgba(154, 77, 225, 0.13);
+}
+
+.sale-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.sale-editor-actions .admin-primary-button,
+.admin-secondary-button {
+  min-height: 35px;
+  padding: 0 12px;
+}
+
+.admin-secondary-button {
+  border: 1px solid #3a3349;
+  border-radius: 9px;
+  background: #171420;
+  color: #c4bdcf;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+@keyframes admin-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @media (max-width: 1100px) {
   .marketing-sidebar {
     width: 190px;
@@ -1334,6 +1778,10 @@
 
   .finance-panel {
     grid-column: 1 / -1;
+  }
+
+  .admin-metric-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -1453,6 +1901,27 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .admin-overview-grid,
+  .admin-accounts-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .gateway-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-tabs {
+    gap: 4px;
+  }
+
+  .admin-tabs button {
+    padding: 0 10px;
+  }
+
   .admin-content {
     width: min(100% - 24px, 620px);
     padding-top: 23px;
@@ -1487,11 +1956,6 @@
     width: 13px;
     height: 13px;
   }
-  .admin-shortcut {
-    width: 32px;
-    height: 32px;
-  }
-
   .marketing-footer {
     flex-direction: column;
     align-items: flex-start;
@@ -1511,6 +1975,23 @@
   }
   .admin-form-row {
     gap: 8px;
+  }
+
+  .account-id-lookup {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-metric-grid {
+    gap: 8px;
+  }
+
+  .admin-metric-tile {
+    min-height: 86px;
+    padding: 11px;
+  }
+
+  .admin-metric-tile strong {
+    font-size: 17px;
   }
 
   .account-access-card {

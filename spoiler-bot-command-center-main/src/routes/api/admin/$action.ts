@@ -4,19 +4,33 @@ export const Route = createFileRoute("/api/admin/$action")({
   server: {
     handlers: {
       GET: async ({ request, params }) => {
-        const { hasAdminSession, getDailyMetrics, listAdminAccounts, listAdminSales } =
-          await import("@/lib/backend/marketing-dashboard.server");
+        const {
+          hasAdminSession,
+          getAdminAccount,
+          getDailyMetrics,
+          listAdminAccounts,
+          listAdminSales,
+        } = await import("@/lib/backend/marketing-dashboard.server");
         if (!hasAdminSession(request)) {
           return Response.json({ error: "Não autorizado." }, { status: 401 });
         }
 
         try {
           if (params.action === "sales") {
-            return Response.json(await listAdminSales(), {
+            const accountId = new URL(request.url).searchParams.get("accountId") ?? undefined;
+            return Response.json(await listAdminSales(accountId), {
               headers: { "Cache-Control": "no-store" },
             });
           }
           if (params.action === "accounts") {
+            const accountId = new URL(request.url).searchParams.get("id");
+            if (accountId) {
+              const account = await getAdminAccount(accountId);
+              if (!account) {
+                return Response.json({ error: "Conta não encontrada." }, { status: 404 });
+              }
+              return Response.json(account, { headers: { "Cache-Control": "no-store" } });
+            }
             return Response.json(await listAdminAccounts(), {
               headers: { "Cache-Control": "no-store" },
             });
@@ -29,6 +43,9 @@ export const Route = createFileRoute("/api/admin/$action")({
           }
           return Response.json({ error: "Rota não encontrada." }, { status: 404 });
         } catch (error) {
+          if (error instanceof Error && error.name === "ZodError") {
+            return Response.json({ error: "Identificador de conta inválido." }, { status: 400 });
+          }
           console.error("Could not load marketing admin data", error);
           return Response.json({ error: "Não foi possível carregar os dados." }, { status: 500 });
         }
@@ -104,6 +121,9 @@ export const Route = createFileRoute("/api/admin/$action")({
           if (error instanceof Error && error.name === "ZodError") {
             return Response.json({ error: "Revise os campos informados." }, { status: 400 });
           }
+          if (error instanceof Error && error.name === "AccountNotFoundError") {
+            return Response.json({ error: error.message }, { status: 404 });
+          }
           console.error("Could not save marketing admin data", error);
           return Response.json({ error: "Não foi possível salvar os dados." }, { status: 500 });
         }
@@ -112,7 +132,7 @@ export const Route = createFileRoute("/api/admin/$action")({
         if (params.action !== "sales" && params.action !== "accounts") {
           return Response.json({ error: "Rota não encontrada." }, { status: 404 });
         }
-        const { hasAdminSession, isSameOriginMutation, updateSaleStatus, reviewAccount } =
+        const { hasAdminSession, isSameOriginMutation, updateSale, reviewAccount } =
           await import("@/lib/backend/marketing-dashboard.server");
         if (!hasAdminSession(request)) {
           return Response.json({ error: "Não autorizado." }, { status: 401 });
@@ -127,7 +147,7 @@ export const Route = createFileRoute("/api/admin/$action")({
               headers: { "Cache-Control": "no-store" },
             });
           }
-          return Response.json(await updateSaleStatus(await request.json()));
+          return Response.json(await updateSale(await request.json()));
         } catch (error) {
           if (error instanceof Error && error.name === "ZodError") {
             return Response.json(
@@ -139,6 +159,9 @@ export const Route = createFileRoute("/api/admin/$action")({
               },
               { status: 400 },
             );
+          }
+          if (error instanceof Error && error.name === "AccountNotFoundError") {
+            return Response.json({ error: error.message }, { status: 404 });
           }
           console.error("Could not update marketing sale", error);
           return Response.json({ error: "Não foi possível atualizar a venda." }, { status: 500 });

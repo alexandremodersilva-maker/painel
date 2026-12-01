@@ -98,7 +98,6 @@ function DashboardPage() {
   return (
     <DashboardView
       accountName={approvedSession.name}
-      isAdmin={approvedSession.isAdmin}
       onLogout={async () => {
         const path = approvedSession.isAdmin ? "/api/admin/session" : "/api/account/session";
         const response = await fetch(path, {
@@ -275,9 +274,6 @@ function AccountAccess({ onAuthenticated }: { onAuthenticated: () => void | Prom
             </form>
           </>
         )}
-        <Link to="/admin" className="account-admin-link">
-          Acesso do administrador
-        </Link>
       </section>
     </main>
   );
@@ -285,11 +281,9 @@ function AccountAccess({ onAuthenticated }: { onAuthenticated: () => void | Prom
 
 function DashboardView({
   accountName,
-  isAdmin,
   onLogout,
 }: {
   accountName: string;
-  isAdmin: boolean;
   onLogout: () => Promise<void>;
 }) {
   const [days, setDays] = useState<7 | 30 | 90>(30);
@@ -333,9 +327,6 @@ function DashboardView({
         <div className="marketing-sidebar-foot">
           <span className="status-dot" />
           <span>Dados atualizados automaticamente</span>
-          <Link to="/admin" className="admin-entry">
-            Acesso administrativo
-          </Link>
         </div>
       </aside>
 
@@ -361,9 +352,6 @@ function DashboardView({
                 <option value={90}>Últimos 90 dias</option>
               </select>
             </label>
-            <Link to="/admin" className="admin-shortcut" aria-label="Abrir área administrativa">
-              {isAdmin ? "A" : accountName.slice(0, 1).toUpperCase()}
-            </Link>
             <button
               type="button"
               className="user-logout"
@@ -646,9 +634,6 @@ function DashboardView({
           <span>
             <span className="status-dot" /> Atualização automática a cada 30 segundos
           </span>
-          <Link to="/admin">
-            Gerenciar painel <ArrowUpRight />
-          </Link>
         </footer>
       </section>
     </main>

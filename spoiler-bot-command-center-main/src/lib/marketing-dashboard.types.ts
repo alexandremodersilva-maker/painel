@@ -2,7 +2,9 @@ export type SaleRegion = "br" | "international";
 export type SaleStatus = "approved" | "pending";
 
 export type DashboardSale = {
+  account_id: string | null;
   id: string;
+  gateway: string;
   customer_name: string | null;
   amount_cents: number;
   region: SaleRegion;
