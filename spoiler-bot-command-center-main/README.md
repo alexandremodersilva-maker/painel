@@ -19,9 +19,11 @@ Novas contas ficam pendentes e só acessam o dashboard depois que o admin aprova
 
 Os dados de conta e o nome do cliente são visíveis somente no /admin; a página pública não expõe identificadores de clientes. A análise de gateway usa os valores informados manualmente por venda e não representa integração automática com provedores.
 
+Cada dashboard de usuário mostra apenas as vendas e os investimentos vinculados à própria conta. Registros antigos sem conta vinculada não aparecem nos dashboards dos usuários; associe-os à conta correspondente pelo `/admin`.
+
 ## Configuração
 
-1. Configure um projeto Supabase e execute as migrations `20261201190000_marketing_dashboard.sql` e `20261201193000_marketing_sales_management.sql`, nessa ordem, no SQL Editor.
+1. Configure um projeto Supabase e execute, nessa ordem, as migrations `20261201190000_marketing_dashboard.sql`, `20261201193000_marketing_sales_management.sql` e `20261201194500_account_scoped_marketing_data.sql` no SQL Editor.
 2. No serviço do app, configure `SUPABASE_URL` e `SUPABASE_SECRET_KEY`. A chave secreta é usada somente no servidor e não deve ter prefixo `VITE_` ou `NEXT_PUBLIC_`.
 3. Configure `ADMIN_PASSWORD` como segredo do servidor. O usuário administrativo é `admin`; defina a senha solicitada pelo proprietário somente nas variáveis privadas do Railway ou no `.env` local. Ela não fica gravada no código.
 4. Configure `ADMIN_SESSION_SECRET` com pelo menos 32 caracteres aleatórios. Gere uma chave com:

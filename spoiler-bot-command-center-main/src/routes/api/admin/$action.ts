@@ -36,8 +36,10 @@ export const Route = createFileRoute("/api/admin/$action")({
             });
           }
           if (params.action === "daily") {
-            const day = new URL(request.url).searchParams.get("day") ?? "";
-            return Response.json(await getDailyMetrics(day), {
+            const searchParams = new URL(request.url).searchParams;
+            const day = searchParams.get("day") ?? "";
+            const accountId = searchParams.get("accountId") ?? "";
+            return Response.json(await getDailyMetrics(day, accountId), {
               headers: { "Cache-Control": "no-store" },
             });
           }

@@ -40,21 +40,32 @@ export type Database = {
       };
       marketing_daily_metrics: {
         Row: {
+          account_id: string | null;
           day: string;
           investment_cents: number;
           updated_at: string;
         };
         Insert: {
+          account_id?: string | null;
           day: string;
           investment_cents?: number;
           updated_at?: string;
         };
         Update: {
+          account_id?: string | null;
           day?: string;
           investment_cents?: number;
           updated_at?: string;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: "marketing_daily_metrics_account_id_fkey";
+            columns: ["account_id"];
+            isOneToOne: false;
+            referencedRelation: "marketing_accounts";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       marketing_sales: {
         Row: {

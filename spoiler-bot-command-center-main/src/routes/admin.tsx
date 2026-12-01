@@ -49,6 +49,7 @@ function AdminPage() {
   const [loginError, setLoginError] = useState("");
   const [pageError, setPageError] = useState("");
   const [day, setDay] = useState(today);
+  const [dailyAccountId, setDailyAccountId] = useState("");
   const [activeTab, setActiveTab] = useState<AdminTab>("overview");
   const sales = useQuery({
     queryKey: ["admin-sales"],
@@ -61,10 +62,20 @@ function AdminPage() {
     enabled: session === "signedIn",
   });
   const daily = useQuery({
-    queryKey: ["admin-daily", day],
-    queryFn: () => api<DailyMetrics>(`/api/admin/daily?day=${day}`),
-    enabled: session === "signedIn",
+    queryKey: ["admin-daily", dailyAccountId, day],
+    queryFn: () =>
+      api<DailyMetrics>(
+        `/api/admin/daily?day=${day}&accountId=${encodeURIComponent(dailyAccountId)}`,
+      ),
+    enabled: session === "signedIn" && Boolean(dailyAccountId),
   });
+
+  useEffect(() => {
+    if (!accounts.data) return;
+    if (!accounts.data.some((account) => account.id === dailyAccountId)) {
+      setDailyAccountId(accounts.data[0]?.id ?? "");
+    }
+  }, [accounts.data, dailyAccountId]);
 
   useEffect(() => {
     void fetch("/api/admin/sales")
@@ -274,10 +285,13 @@ function AdminPage() {
             )}
             <section className="admin-grid admin-overview-grid">
               <DailyMetricsForm
+                accounts={accounts.data ?? []}
+                accountId={dailyAccountId}
                 day={day}
                 daily={daily.data}
                 loading={daily.isLoading}
                 dailyError={daily.error?.message}
+                onAccountChange={setDailyAccountId}
                 onDayChange={setDay}
                 onSaved={refreshDashboard}
                 onError={onError}
@@ -342,18 +356,24 @@ function MetricCard({ icon, label, value }: { icon: ReactNode; label: string; va
 }
 
 function DailyMetricsForm({
+  accounts,
+  accountId,
   day,
   daily,
   loading,
   dailyError,
+  onAccountChange,
   onDayChange,
   onSaved,
   onError,
 }: {
+  accounts: AdminAccount[];
+  accountId: string;
   day: string;
   daily: DailyMetrics | undefined;
   loading: boolean;
   dailyError: string | undefined;
+  onAccountChange: (accountId: string) => void;
   onDayChange: (day: string) => void;
   onSaved: () => Promise<void>;
   onError: (message: string) => void;
@@ -368,6 +388,7 @@ function DailyMetricsForm({
       await api("/api/admin/daily", {
         method: "POST",
         body: JSON.stringify({
+          accountId,
           day,
           investment: Number(values.get("investment")),
         }),
@@ -390,6 +411,23 @@ function DailyMetricsForm({
         </div>
       </div>
       <label>
+        Conta
+        <select
+          value={accountId}
+          onChange={(event) => onAccountChange(event.target.value)}
+          required
+        >
+          <option value="" disabled>
+            {accounts.length ? "Selecione uma conta" : "Cadastre uma conta primeiro"}
+          </option>
+          {accounts.map((account) => (
+            <option value={account.id} key={account.id}>
+              {account.name} · {account.email}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
         Data
         <input
           type="date"
@@ -406,7 +444,7 @@ function DailyMetricsForm({
           min="0"
           step="0.01"
           defaultValue={((daily?.investment_cents ?? 0) / 100).toFixed(2)}
-          key={`${day}-${daily?.investment_cents}`}
+          key={`${accountId}-${day}-${daily?.investment_cents}`}
           required
         />
       </label>
@@ -418,7 +456,7 @@ function DailyMetricsForm({
       <button
         className="admin-primary-button"
         type="submit"
-        disabled={saving || loading || Boolean(dailyError)}
+        disabled={saving || loading || Boolean(dailyError) || !accountId}
       >
         <Save /> {saving ? "Salvando…" : "Salvar dados do dia"}
       </button>

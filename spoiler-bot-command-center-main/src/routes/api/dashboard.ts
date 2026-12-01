@@ -19,9 +19,13 @@ export const Route = createFileRoute("/api/dashboard")({
               { status: 401 },
             );
           }
-          return Response.json(await getPublicDashboard(Number(days) as 7 | 30 | 90), {
-            headers: { "Cache-Control": "no-store" },
-          });
+          return Response.json(
+            await getPublicDashboard(
+              Number(days) as 7 | 30 | 90,
+              account.isAdmin ? undefined : account.id,
+            ),
+            { headers: { "Cache-Control": "no-store" } },
+          );
         } catch (error) {
           console.error("Could not load marketing dashboard", error);
           return Response.json(

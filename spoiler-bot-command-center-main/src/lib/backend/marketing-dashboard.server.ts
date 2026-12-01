@@ -437,6 +437,7 @@ const saleUpdateSchema = z
   );
 const dailyInputSchema = z.object({
   day: dateSchema,
+  accountId: z.string().uuid(),
   investment: z.number().finite().min(0).max(10_000_000),
 });
 
@@ -444,15 +445,17 @@ function asError(error: { message: string } | null, operation: string): never | 
   if (error) throw new Error(`Could not ${operation}: ${error.message}`);
 }
 
-async function readAllSales(since: string) {
+async function readAllSales(since: string, accountId?: string) {
   const db = await database();
   const rows: SaleRow[] = [];
 
   for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await db
+    let query = db
       .from("marketing_sales")
       .select("id,account_id,customer_name,amount_cents,region,gateway,source,status,created_at")
-      .gte("created_at", since)
+      .gte("created_at", since);
+    if (accountId) query = query.eq("account_id", accountId);
+    const { data, error } = await query
       .order("created_at", { ascending: false })
       .range(offset, offset + pageSize - 1);
     asError(error, "load sales");
@@ -463,30 +466,35 @@ async function readAllSales(since: string) {
   return rows;
 }
 
-async function readDailyMetrics(since: string, until: string) {
+async function readDailyMetrics(since: string, until: string, accountId?: string) {
   const db = await database();
-  const { data, error } = await db
+  let query = db
     .from("marketing_daily_metrics")
-    .select("day,investment_cents")
+    .select("account_id,day,investment_cents")
     .gte("day", since)
-    .lte("day", until)
-    .order("day", { ascending: true });
+    .lte("day", until);
+  if (accountId) query = query.eq("account_id", accountId);
+  const { data, error } = await query.order("day", { ascending: true });
   asError(error, "load daily metrics");
   return data ?? [];
 }
 
-export async function getPublicDashboard(days: 7 | 30 | 90): Promise<DashboardData> {
+export async function getPublicDashboard(
+  days: 7 | 30 | 90,
+  accountId?: string,
+): Promise<DashboardData> {
+  const selectedAccountId = accountId ? z.string().uuid().parse(accountId) : undefined;
   const today = new Date();
   const until = today.toISOString().slice(0, 10);
   const start = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
   start.setUTCDate(start.getUTCDate() - days + 1);
   const since = start.toISOString().slice(0, 10);
   const [sales, dailyRows] = await Promise.all([
-    readAllSales(`${since}T00:00:00.000Z`),
-    readDailyMetrics(since, until),
+    readAllSales(`${since}T00:00:00.000Z`, selectedAccountId),
+    readDailyMetrics(since, until, selectedAccountId),
   ]);
 
-  return summarizeDashboard(days, since, sales, dailyRows);
+  return summarizeDashboard(days, since, sales, dailyRows, selectedAccountId);
 }
 
 export function summarizeDashboard(
@@ -494,14 +502,22 @@ export function summarizeDashboard(
   since: string,
   sales: SaleRow[],
   dailyRows: DailyRow[],
+  accountId?: string,
 ): DashboardData {
+  const scopedSales = accountId ? sales.filter((sale) => sale.account_id === accountId) : sales;
+  const scopedDailyRows = accountId
+    ? dailyRows.filter((row) => row.account_id === accountId)
+    : dailyRows;
   const start = new Date(`${since}T00:00:00.000Z`);
-  const approvedSales = sales.filter((sale) => sale.status === "approved");
-  const pendingSales = sales.filter((sale) => sale.status === "pending");
-  const generatedBr = sales.filter((sale) => sale.region === "br").length;
-  const generatedInternational = sales.filter((sale) => sale.region === "international").length;
+  const approvedSales = scopedSales.filter((sale) => sale.status === "approved");
+  const pendingSales = scopedSales.filter((sale) => sale.status === "pending");
+  const generatedBr = scopedSales.filter((sale) => sale.region === "br").length;
+  const generatedInternational = scopedSales.filter(
+    (sale) => sale.region === "international",
+  ).length;
   const revenueCents = approvedSales.reduce((total, sale) => total + sale.amount_cents, 0);
-  const investmentCents = dailyRows.reduce((total, row) => total + row.investment_cents, 0);
+  const pendingAmountCents = pendingSales.reduce((total, sale) => total + sale.amount_cents, 0);
+  const investmentCents = scopedDailyRows.reduce((total, row) => total + row.investment_cents, 0);
   const confirmedBr = approvedSales.filter((sale) => sale.region === "br").length;
   const confirmedInternational = approvedSales.filter(
     (sale) => sale.region === "international",
@@ -512,7 +528,7 @@ export function summarizeDashboard(
   >();
   const sources = new Map<string, { payments: number; revenueCents: number }>();
 
-  for (const sale of sales) {
+  for (const sale of scopedSales) {
     const day = sale.created_at.slice(0, 10);
     const currentDay = pixByDate.get(day) ?? { generated: 0, confirmed: 0, revenueCents: 0 };
     currentDay.generated += 1;
@@ -543,13 +559,14 @@ export function summarizeDashboard(
 
   return {
     metrics: {
-      pixGenerated: sales.length,
+      pixGenerated: scopedSales.length,
       pixUnpaid: pendingSales.length,
+      pendingAmountCents,
       confirmedPayments: approvedSales.length,
       investmentCents,
       revenueCents,
       profitCents: revenueCents - investmentCents,
-      pixConversion: sales.length ? (approvedSales.length / sales.length) * 100 : 0,
+      pixConversion: scopedSales.length ? (approvedSales.length / scopedSales.length) * 100 : 0,
       brConversion: generatedBr ? (confirmedBr / generatedBr) * 100 : 0,
       internationalConversion: generatedInternational
         ? (confirmedInternational / generatedInternational) * 100
@@ -559,9 +576,7 @@ export function summarizeDashboard(
     sources: [...sources.entries()]
       .map(([name, value]) => ({ name, ...value }))
       .sort((left, right) => right.payments - left.payments),
-    recentSales: sales
-      .slice(0, 8)
-      .map((sale) => ({ ...sale, account_id: null, customer_name: null })),
+    recentSales: scopedSales.map((sale) => ({ ...sale, account_id: null, customer_name: null })),
   };
 }
 
@@ -666,17 +681,20 @@ export async function deleteSale(input: unknown) {
   asError(error, "delete sale");
 }
 
-export async function getDailyMetrics(day: string) {
+export async function getDailyMetrics(day: string, accountId: string) {
   const validDay = dateSchema.parse(day);
+  const selectedAccountId = z.string().uuid().parse(accountId);
   const db = await database();
   const { data, error } = await db
     .from("marketing_daily_metrics")
-    .select("day,investment_cents")
+    .select("account_id,day,investment_cents")
+    .eq("account_id", selectedAccountId)
     .eq("day", validDay)
     .maybeSingle();
   asError(error, "load daily metrics");
   return (
     data ?? {
+      account_id: selectedAccountId,
       day: validDay,
       investment_cents: 0,
     }
@@ -690,13 +708,14 @@ export async function saveDailyMetrics(input: unknown) {
     .from("marketing_daily_metrics")
     .upsert(
       {
+        account_id: metrics.accountId,
         day: metrics.day,
         investment_cents: Math.round(metrics.investment * 100),
         updated_at: new Date().toISOString(),
       },
-      { onConflict: "day" },
+      { onConflict: "account_id,day" },
     )
-    .select("day,investment_cents")
+    .select("account_id,day,investment_cents")
     .single();
   asError(error, "save daily metrics");
   return data;

@@ -14,6 +14,7 @@ export type DashboardSale = {
 };
 
 export type DailyMetrics = {
+  account_id: string | null;
   day: string;
   investment_cents: number;
 };
@@ -30,6 +31,7 @@ export type DashboardData = {
   metrics: {
     pixGenerated: number;
     pixUnpaid: number;
+    pendingAmountCents: number;
     confirmedPayments: number;
     investmentCents: number;
     revenueCents: number;

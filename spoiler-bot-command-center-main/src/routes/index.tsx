@@ -391,14 +391,20 @@ function DashboardView({
                 icon={<CalendarDays />}
                 label="Pix não pagos"
                 value={metrics ? number.format(metrics.pixUnpaid) : "—"}
-                trend="Aguardando confirmação"
+                trend={
+                  metrics
+                    ? `Bruto pendente: ${money.format(metrics.pendingAmountCents / 100)}`
+                    : "Aguardando confirmação"
+                }
                 tone="amber"
               />
               <MetricCard
                 icon={<BadgeCheck />}
                 label="Pagamentos confirmados"
                 value={metrics ? number.format(metrics.confirmedPayments) : "—"}
-                trend="No período"
+                trend={
+                  metrics ? `Bruto pago: ${money.format(metrics.revenueCents / 100)}` : "No período"
+                }
                 tone="green"
               />
               <MetricCard
@@ -577,7 +583,7 @@ function DashboardView({
                     />
                     {data?.recentSales.length ? (
                       <ul className="recent-sales">
-                        {data.recentSales.slice(0, 5).map((sale) => (
+                        {data.recentSales.map((sale) => (
                           <li key={sale.id}>
                             <span className={`sale-status ${sale.status}`}>
                               {sale.status === "approved" ? <BadgeCheck /> : <CalendarDays />}
